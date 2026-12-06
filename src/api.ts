@@ -542,3 +542,70 @@ export async function openLocalFolder(folderPath: string): Promise<void> {
     throw new Error(data.error || `Impossible d'ouvrir le dossier (${res.status})`);
   }
 }
+
+export interface HardwareTelemetry {
+  platform: string;
+  cpuModel: string;
+  cpuCores: number;
+  ramTotalGb: number;
+  ramFreeGb: number;
+  gpuName: string;
+  vramGb: number | null;
+  tier: "ultra" | "full" | "mid" | "hybrid";
+  recommendation: string;
+  detectedAt: string;
+}
+
+export interface LocalLlmProbeResult {
+  reachable: boolean;
+  provider: "ollama" | "openai-compatible" | "none";
+  baseUrl: string;
+  models: string[];
+  error?: string;
+}
+
+export interface LlmConfigResponse {
+  provider: "gemini" | "local";
+  demoMode: boolean;
+  hasGeminiKey: boolean;
+  localBaseUrl: string;
+  localModel: string;
+  probe: LocalLlmProbeResult;
+}
+
+export async function getHardwareTelemetry(refresh = false): Promise<HardwareTelemetry> {
+  const res = await fetch(`${API_BASE}/system/hardware${refresh ? "?refresh=1" : ""}`);
+  if (!res.ok) throw new Error(`Erreur télémétrie hardware (${res.status})`);
+  return res.json();
+}
+
+export async function getLlmConfig(baseUrl?: string): Promise<LlmConfigResponse> {
+  const q = baseUrl ? `?baseUrl=${encodeURIComponent(baseUrl)}` : "";
+  const res = await fetch(`${API_BASE}/llm/config${q}`);
+  if (!res.ok) throw new Error(`Erreur config LLM (${res.status})`);
+  return res.json();
+}
+
+export async function setLlmConfig(payload: {
+  provider: "gemini" | "local";
+  localBaseUrl?: string;
+  localModel?: string;
+}): Promise<{
+  ok: boolean;
+  provider: "gemini" | "local";
+  localBaseUrl: string;
+  localModel: string;
+  demoMode?: boolean;
+  probe?: LocalLlmProbeResult;
+}> {
+  const res = await fetch(`${API_BASE}/llm/config`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `Erreur bascule moteur IA (${res.status})`);
+  }
+  return data;
+}

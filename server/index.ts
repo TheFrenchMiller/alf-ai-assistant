@@ -26,6 +26,12 @@ import {
   getDemoDashboardHtml,
   getDemoInvoiceHtml,
 } from "./asus-demo.js";
+import {
+  chatWithLocalLlm,
+  detectHardwareTelemetry,
+  probeLocalLlmServer,
+  resetLocalSession,
+} from "./local-llm.js";
 import type {
   ChatRequest,
   ChatResponse,
@@ -41,7 +47,7 @@ const envPath =
 console.log(`[Orchestrateur] Chargement du .env depuis : ${envPath}`);
 dotenv.config({ path: envPath, override: true });
 
-const PORT = 3001;
+const PORT = Number(process.env.ALF_PORT) || 3001;
 const POCKET_TTS_PORT = 8000;
 let POCKET_TTS_URL = `http://localhost:${POCKET_TTS_PORT}`;
 const POCKET_TTS_VOICE = process.env.POCKET_TTS_VOICE || "estelle";
@@ -52,6 +58,10 @@ console.log(`[Orchestrateur] Voix de synthese active : ${POCKET_TTS_VOICE}`);
 let pocketTtsProcess: ChildProcess | null = null;
 let pocketTtsAvailable = false;
 let forceDemoMode = false;
+let llmProvider: "gemini" | "local" =
+  process.env.ALF_LLM_PROVIDER === "local" ? "local" : "gemini";
+let localLlmBaseUrl = process.env.LOCAL_LLM_URL || "http://localhost:11434";
+let localLlmModel = process.env.LOCAL_LLM_MODEL || "qwen2.5:14b";
 
 async function isPocketTtsAlive(): Promise<boolean> {
   const candidates = [
@@ -393,14 +403,100 @@ async function main() {
 
   // --- GET /status : état des serveurs MCP & mode d'inférence ---
   app.get("/status", (_req, res) => {
-    const isCurrentlyDemo = forceDemoMode || !Boolean(apiKey);
-    const status: StatusResponse = {
+    const isCurrentlyDemo = forceDemoMode || (llmProvider === "gemini" && !Boolean(apiKey));
+    const status = {
       servers: mcp.getStatus(),
       totalTools: mcp.getAllTools().length,
       hasApiKey: Boolean(apiKey),
       demoMode: isCurrentlyDemo,
+      llmProvider,
+      localBaseUrl: localLlmBaseUrl,
+      localModel: localLlmModel,
     };
     res.json(status);
+  });
+
+  // --- GET /system/hardware : télémétrie matérielle locale (CPU, RAM, GPU, VRAM) ---
+  app.get("/system/hardware", (req, res) => {
+    try {
+      const refresh = String(req.query.refresh || "") === "1";
+      res.json(detectHardwareTelemetry(refresh));
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  // --- GET/POST /llm/config : bascule Hybride Gemini Cloud <-> Local AI (Ollama / LM Studio / vLLM) ---
+  app.get("/llm/config", async (req, res) => {
+    const targetUrl = String(req.query.baseUrl || localLlmBaseUrl).trim();
+    const probe = await probeLocalLlmServer(targetUrl);
+    res.json({
+      provider: llmProvider,
+      demoMode: forceDemoMode || (llmProvider === "gemini" && !Boolean(apiKey)),
+      hasGeminiKey: Boolean(apiKey),
+      localBaseUrl: targetUrl,
+      localModel: localLlmModel,
+      probe,
+    });
+  });
+
+  app.post("/llm/config", async (req, res) => {
+    const body = (req.body || {}) as {
+      provider?: "gemini" | "local";
+      localBaseUrl?: string;
+      localModel?: string;
+    };
+
+    if (body.localBaseUrl && typeof body.localBaseUrl === "string") {
+      localLlmBaseUrl = body.localBaseUrl.trim().replace(/\/+$/, "");
+    }
+    if (body.localModel && typeof body.localModel === "string" && body.localModel.trim()) {
+      localLlmModel = body.localModel.trim();
+    }
+
+    if (body.provider === "local") {
+      const probe = await probeLocalLlmServer(localLlmBaseUrl);
+      if (!probe.reachable) {
+        res.status(400).json({
+          error:
+            probe.error ||
+            `Impossible de joindre le serveur local sur ${localLlmBaseUrl}. Lance Ollama ou LM Studio d'abord.`,
+          probe,
+        });
+        return;
+      }
+      if (!body.localModel && probe.models.length > 0 && !probe.models.includes(localLlmModel)) {
+        localLlmModel = probe.models[0];
+      }
+      llmProvider = "local";
+      forceDemoMode = false;
+      console.log(
+        `[Orchestrateur] Moteur IA basculé en 100 % LOCAL (${probe.provider} · ${localLlmModel} @ ${localLlmBaseUrl})`
+      );
+      res.json({
+        ok: true,
+        provider: llmProvider,
+        localBaseUrl: localLlmBaseUrl,
+        localModel: localLlmModel,
+        demoMode: false,
+        probe,
+      });
+      return;
+    }
+
+    llmProvider = "gemini";
+    if (!orchestrator) {
+      forceDemoMode = true;
+    }
+    res.json({
+      ok: true,
+      provider: llmProvider,
+      demoMode: forceDemoMode,
+      localBaseUrl: localLlmBaseUrl,
+      localModel: localLlmModel,
+    });
   });
 
   // --- GET /memory : lire la mémoire persistante locale ---
@@ -1265,7 +1361,7 @@ async function main() {
       return;
     }
 
-    if (forceDemoMode || !orchestrator) {
+    if (forceDemoMode || (llmProvider === "gemini" && !orchestrator)) {
       const demoRes = generateDemoResponse(body.prompt, body.conversationId);
       res.json(demoRes);
       return;
@@ -1273,8 +1369,37 @@ async function main() {
 
     const mode = isValidMode(body.mode) ? body.mode : "general";
 
+    if (llmProvider === "local") {
+      try {
+        const memPath = resolve(process.cwd(), "MEMOIRE_ALF.md");
+        const memText = existsSync(memPath) ? readFileSync(memPath, "utf-8") : "";
+        const result = await chatWithLocalLlm({
+          prompt: body.prompt,
+          conversationId: body.conversationId,
+          mode,
+          baseUrl: localLlmBaseUrl,
+          model: localLlmModel,
+          mcp,
+          persistentMemory: memText,
+        });
+        res.json(result);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error("[LocalLLM] Erreur :", message);
+        res.json({
+          conversationId: body.conversationId || "",
+          mode,
+          response: "",
+          actions: [],
+          pendingActions: [],
+          error: `Erreur moteur Local AI (${localLlmModel}) : ${message}`,
+        });
+      }
+      return;
+    }
+
     try {
-      const result: ChatResponse = await orchestrator.chat(
+      const result: ChatResponse = await orchestrator!.chat(
         body.prompt,
         body.conversationId,
         mode
@@ -1298,8 +1423,9 @@ async function main() {
   // --- POST /reset : réinitialiser une conversation ---
   app.post("/reset", (req, res) => {
     const { conversationId } = req.body as { conversationId: string };
-    if (orchestrator && conversationId) {
-      orchestrator.resetConversation(conversationId);
+    if (conversationId) {
+      if (orchestrator) orchestrator.resetConversation(conversationId);
+      resetLocalSession(conversationId);
     }
     res.json({ ok: true });
   });

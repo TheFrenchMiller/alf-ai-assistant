@@ -1,6 +1,6 @@
 # ⚡ Alf 2.1 — Local-First Autonomous AI Agent & Agency Operating System
 
-![Version](https://img.shields.io/badge/version-2.1.0-712882.svg?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-2.1.1-712882.svg?style=for-the-badge)
 ![Challenge](https://img.shields.io/badge/ASUS-Agent%20Computer%20Challenge-f59e0b.svg?style=for-the-badge)
 ![Stack](https://img.shields.io/badge/Tauri%20v2%20%7C%20Rust%20%7C%20React%2019-24C8D8.svg?style=for-the-badge)
 ![Protocol](https://img.shields.io/badge/MCP-8%20Servers%20%C2%B7%2065%2B%20Tools-22C55E.svg?style=for-the-badge)
@@ -51,7 +51,11 @@ flowchart TB
 
 ---
 
-## ✨ Key Features (v2.1.0)
+## ✨ Key Features (v2.1.1)
+
+### 0. 🖥️ Hybrid Cloud ↔ 100% Local AI Engine & Live Hardware Telemetry (NEW in v2.1.1)
+- **Live GPU / VRAM / RAM Diagnostics (`GET /system/hardware`)**: Automatically detects NVIDIA (`nvidia-smi`) or AMD/Intel (`WMI`) GPUs, reports exact VRAM, and recommends the optimal local quantization/model tier directly in `⚙ Paramètres IA`.
+- **1-Click Local LLM Switch (`Ollama`, `LM Studio`, `vLLM`, `llama.cpp`)**: Auto-probes `http://localhost:11434` (or custom OpenAI-compatible endpoints), lists installed models, and executes the full MCP tool-calling + Prompt Injection Security Sandbox **100% offline** with zero cloud API calls.
 
 ### 1. 🛡️ Security-First Agent Execution
 - **Prompt Injection Isolation (`server/security.ts`)**: All untrusted external content (incoming emails, scraped websites, web search snippets, CSV exports, PDFs, social signals) is automatically wrapped in explicit data-only sandbox delimiters before entering the LLM context.

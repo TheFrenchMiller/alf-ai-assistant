@@ -22,8 +22,11 @@ import {
   getGoogleOAuthUrl,
   openExternalUrl,
   getReportingClients,
+  getHardwareTelemetry,
+  getLlmConfig,
+  setLlmConfig,
 } from "./api";
-import type { ToolDefinition } from "./api";
+import type { HardwareTelemetry, LocalLlmProbeResult, ToolDefinition } from "./api";
 import type {
   AgentState,
   AlfMode,
@@ -121,6 +124,13 @@ export default function App() {
   const [savingMemory, setSavingMemory] = useState(false);
   const [keyInput, setKeyInput] = useState("");
   const [configFeedback, setConfigFeedback] = useState<string | null>(null);
+  const [hardwareInfo, setHardwareInfo] = useState<HardwareTelemetry | null>(null);
+  const [llmProvider, setLlmProvider] = useState<"gemini" | "local">("gemini");
+  const [localBaseUrl, setLocalBaseUrl] = useState("http://localhost:11434");
+  const [localModel, setLocalModel] = useState("qwen2.5:14b");
+  const [localProbe, setLocalProbe] = useState<LocalLlmProbeResult | null>(null);
+  const [probingLocal, setProbingLocal] = useState(false);
+  const [switchingLlm, setSwitchingLlm] = useState(false);
 
   const { status: backendStatus, error: backendError } = useBackend();
 
@@ -174,6 +184,19 @@ export default function App() {
           (c) => c.pending_csv_count > 0 || c.billing_due
         ).length;
         setPendingCsvBadge(ready);
+      })
+      .catch(() => {});
+
+    getHardwareTelemetry()
+      .then((hw) => setHardwareInfo(hw))
+      .catch(() => {});
+
+    getLlmConfig()
+      .then((cfg) => {
+        setLlmProvider(cfg.provider);
+        setLocalBaseUrl(cfg.localBaseUrl);
+        setLocalModel(cfg.localModel);
+        setLocalProbe(cfg.probe);
       })
       .catch(() => {});
 
@@ -563,6 +586,60 @@ export default function App() {
     }
   }
 
+  async function handleProbeLocalLlm() {
+    setProbingLocal(true);
+    setConfigFeedback(null);
+    try {
+      const cfg = await getLlmConfig(localBaseUrl);
+      setLocalProbe(cfg.probe);
+      if (cfg.probe.reachable && cfg.probe.models.length > 0 && !cfg.probe.models.includes(localModel)) {
+        setLocalModel(cfg.probe.models[0]);
+      }
+      setConfigFeedback(
+        cfg.probe.reachable
+          ? `Serveur local détecté (${cfg.probe.provider}) : ${cfg.probe.models.length} modèle(s) prêt(s).`
+          : cfg.probe.error || "Aucun serveur Ollama / LM Studio détecté sur cette adresse."
+      );
+    } catch (err) {
+      setConfigFeedback(err instanceof Error ? err.message : "Erreur détection serveur local.");
+    } finally {
+      setProbingLocal(false);
+    }
+  }
+
+  async function handleSwitchLlmProvider(target: "gemini" | "local") {
+    setSwitchingLlm(true);
+    setConfigFeedback(null);
+    try {
+      const res = await setLlmConfig({
+        provider: target,
+        localBaseUrl,
+        localModel,
+      });
+      setLlmProvider(res.provider);
+      setLocalBaseUrl(res.localBaseUrl);
+      setLocalModel(res.localModel);
+      if (res.probe) setLocalProbe(res.probe);
+      if (typeof res.demoMode === "boolean") setIsDemoMode(res.demoMode);
+      setConfigFeedback(
+        res.provider === "local"
+          ? `Moteur 100 % Local activé (${res.localModel} @ ${res.localBaseUrl}).`
+          : "Moteur basculé sur Google Gemini Cloud."
+      );
+      pushNotification(
+        res.provider === "local" ? "🖥️ Local AI activé" : "☁️ Gemini Cloud activé",
+        res.provider === "local"
+          ? `Inférence 100 % locale active sur ${res.localModel}.`
+          : "Inférence cloud Gemini active.",
+        "success"
+      );
+    } catch (err) {
+      setConfigFeedback(err instanceof Error ? err.message : "Impossible de basculer le moteur IA.");
+    } finally {
+      setSwitchingLlm(false);
+    }
+  }
+
   async function handleToggleDemo() {
     const nextMode = !isDemoMode;
     setIsDemoMode(nextMode);
@@ -621,9 +698,13 @@ export default function App() {
       <header className="flex items-center justify-between px-6 py-3 border-b border-alf-border bg-alf-panel">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold text-alf-text">Alf 2.1.0</h1>
+            <h1 className="text-lg font-semibold text-alf-text">Alf 2.1.1</h1>
             <span className="text-[10px] px-2 py-0.5 rounded font-mono bg-blue-500/10 text-blue-400 border border-blue-500/30">
-              ASUS AI Ready · NPU & GPU RTX
+              {llmProvider === "local" && !isDemoMode
+                ? `🖥️ Local AI · ${localModel}`
+                : hardwareInfo?.gpuName
+                  ? `ASUS AI Ready · ${hardwareInfo.vramGb ? `${hardwareInfo.vramGb} Go VRAM` : "Edge"}`
+                  : "ASUS AI Ready · NPU & GPU RTX"}
             </span>
           </div>
           <p className="text-xs text-alf-muted">
@@ -683,6 +764,17 @@ export default function App() {
           <button
             onClick={() => {
               setShowConfigModal(true);
+              getHardwareTelemetry(true)
+                .then((hw) => setHardwareInfo(hw))
+                .catch(() => {});
+              getLlmConfig(localBaseUrl)
+                .then((cfg) => {
+                  setLlmProvider(cfg.provider);
+                  setLocalBaseUrl(cfg.localBaseUrl);
+                  setLocalModel(cfg.localModel);
+                  setLocalProbe(cfg.probe);
+                })
+                .catch(() => {});
               getGoogleWorkspaceStatus()
                 .then((res) => {
                   setGoogleConnected(res.connected);
@@ -697,9 +789,9 @@ export default function App() {
                 .catch(() => {});
             }}
             className="text-xs px-2.5 py-1 rounded-md border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent transition-colors"
-            title="Gérer la clé API"
+            title="Paramètres IA (Local Ollama / Gemini), Hardware GPU & Google Workspace"
           >
-            ⚙ Clé API
+            ⚙ Paramètres IA
           </button>
 
           {voiceSupported && (
@@ -851,29 +943,153 @@ export default function App() {
         </div>
       )}
 
-      {/* Modal de configuration clé API */}
+      {/* Modal de configuration IA, Hardware Local & Intégrations */}
       {showConfigModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md p-6 rounded-lg bg-alf-panel border border-alf-border shadow-xl">
-            <h3 className="text-base font-semibold text-alf-text mb-2">
-              Configuration de l'Inférence
-            </h3>
-            <p className="text-xs text-alf-muted mb-4">
-              {hasApiKey
-                ? "Votre clé API Gemini est chargée et active. Vous pouvez la remplacer ci-dessous à tout moment."
-                : "L'application fonctionne actuellement sans clé avec des réponses simulées."}
-            </p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+          <div className="w-full max-w-lg max-h-[88vh] overflow-y-auto p-6 rounded-xl bg-alf-panel border border-alf-border shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-alf-text">
+                ⚙ Paramètres IA, Hardware Local &amp; Connexions
+              </h3>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-400/30">
+                Alf 2.1.1
+              </span>
+            </div>
 
-            <form onSubmit={handleSaveKey} className="space-y-4">
+            {/* Carte Télémétrie Hardware Live */}
+            {hardwareInfo && (
+              <div className="p-3 rounded-lg border border-blue-500/30 bg-blue-950/20 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-blue-200">
+                    🖥️ Diagnostic Hardware Local (Edge AI)
+                  </span>
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
+                      hardwareInfo.tier === "ultra" || hardwareInfo.tier === "full"
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : hardwareInfo.tier === "mid"
+                          ? "bg-amber-500/20 text-amber-300"
+                          : "bg-purple-500/20 text-purple-200"
+                    }`}
+                  >
+                    {hardwareInfo.tier === "ultra"
+                      ? "Ultra Local AI"
+                      : hardwareInfo.tier === "full"
+                        ? "Full Local AI"
+                        : hardwareInfo.tier === "mid"
+                          ? "Mid Local AI"
+                          : "Mode Hybride"}
+                  </span>
+                </div>
+                <div className="text-[11px] text-alf-text font-mono">
+                  GPU : {hardwareInfo.gpuName} ({hardwareInfo.vramGb !== null ? `${hardwareInfo.vramGb} Go VRAM` : "VRAM n/d"}) · RAM : {hardwareInfo.ramTotalGb} Go
+                </div>
+                <div className="text-[11px] text-alf-muted leading-snug">
+                  {hardwareInfo.recommendation}
+                </div>
+              </div>
+            )}
+
+            {/* Switch Moteur IA Hybride : Local Ollama/vLLM vs Gemini Cloud */}
+            <div className="p-3.5 rounded-lg border border-alf-border bg-alf-bg/60 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-alf-text">
+                  Moteur d'inférence actif
+                </span>
+                <div className="flex gap-1 bg-alf-panel p-0.5 rounded-md border border-alf-border">
+                  <button
+                    type="button"
+                    disabled={switchingLlm}
+                    onClick={() => handleSwitchLlmProvider("gemini")}
+                    className={`text-[11px] px-2.5 py-1 rounded font-medium transition-colors ${
+                      llmProvider === "gemini"
+                        ? "bg-alf-accent text-white"
+                        : "text-alf-muted hover:text-alf-text"
+                    }`}
+                  >
+                    ☁️ Gemini Cloud
+                  </button>
+                  <button
+                    type="button"
+                    disabled={switchingLlm}
+                    onClick={() => handleSwitchLlmProvider("local")}
+                    className={`text-[11px] px-2.5 py-1 rounded font-medium transition-colors ${
+                      llmProvider === "local"
+                        ? "bg-emerald-600 text-white"
+                        : "text-alf-muted hover:text-alf-text"
+                    }`}
+                  >
+                    🖥️ Local AI (Ollama/vLLM)
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-1 border-t border-alf-border/60">
+                <div className="text-[11px] text-alf-muted">
+                  Serveur Local OpenAI-compatible (Ollama `11434`, LM Studio `1234`, vLLM `8000`)
+                </div>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={localBaseUrl}
+                    onChange={(e) => setLocalBaseUrl(e.target.value)}
+                    placeholder="http://localhost:11434"
+                    className="flex-1 px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text font-mono focus:outline-none focus:border-alf-accent"
+                  />
+                  <button
+                    type="button"
+                    disabled={probingLocal}
+                    onClick={handleProbeLocalLlm}
+                    className="px-2.5 py-1.5 text-xs rounded border border-alf-border text-alf-text hover:border-alf-accent shrink-0"
+                  >
+                    {probingLocal ? "Scan..." : "🔍 Détecter"}
+                  </button>
+                </div>
+
+                <div className="flex gap-1.5 items-center">
+                  {localProbe?.reachable && localProbe.models.length > 0 ? (
+                    <select
+                      value={localModel}
+                      onChange={(e) => setLocalModel(e.target.value)}
+                      className="flex-1 px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                    >
+                      {localProbe.models.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      value={localModel}
+                      onChange={(e) => setLocalModel(e.target.value)}
+                      placeholder="Modèle local (ex: qwen2.5:14b, llama3.1:8b)"
+                      className="flex-1 px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text font-mono"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    disabled={switchingLlm}
+                    onClick={() => handleSwitchLlmProvider("local")}
+                    className="px-3 py-1.5 text-xs rounded bg-emerald-700 hover:bg-emerald-600 text-white font-semibold shrink-0 disabled:opacity-50"
+                  >
+                    Activer Local
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveKey} className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-alf-muted mb-1">
-                  Clé API Google Gemini
+                  Clé API Google Gemini (Mode Cloud)
                 </label>
                 <input
                   type="password"
                   value={keyInput}
                   onChange={(e) => setKeyInput(e.target.value)}
-                  placeholder="Collez votre clé API Gemini ici..."
+                  placeholder={hasApiKey ? "Clé active (laisser vide pour conserver)" : "Collez votre clé API Gemini ici..."}
                   className="w-full px-3 py-2 text-sm rounded bg-alf-bg border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                 />
               </div>
