@@ -862,7 +862,7 @@ async function main() {
             e.isDirectory() &&
             !e.name.startsWith(".") &&
             !e.name.startsWith("01_") &&
-            !/^archives?$/i.test(e.name)
+            !/^archives?(?:$|[\s_-])/i.test(e.name)
           ) {
             folderNames.add(e.name);
           }

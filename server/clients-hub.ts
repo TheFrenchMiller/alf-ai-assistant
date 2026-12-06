@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "fs";
+import { homedir, tmpdir } from "os";
 import { dirname, join, resolve } from "path";
 
 export const TFM_CLIENTS_ROOT =
@@ -11,7 +12,58 @@ export const TFM_FACTURES_ROOT =
   process.env.TFM_FACTURES_ROOT ||
   "D:/Mon Drive/TFM/THE FRENCH MILLER - WORKSPACE/01_TFM/00_AGENCE_&_ADMIN/01_DEVIS_&_FACTURES/02_Factures";
 
-const DATA_DIR = resolve(process.cwd(), "../mcp-servers/mcp-analytics/data");
+function isSystemProtectedDir(p: string): boolean {
+  const norm = resolve(p).replace(/\//g, "\\").toLowerCase();
+  const winDir = (process.env.SystemRoot || "C:\\Windows").replace(/\//g, "\\").toLowerCase();
+  return (
+    norm === winDir ||
+    norm.startsWith(`${winDir}\\`) ||
+    norm.includes("\\program files\\") ||
+    norm.includes("\\program files (x86)\\")
+  );
+}
+
+export function resolveAnalyticsDataDir(): string {
+  const explicitCandidates = [
+    process.env.ALF_ANALYTICS_DATA_DIR,
+    process.env.MCP_SERVERS_DIR
+      ? join(process.env.MCP_SERVERS_DIR, "mcp-analytics", "data")
+      : "",
+    process.env.ALF_ENV_PATH
+      ? join(dirname(process.env.ALF_ENV_PATH), "mcp-analytics", "data")
+      : "",
+    process.env.ALF_MCP_CONFIG_PATH
+      ? resolve(dirname(process.env.ALF_MCP_CONFIG_PATH), "../../mcp-servers/mcp-analytics/data")
+      : "",
+  ]
+    .filter(Boolean)
+    .map((p) => resolve(p as string));
+
+  const devCandidate = resolve(process.cwd(), "../mcp-servers/mcp-analytics/data");
+  const allCandidates = isSystemProtectedDir(devCandidate)
+    ? explicitCandidates
+    : [...explicitCandidates, devCandidate];
+
+  for (const dir of allCandidates) {
+    if (!isSystemProtectedDir(dir) && existsSync(dir)) {
+      return dir;
+    }
+  }
+
+  for (const dir of explicitCandidates) {
+    if (!isSystemProtectedDir(dir) && existsSync(dirname(dirname(dir)))) {
+      return dir;
+    }
+  }
+
+  const userDataRoot =
+    process.env.LOCALAPPDATA ||
+    process.env.APPDATA ||
+    join(homedir() || tmpdir(), ".alf");
+  return resolve(join(userDataRoot, "Alf", "data"));
+}
+
+const DATA_DIR = resolveAnalyticsDataDir();
 const CLIENTS_CONFIG_PATH = join(DATA_DIR, "clients_config.json");
 const AGENCY_BILLING_PATH = join(DATA_DIR, "agency_billing_profile.json");
 const TFM_LOGO_PATH = join(DATA_DIR, "invoice_assets", "image1.png");
