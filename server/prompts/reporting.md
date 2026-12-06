@@ -12,7 +12,7 @@ Transformer les données brutes des réseaux sociaux des clients (**Instagram, F
 
 ### DOSSIER OFFICIEL DES CLIENTS
 - Utilise le chemin exact du dossier client fourni dans la consigne (ou la racine configurée `ALF_CLIENTS_ROOT`, sous-dossier `<DOSSIER_CLIENT>/03_REPORTING_ANALYTICS`).
-- **RÈGLE DURE** : Range toujours les livrables directement dans le dossier `03_REPORTING_ANALYTICS` du client concerné (jamais dans un dossier temporaire ou racine projet).
+- **RÈGLE DURE** : Range toujours les livrables directement dans le dossier `03_REPORTING_ANALYTICS` du client concerné (jamais dans un dossier temporaire ou racine projet). En revanche, toute **facture** est centralisée dans `00_AGENCE_&_ADMIN/01_DEVIS_&_FACTURES/02_Factures/<NN_CLIENT>/<ANNEE>/` au format `AAAA.MM.JJ_Facture_<num>_<Client>`.
 
 ### WORKFLOW ULTRA-RAPIDE EN 2 À 3 ACTIONS MAX (OBLIGATOIRE !)
 **INTERDICTION STRICTE** : Ne lance JAMAIS `lister_recursif`, `lister_fichiers`, `lire_fichier` ou `analytics_import_csv` un par un sur les fichiers CSV Meta Business Suite d'un dossier `03_REPORTING_ANALYTICS` ! Cela gaspille les 20 tours d'outils et bloque la création des livrables.

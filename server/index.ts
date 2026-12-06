@@ -9,13 +9,16 @@ import { Orchestrator } from "./orchestrator.js";
 import { ALF_MODES, isValidMode } from "./prompts/index.js";
 import {
   TFM_CLIENTS_ROOT,
+  TFM_FACTURES_ROOT,
   compactClientKey,
   generateClientInvoiceHtml,
+  getClientInvoiceBaseDir,
   isClientBillingDue,
   listClientInvoices,
   loadAgencyBillingProfile,
   loadClientsConfigMap,
   mergeClientProfile,
+  resolveInvoiceFilePath,
   saveAgencyBillingProfile,
   saveClientsConfigMap,
   type ClientReportingProfile,
@@ -886,7 +889,7 @@ async function main() {
         .map((folderName) => {
           const profile = mergeClientProfile(folderName, savedMap[folderName]);
           const reportingDir = join(TFM_CLIENTS_ROOT, folderName, "03_REPORTING_ANALYTICS");
-          const adminDir = join(TFM_CLIENTS_ROOT, folderName, "01_ADMIN_&_FINANCE");
+          const adminDir = getClientInvoiceBaseDir(folderName, profile.display_name);
           let pendingCsvFiles: string[] = [];
           let monthlyFolders: string[] = [];
 
@@ -921,11 +924,11 @@ async function main() {
             }, [])
             .sort((a, b) => String(b.period || "").localeCompare(String(a.period || "")));
 
-          const invoices = listClientInvoices(folderName).map((inv) => ({
+          const invoices = listClientInvoices(folderName, profile.display_name).map((inv) => ({
             ...inv,
             preview_url: `http://localhost:${PORT}/reporting/invoice/view?folder=${encodeURIComponent(
               folderName
-            )}&file=${encodeURIComponent(inv.filename)}`,
+            )}&file=${encodeURIComponent(inv.rel_path)}`,
           }));
 
           return {
@@ -978,11 +981,14 @@ async function main() {
 
       if (body.create_folder && existsSync(TFM_CLIENTS_ROOT)) {
         const clientBase = join(TFM_CLIENTS_ROOT, folderName);
-        mkdirSync(join(clientBase, "01_ADMIN_&_FINANCE"), { recursive: true });
-        mkdirSync(join(clientBase, "02_PRODUCTION_CONTENU", "VISUELS_ET_VIDEOS"), {
-          recursive: true,
-        });
+        mkdirSync(join(clientBase, "02_VISUELS_ET_VIDEOS"), { recursive: true });
         mkdirSync(join(clientBase, "03_REPORTING_ANALYTICS"), { recursive: true });
+        if (existsSync(TFM_FACTURES_ROOT)) {
+          mkdirSync(
+            join(getClientInvoiceBaseDir(folderName, displayName), String(new Date().getFullYear())),
+            { recursive: true }
+          );
+        }
       } else if (existsSync(join(TFM_CLIENTS_ROOT, folderName))) {
         mkdirSync(join(TFM_CLIENTS_ROOT, folderName, "03_REPORTING_ANALYTICS"), {
           recursive: true,
@@ -1147,21 +1153,21 @@ async function main() {
     }
     try {
       const folder = String(req.query.folder || "").replace(/[<>:"/\\|?*]/g, "").trim();
-      const file = String(req.query.file || "").replace(/[<>:"/\\|?*]/g, "").trim();
-      if (
-        !folder ||
-        !file ||
-        folder.includes("..") ||
-        file.includes("..") ||
-        !file.endsWith(".html")
-      ) {
+      const file = String(req.query.file || "").trim();
+      if (!folder || !file || folder.includes("..") || file.includes("..")) {
         res.status(400).send("Paramètres facture invalides.");
         return;
       }
-      const target = resolve(join(TFM_CLIENTS_ROOT, folder, "01_ADMIN_&_FINANCE", file));
-      const rootResolved = resolve(TFM_CLIENTS_ROOT);
-      if (!target.toLowerCase().startsWith(rootResolved.toLowerCase()) || !existsSync(target)) {
+      const savedMap = loadClientsConfigMap();
+      const profile = mergeClientProfile(folder, savedMap[folder]);
+      const target = resolveInvoiceFilePath(folder, file, profile.display_name);
+      if (!target) {
         res.status(404).send("Facture introuvable.");
+        return;
+      }
+      if (/\.pdf$/i.test(target)) {
+        res.setHeader("Content-Type", "application/pdf");
+        res.send(readFileSync(target));
         return;
       }
       res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -1414,6 +1420,7 @@ async function main() {
     const resolved = resolve(rawPath);
     const allowedRoots = [
       resolve(TFM_CLIENTS_ROOT),
+      resolve(TFM_FACTURES_ROOT),
       resolve("D:/Mon Drive/TFM"),
       resolve("D:/Documents/2026 - Web"),
     ];

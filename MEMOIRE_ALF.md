@@ -19,6 +19,7 @@ Ce document constitue la mémoire à long terme d'Alf. Il est rechargé automati
 - Style WARM-TV : bannir formellement les clichés d'ouverture (pas de « faire dans la dentelle », pas de « sang et acier », pas d'ouverture générique). Ouvrir avec un fait précis, une date, un contraste, une accroche vive.
 - Balises obligatoires WARM-TV : chaque nom de groupe entouré de `<strong>`, chaque titre d'album ou de morceau entouré de `<em>`.
 - Règles SEO Yoast : expression clé de 4 mots maximum, titre SEO de 60 caractères maximum, méta description de 150 caractères maximum.
+- Facturation & classement Drive (règle dure) : 100 % des factures sont centralisées dans `00_AGENCE_&_ADMIN/01_DEVIS_&_FACTURES/02_Factures/<NN_CLIENT>/<ANNEE>/` (jamais dans les dossiers `01_CLIENTS EN COURS`), en réutilisant le sous-dossier client numéroté existant et en respectant le format de nommage `AAAA.MM.JJ_Facture_<num>_<Client>` (sans `/` ni caractères interdits Windows).
 - Sécurité : isolation anti-injection de prompt (`server/security.ts`) sur tout contenu externe et validation humaine systématique (Human-in-the-Loop avec édition inline et verrou anti-double-exécution) pour toute action d'écriture ou d'envoi.
 - Confidentialité : ne jamais stocker de mots de passe, clés API, SIRET, IBAN ou données client sensibles dans `MEMOIRE_ALF.md` ni dans le dépôt Git public.
 

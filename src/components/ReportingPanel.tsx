@@ -369,7 +369,7 @@ export default function ReportingPanel({
       toEmail ? `Destinataire : ${toEmail}` : "Destinataire : (demande-moi ou laisse à compléter)",
       editContactName ? `Interlocuteur : ${editContactName}` : "",
       editAmountHt ? `Montant HT : ${editAmountHt} € (TVA ${editVatRate} %, échéance ${editPaymentTerms})` : "",
-      invoiceFilename ? `Facture générée dans 01_ADMIN_&_FINANCE : ${invoiceFilename}` : "",
+      invoiceFilename ? `Facture générée dans 00_AGENCE_&_ADMIN / 02_Factures : ${invoiceFilename}` : "",
       editPaymentLink.trim() ? `Lien de paiement direct Stripe à inclure : ${editPaymentLink.trim()}` : "",
       factureTpl ? `Respecte le mail type facturation The French Miller :\n${factureTpl.structure}` : "",
     ].filter(Boolean);
@@ -411,7 +411,7 @@ export default function ReportingPanel({
       });
       onNotify(
         "🧾 Facture générée",
-        `${res.invoice_number} (${res.amount_ttc.toFixed(2)} € TTC) enregistrée dans 01_ADMIN_&_FINANCE.`,
+        `${res.invoice_number} (${res.amount_ttc.toFixed(2)} € TTC) enregistrée dans 00_AGENCE_&_ADMIN / 02_Factures.`,
         "success"
       );
       await refreshClients(currentClient.folder_name);
@@ -1182,7 +1182,7 @@ export default function ReportingPanel({
                               🧾 Paramètres de facturation mensuelle — {currentClient.display_name}
                             </div>
                             <div className="text-[11px] text-alf-muted mt-0.5">
-                              Factures rangées automatiquement dans <span className="font-mono">01_ADMIN_&_FINANCE</span>
+                              Factures rangées automatiquement dans <span className="font-mono">00_AGENCE_&amp;_ADMIN / 02_Factures</span>
                             </div>
                           </div>
                           <div className="flex gap-1.5">
@@ -1202,7 +1202,7 @@ export default function ReportingPanel({
                               }
                               className="text-[11px] px-2.5 py-1.5 rounded border border-alf-border text-alf-muted hover:text-alf-text"
                             >
-                              📁 01_ADMIN_&_FINANCE
+                              📁 02_Factures (Admin)
                             </button>
                           </div>
                         </div>
@@ -1507,7 +1507,7 @@ export default function ReportingPanel({
                       {/* Historique des factures du client */}
                       <div className="p-4 rounded-xl border border-alf-border bg-alf-bg/40 space-y-2">
                         <div className="text-xs font-semibold text-alf-text">
-                          Factures archivées dans 01_ADMIN_&_FINANCE ({currentClient.invoices.length})
+                          Factures archivées dans 00_AGENCE_&amp;_ADMIN / 02_Factures ({currentClient.invoices.length})
                         </div>
                         {currentClient.invoices.length === 0 ? (
                           <div className="text-xs text-alf-muted">
@@ -1517,7 +1517,7 @@ export default function ReportingPanel({
                           <div className="space-y-1.5">
                             {currentClient.invoices.map((inv) => (
                               <div
-                                key={inv.filename}
+                                key={inv.file_path}
                                 className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-alf-border/70 bg-alf-panel/70"
                               >
                                 <span className="text-xs font-mono text-alf-text truncate">

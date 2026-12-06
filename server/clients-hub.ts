@@ -6,6 +6,11 @@ export const TFM_CLIENTS_ROOT =
   process.env.TFM_CLIENTS_ROOT ||
   "D:/Mon Drive/TFM/THE FRENCH MILLER - WORKSPACE/01_TFM/01_CLIENTS EN COURS";
 
+export const TFM_FACTURES_ROOT =
+  process.env.ALF_FACTURES_ROOT ||
+  process.env.TFM_FACTURES_ROOT ||
+  "D:/Mon Drive/TFM/THE FRENCH MILLER - WORKSPACE/01_TFM/00_AGENCE_&_ADMIN/01_DEVIS_&_FACTURES/02_Factures";
+
 const DATA_DIR = resolve(process.cwd(), "../mcp-servers/mcp-analytics/data");
 const CLIENTS_CONFIG_PATH = join(DATA_DIR, "clients_config.json");
 const AGENCY_BILLING_PATH = join(DATA_DIR, "agency_billing_profile.json");
@@ -308,25 +313,196 @@ export function mergeClientProfile(
   };
 }
 
-export function listClientInvoices(folderName: string): Array<{
+function normalizeInvoiceFolderKey(str: string): string {
+  const cleaned = String(str || "")
+    .replace(/^\d+[\s._-]+/, "")
+    .replace(/\s*\(\d+\)\s*$/, "")
+    .trim();
+  return compactClientKey(cleaned);
+}
+
+function toInvoiceFolderSlug(str: string): string {
+  return String(str || "")
+    .replace(/\s*\(\d+\)\s*$/, "")
+    .trim()
+    .toUpperCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_|_$/g, "") || "CLIENT";
+}
+
+function sanitizeInvoiceClientName(str: string): string {
+  return String(str || "")
+    .replace(/\s*\/\s*/g, " - ")
+    .replace(/[<>:"\\|?*]/g, "")
+    .replace(/\s+/g, " ")
+    .trim() || "Client";
+}
+
+/**
+ * Résout le sous-dossier client exact dans 00_AGENCE_&_ADMIN/01_DEVIS_&_FACTURES/02_Factures
+ * (ex: "CLIENT ALPHA (1)" -> "01_CLIENT_ALPHA", "STUDIO NOVA" -> "03_STUDIO_NOVA").
+ * Si le client n'existe pas encore dans 02_Factures, propose le préfixe numéroté suivant (ex: "09_NOUVEAU_CLIENT").
+ */
+export function resolveClientInvoiceFolderName(
+  folderName: string,
+  displayName?: string
+): string {
+  const targetKeys = new Set<string>(
+    [folderName, displayName]
+      .map((s) => normalizeInvoiceFolderKey(s || ""))
+      .filter(Boolean)
+  );
+
+  let maxNum = 0;
+  if (existsSync(TFM_FACTURES_ROOT)) {
+    try {
+      const entries = readdirSync(TFM_FACTURES_ROOT, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+        const numMatch = entry.name.match(/^(\d+)_/);
+        if (numMatch) {
+          const n = Number(numMatch[1]);
+          if (Number.isFinite(n) && n > maxNum) maxNum = n;
+        }
+        const dirKey = normalizeInvoiceFolderKey(entry.name);
+        if (
+          dirKey &&
+          Array.from(targetKeys).some(
+            (tk) => tk === dirKey || tk.includes(dirKey) || dirKey.includes(tk)
+          )
+        ) {
+          return entry.name;
+        }
+      }
+    } catch {
+      // ignore scan error
+    }
+  }
+
+  const nextPrefix = String(maxNum + 1).padStart(2, "0");
+  return `${nextPrefix}_${toInvoiceFolderSlug(displayName || folderName)}`;
+}
+
+export function getClientInvoiceBaseDir(
+  folderName: string,
+  displayName?: string
+): string {
+  return join(TFM_FACTURES_ROOT, resolveClientInvoiceFolderName(folderName, displayName));
+}
+
+export function resolveInvoiceFilePath(
+  folderName: string,
+  relFile: string,
+  displayName?: string
+): string | null {
+  const normalized = String(relFile || "").replace(/\\/g, "/").trim();
+  if (!normalized || normalized.includes("\0")) return null;
+  const segments = normalized.split("/").filter(Boolean);
+  if (segments.length === 0 || segments.length > 3) return null;
+  for (const seg of segments) {
+    if (seg === "." || seg === ".." || /[<>:"\\|?*]/.test(seg)) return null;
+  }
+  const leaf = segments[segments.length - 1];
+  if (!/\.(html|pdf)$/i.test(leaf)) return null;
+
+  const centralBase = getClientInvoiceBaseDir(folderName, displayName);
+  const centralTarget = resolve(join(centralBase, ...segments));
+  const centralRoot = resolve(TFM_FACTURES_ROOT);
+  if (
+    centralTarget.toLowerCase().startsWith(centralRoot.toLowerCase()) &&
+    existsSync(centralTarget)
+  ) {
+    return centralTarget;
+  }
+
+  // Repli lecture seule sur l'ancien emplacement 01_ADMIN_&_FINANCE si besoin
+  if (segments.length === 1) {
+    const legacyTarget = resolve(join(TFM_CLIENTS_ROOT, folderName, "01_ADMIN_&_FINANCE", leaf));
+    const legacyRoot = resolve(TFM_CLIENTS_ROOT);
+    if (
+      legacyTarget.toLowerCase().startsWith(legacyRoot.toLowerCase()) &&
+      existsSync(legacyTarget)
+    ) {
+      return legacyTarget;
+    }
+  }
+
+  return null;
+}
+
+export function listClientInvoices(
+  folderName: string,
+  displayName?: string
+): Array<{
   filename: string;
+  rel_path: string;
   file_path: string;
   created_at: string;
 }> {
-  const adminDir = join(TFM_CLIENTS_ROOT, folderName, "01_ADMIN_&_FINANCE");
-  if (!existsSync(adminDir)) return [];
-  try {
-    return readdirSync(adminDir, { withFileTypes: true })
-      .filter((e) => e.isFile() && /^FACTURE_.*\.(html|pdf)$/i.test(e.name))
-      .map((e) => ({
-        filename: e.name,
-        file_path: join(adminDir, e.name).replace(/\\/g, "/"),
-        created_at: e.name.match(/(\d{4}-\d{2})/)?.[1] || "",
-      }))
-      .sort((a, b) => b.filename.localeCompare(a.filename));
-  } catch {
-    return [];
+  const results: Array<{
+    filename: string;
+    rel_path: string;
+    file_path: string;
+    created_at: string;
+  }> = [];
+  const seen = new Set<string>();
+
+  const extractPeriod = (name: string, fallbackYear = ""): string => {
+    const dotDate = name.match(/(\d{4})\.(\d{2})\.\d{2}/);
+    if (dotDate) return `${dotDate[1]}-${dotDate[2]}`;
+    const dashDate = name.match(/(\d{4}-\d{2})/);
+    if (dashDate) return dashDate[1];
+    return fallbackYear;
+  };
+
+  const scanDir = (dir: string, relPrefix: string, fallbackYear = "") => {
+    if (!existsSync(dir)) return;
+    try {
+      const entries = readdirSync(dir, { withFileTypes: true });
+      for (const e of entries) {
+        if (!e.isFile() || !/\.(html|pdf)$/i.test(e.name)) continue;
+        if (!/facture/i.test(e.name)) continue;
+        const full = join(dir, e.name).replace(/\\/g, "/");
+        if (seen.has(full.toLowerCase())) continue;
+        seen.add(full.toLowerCase());
+        const relPath = relPrefix ? `${relPrefix}/${e.name}` : e.name;
+        results.push({
+          filename: e.name,
+          rel_path: relPath,
+          file_path: full,
+          created_at: extractPeriod(e.name, fallbackYear),
+        });
+      }
+    } catch {
+      // ignore read error
+    }
+  };
+
+  const clientInvoiceDir = getClientInvoiceBaseDir(folderName, displayName);
+  if (existsSync(clientInvoiceDir)) {
+    scanDir(clientInvoiceDir, "");
+    try {
+      const subdirs = readdirSync(clientInvoiceDir, { withFileTypes: true });
+      for (const sub of subdirs) {
+        if (sub.isDirectory() && /^\d{4}/.test(sub.name)) {
+          const yearMatch = sub.name.match(/^(\d{4})/)?.[1] || "";
+          scanDir(join(clientInvoiceDir, sub.name), sub.name, yearMatch);
+        }
+      }
+    } catch {
+      // ignore read error
+    }
   }
+
+  // Repli sur d'éventuelles anciennes factures restées dans 01_ADMIN_&_FINANCE
+  const legacyAdminDir = join(TFM_CLIENTS_ROOT, folderName, "01_ADMIN_&_FINANCE");
+  if (existsSync(legacyAdminDir)) {
+    scanDir(legacyAdminDir, "");
+  }
+
+  return results.sort((a, b) => b.filename.localeCompare(a.filename));
 }
 
 export function isClientBillingDue(profile: ClientReportingProfile): boolean {
@@ -384,17 +560,26 @@ export function generateClientInvoiceHtml(params: {
   const periodLabel = fmtPeriodFr(params.period);
   const seqNum = agency.next_invoice_seq || 111;
   const invoiceNumber = String(seqNum);
-  const safeSlug = profile.display_name
-    .toUpperCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^A-Z0-9]+/g, "_")
-    .replace(/^_|_$/g, "");
 
-  const filename = `FACTURE_${params.period}_${invoiceNumber}_${safeSlug}.html`;
-  const adminDir = join(TFM_CLIENTS_ROOT, profile.folder_name, "01_ADMIN_&_FINANCE");
-  mkdirSync(adminDir, { recursive: true });
-  const filePath = join(adminDir, filename);
+  const issueDatePrefix = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(
+    2,
+    "0"
+  )}.${String(now.getDate()).padStart(2, "0")}`;
+  const safeClientName = sanitizeInvoiceClientName(
+    profile.billing.client_legal_name || profile.display_name || profile.folder_name
+  );
+  const targetYear =
+    params.period.match(/^(\d{4})-/)?.[1] || String(now.getFullYear());
+
+  const filename = `${issueDatePrefix}_Facture_${invoiceNumber}_${safeClientName}.html`;
+  const clientInvoiceBase = getClientInvoiceBaseDir(
+    profile.folder_name,
+    profile.display_name
+  );
+  const yearDir = join(clientInvoiceBase, targetYear);
+  mkdirSync(yearDir, { recursive: true });
+  const filePath = join(yearDir, filename);
+  const relPath = `${targetYear}/${filename}`;
 
   const logoUri = loadTfmLogoDataUri();
   const watermarkBg = logoUri
@@ -876,7 +1061,7 @@ export function generateClientInvoiceHtml(params: {
     file_path: filePath.replace(/\\/g, "/"),
     preview_url: `http://localhost:${params.port}/reporting/invoice/view?folder=${encodeURIComponent(
       profile.folder_name
-    )}&file=${encodeURIComponent(filename)}`,
+    )}&file=${encodeURIComponent(relPath)}`,
     amount_ht: amountHt,
     vat_amount: vatAmount,
     amount_ttc: amountTtc,
