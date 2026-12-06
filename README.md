@@ -1,13 +1,34 @@
-# ⚡ Alf 2.1 — Local-First Autonomous AI Agent & Agency Operating System
+# ⚡ Alf 2.1.1 — Local-First Autonomous AI Agent & Agency Operating System
 
 ![Version](https://img.shields.io/badge/version-2.1.1-712882.svg?style=for-the-badge)
 ![Challenge](https://img.shields.io/badge/ASUS-Agent%20Computer%20Challenge-f59e0b.svg?style=for-the-badge)
 ![Stack](https://img.shields.io/badge/Tauri%20v2%20%7C%20Rust%20%7C%20React%2019-24C8D8.svg?style=for-the-badge)
 ![Protocol](https://img.shields.io/badge/MCP-8%20Servers%20%C2%B7%2065%2B%20Tools-22C55E.svg?style=for-the-badge)
 ![Hardware](https://img.shields.io/badge/Edge%20AI-ASUS%20RTX%20%26%20NPU%20Ready-DC2626.svg?style=for-the-badge)
+![QA](https://img.shields.io/badge/Tests-6%2F6%20Playwright%20%C2%B7%2011%2F11%20Security-10B981.svg?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=for-the-badge)
 
-> **Alf** is a **local-first, multimodal, voice-enabled autonomous desktop AI agent** built for creators, independent media, and digital agencies — originally forged in production for **The French Miller** (digital studio) and **WARM-TV** (rock/metal webzine), and engineered to transition to **100% on-device offline AI inference** on **ASUS RTX / NPU** hardware.
+> **Alf 2.1.1** is a **local-first, multimodal, voice-enabled autonomous desktop AI agent** (**8 MCP servers · 65+ tools · 6 AI personas · Bilingual FR/EN Studio UI**) built in real-world production for **The French Miller** (digital studio) and **WARM-TV** (rock/metal webzine), and engineered for **100% on-device offline AI inference** on **ASUS RTX / NPU** hardware.
+>
+> 👉 **[Download Windows x64 Standalone Installer (`Alf_2.1.1_x64-setup.exe`)](https://github.com/TheFrenchMiller/alf-ai-assistant/releases/tag/v2.1.1)** — launches out of the box in **ASUS Demo Mode** with **zero API key required**!
+
+---
+
+## 📸 Interface Preview
+
+<p align="center">
+  <img width="1256" height="766" alt="Alf 2.1.1 Studio Desktop Interface" src="https://github.com/user-attachments/assets/049b7f24-7b43-4d53-a619-6e5ffa2acc20" />
+</p>
+
+<p align="center">
+  <img width="1165" height="740" alt="Alf 2.1.1 Client Hub & Social Media Reporting" src="https://github.com/user-attachments/assets/1f2b7958-eaad-415a-9ce2-e4b09914584a" />
+</p>
+
+<p align="center">
+  <img width="517" height="531" alt="Alf 2.1.1 Local AI, GPU Telemetry & Voice Settings" src="https://github.com/user-attachments/assets/e05ef537-9478-4211-9201-840db901eff8" />
+  <br />
+  <em>Alf 2.1.1 — 3-Column Studio UI, Client Reporting Hub, Local AI / GPU Telemetry &amp; ASUS Demo Mode</em>
+</p>
 
 ---
 
@@ -24,18 +45,18 @@ Running an independent media outlet and a creative communication agency means ju
 
 ```mermaid
 flowchart TB
-    UI["Desktop UI (Tauri v2 · Rust · React 19 · Tailwind)<br/>Chat · Voice Avatar · Client Hub · CRM & Social Radar"]
-    ORCH["Orchestrator (Express · TypeScript)<br/>6 Specialized Modes · Persistent Memory · Multi-Tool Loop"]
-    SEC["Security & Trust Layer<br/>Prompt Injection Isolation · Human-in-the-Loop Validation · Draft-First IMAP"]
-    VOICE["Local Neural Voice Engine<br/>Pocket TTS · safetensors Voice Cloning (CPU/NPU) · OS Fallback"]
-    LLM["Inference Layer<br/>Gemini Multimodal API ──▶ ASUS RTX 5080 / NPU Local LLMs (vLLM / llama.cpp)"]
+    UI["3-Column Studio UI (Tauri v2 · Rust · React 19 · Tailwind · FR/EN)<br/>Domain Inspector · 6 Personas · Client Hub · CRM · Collapsible Actions"]
+    ORCH["Orchestrator (Express 127.0.0.1 · TypeScript)<br/>6 Specialized Modes · Self-Updating Memory (memoriser_note) · Multi-Tool Loop"]
+    SEC["Hardened Security Layer (11/11 Tests)<br/>Prompt Injection Sandbox · Human-in-the-Loop · Strict CORS · .env OS Guard"]
+    VOICE["6.79x Faster Local Neural Voice<br/>Pipelined Pocket TTS · 8 Voices + safetensors Cloning · 0ms OS Mode"]
+    LLM["Hybrid Inference Layer<br/>1-Click Cloud Gemini <-> Local AI (Ollama / LM Studio / vLLM / ASUS RTX & NPU)"]
 
     MCP1["📧 mcp-email<br/>IMAP/SMTP · Press Kits"]
     MCP2["📊 mcp-analytics<br/>Zero-API CSV/Vision · SVG Dashboards"]
     MCP3["☁️ mcp-google-workspace<br/>OAuth2 Drive · Sheets · Docs + Charts"]
-    MCP4["🎯 mcp-prospection<br/>Local SQLite CRM · Social Radar"]
+    MCP4["🎯 mcp-prospection<br/>Local SQLite CRM · Inline Edit · Social Radar"]
     MCP5["📝 mcp-wordpress<br/>Drafts · Media · Yoast SEO"]
-    MCP6["💻 mcp-dev & websearch<br/>Local Files · Code · Brave Search"]
+    MCP6["💻 mcp-dev & websearch<br/>Sandboxed Files (.env blocked) · Brave Search"]
 
     UI <--> ORCH
     UI <--> VOICE
@@ -53,77 +74,91 @@ flowchart TB
 
 ## ✨ Key Features (v2.1.1)
 
-### 0. 🖥️ Hybrid Cloud ↔ 100% Local AI Engine & Live Hardware Telemetry (NEW in v2.1.1)
-- **Live GPU / VRAM / RAM Diagnostics (`GET /system/hardware`)**: Automatically detects NVIDIA (`nvidia-smi`) or AMD/Intel (`WMI`) GPUs, reports exact VRAM, and recommends the optimal local quantization/model tier directly in `⚙ Paramètres IA`.
-- **1-Click Local LLM Switch (`Ollama`, `LM Studio`, `vLLM`, `llama.cpp`)**: Auto-probes `http://localhost:11434` (or custom OpenAI-compatible endpoints), lists installed models, and executes the full MCP tool-calling + Prompt Injection Security Sandbox **100% offline** with zero cloud API calls.
+### 0. 🖥️ Hybrid Cloud ↔ 100% Local AI Engine & Live Hardware Telemetry
+- **Live GPU / VRAM / RAM Diagnostics (`GET /system/hardware`)**: Automatically detects NVIDIA (`nvidia-smi`) or AMD/Intel (`WMI`) GPUs, reports exact VRAM, and recommends the optimal local quantization/model tier directly in **`⚙ Paramètres`**.
+- **1-Click Local LLM Switch (`Ollama`, `LM Studio`, `vLLM`, `llama.cpp`)**: Auto-probes `http://localhost:11434` (`/api/tags`) and `/v1/models`, lists installed models, and executes the full MCP tool-calling + Prompt Injection Security Sandbox **100% offline** with zero cloud API calls.
 
-### 1. 🛡️ Security-First Agent Execution
-- **Prompt Injection Isolation (`server/security.ts`)**: All untrusted external content (incoming emails, scraped websites, web search snippets, CSV exports, PDFs, social signals) is automatically wrapped in explicit data-only sandbox delimiters before entering the LLM context.
-- **Human-in-the-Loop Approval**: Every side-effect action (`envoyer_email`, `ecrire_fichier`, WordPress publishing/uploads) pauses for explicit human review & inline editing in the right-hand Action Panel, backed by a server-side anti-double-execution lock.
+### 1. 🎨 Studio 3-Column UI & Instant `FR | EN` Switcher
+- **Full-Height 3-Column Desktop Workspace**: Closed sidebars with a **Domain Tool Inspector dropdown** (revealing exact tools and descriptions per domain), **6 AI Personas** & **Workspaces** on the left, a large centered **ALF Avatar** above a maximized chat area, and a tactile **Voice Control switch + collapsible Actions & MCP Servers** on the right.
+- **1-Click `FR | EN` Language Switcher**: Switches the entire interface, guided demo scenarios, and speech synthesis between French and English instantly.
+- **Optional Windows Startup Toggle**: Enable or disable launching Alf automatically at Windows startup directly from **`⚙ Paramètres`**.
+
+### 2. 🛡️ Hardened Security Sandbox & Human-in-the-Loop Control (`11/11` Automated Tests)
+- **Prompt Injection Isolation (`server/security.ts`)**: All untrusted external content (emails, scraped sites, search snippets, CSV exports, PDFs, social signals) is sandboxed inside explicit data-only boundaries with tag-escape neutralization before reaching the LLM.
+- **Editable Human-in-the-Loop Approval**: Every side-effect action (`envoyer_email`, `ecrire_fichier`, WordPress publishing/uploads) pauses for explicit human review & inline editing in the right-hand Action Panel, backed by a server-side anti-double-execution lock (`resolvedPendingIds`).
+- **Hardened Localhost Runtime**: Backend bound strictly to **`127.0.0.1`**, strict **Tauri/localhost CORS whitelist** (blocks cross-site localhost CSRF), strict `http(s)` URL validation, and an OS-level **`.env` / credentials / private-key blocklist** inside `mcp-dev.js`.
 - **Draft-First Outreach**: Prospection and client emails are prepared as native **IMAP Drafts** in Thunderbird (with automatic `OPT_OUT` blocklist enforcement) — never blasted blindly.
 
-### 2. 🏢 Unified Client Hub: Reporting, Semantic Profiles & Billing (`🏢 Clients & Reporting`)
+### 3. 🏢 Unified Client Hub: Reporting, Semantic Profiles & A4 Invoicing (`🏢 Clients & Reporting`)
 - **Zero-API-Key Social Media Analytics (`mcp-analytics`)**: Drops any Meta Business Suite multi-file CSV export (UTF-8 / UTF-16LE, daily time-series + per-post publications) or analytics screenshots (Gemini Vision) → consolidates Instagram, Facebook, TikTok & YouTube in **1 local MCP call**, with automatic month-over-month follower carryover.
 - **All-in-One Monthly Delivery Pack**:
   - Generates a self-contained **HTML/PDF SVG Dashboard** in `<CLIENT>/03_REPORTING_ANALYTICS/<YYYY-MM>/`
   - Auto-cleans processed monthly source CSVs
   - Cumulatively updates the client's **Master Google Sheet** (zero duplicate periods)
   - Creates the monthly **`Bilan_Social_Media` Google Doc** with **embedded performance charts**
-- **Per-Client Configuration**: Editorial tone & semantic field (keywords to use / avoid), preferred communication channels, reusable content templates (1-click *"Use with Alf"*), and **1-click A4 HTML/PDF Monthly Invoicing** (with sequential numbering, Stripe Payment Link button, and Thunderbird billing draft).
+- **Per-Client Configuration**: Editorial tone & semantic field (keywords to use / avoid), preferred communication channels, reusable content templates (1-click *"⚡ Utiliser avec Alf"*), and **1-click A4 HTML/PDF Monthly Invoicing** (sequential numbering, clickable Stripe Payment Link button, and Thunderbird billing draft).
 
-### 3. 🎯 Local SQLite CRM & Autonomous Social Radar (`🎯 Pipeline & Dossiers`)
-- **Zero-Cloud CRM (`node:sqlite`)**: Prospects, active dossiers, interaction history, and 3-layer cross-session deduplication stored strictly on disk.
-- **Autonomous Morning Social Radar**: Automatically scans configured niches once per day on startup, qualifies opportunities via LLM, and surfaces live badges in the UI without manual polling.
+### 4. 🎯 Local SQLite CRM, Inline Editing & Autonomous Social Radar (`🎯 Pipeline & Dossiers`)
+- **Zero-Cloud CRM (`node:sqlite`)**: Prospects, active dossiers, **full inline editing** (`✏️ Modifier` on every prospect & dossier), interaction history, and 3-layer cross-session deduplication stored strictly on local disk.
+- **Autonomous Morning Social Radar**: Automatically scans configured niches once per day on startup, qualifies opportunities via LLM, and surfaces live badges without manual polling.
 
-### 4. 🎙️ 6.79× Faster On-Device Neural Voice (8 Voices), FR/EN UI & Active Persistent Memory
-- **Pipelined Local Pocket TTS (`6.79×` Faster)**: Sentence-by-sentence streaming with parallel pre-fetching cuts Time-To-First-Word from **`7,818 ms` down to `1,152 ms`** on CPU, with **8 built-in voice models** + an instant **`⚡ 0 ms` OS voice** mode.
-- **Studio 3-Column UI & Instant `FR / EN` Switcher**: Full-height 3-column desktop workspace with Domain tool inspector dropdown, compact AI Personas & Workspaces on the left, large ALF Avatar above a maximized chat area, tactile Voice switch + collapsible Actions & MCP Servers on the right, and an optional **Windows Startup toggle**.
-- **Self-Updating Persistent Memory (`MEMOIRE_ALF.md`)**: Native built-in **`memoriser_note`** tool (works in both Cloud & Local AI modes) + 1-click dated note entry inside `🧠 Mémoire`.
+### 5. 🎙️ 6.79× Faster On-Device Neural Voice (8 Voices) & Self-Updating Persistent Memory
+- **Pipelined Local Pocket TTS (`6.79×` Faster)**: Sentence-by-sentence streaming with parallel pre-fetching cuts Time-To-First-Word from **`7,818 ms` down to `1,152 ms`** on CPU, with **8 built-in voice models** (`javert`, `marius`, `estelle`, `alba`, `cosette`, `fantine`, `eponine`, `azelma`) + an instant **`⚡ 0 ms` OS voice** mode.
+- **Self-Updating Persistent Memory (`MEMOIRE_ALF.md`)**: Native built-in **`memoriser_note`** tool (works in both Cloud & Local AI modes) + 1-click dated note entry inside **`🧠 Mémoire`**, with portable `%APPDATA%\Alf\MEMOIRE_ALF.md` fallback on clean machines.
 
-### 5. 🧪 Verified QA, Security & Hardware Benchmark Suite
-- **Playwright E2E (`npm run test:e2e`)**: **`6/6` tests passing** (full UI, `FR ↔ EN` switcher, Demo Reporting Dashboard, 4-tab Client Hub + Stripe invoice, inline CRM editing, Hardware/Local AI settings, Persistent Memory).
-- **Automated Security Suite (`npm run test:security`)**: **`11/11` checks passing** (Human-in-the-Loop, tag-escape neutralization, zero-PII/zero-secret Git audit, strict Tauri/localhost CORS, protocol injection blocking, `127.0.0.1` binding, `.env` OS-level guard in `mcp-dev.js`).
+### 6. 🧪 Verified QA, Security & Hardware Benchmark Suite
+- **Playwright E2E (`npm run test:e2e`)**: **`6/6` tests passing** (3-column UI, `FR ↔ EN` switcher, Demo Reporting Dashboard, 4-tab Client Hub + Stripe invoice, inline CRM editing, Hardware/Local AI & 8 voices, Persistent Memory).
+- **Automated Security Suite (`npm run test:security`)**: **`11/11` checks passing** (Human-in-the-Loop, tag-escape neutralization, zero-PII/zero-secret Git audit, strict Tauri/localhost CORS, protocol injection blocking, `127.0.0.1` binding, `.env` OS-level guard).
 - **Promptfoo LLM Evals (`npm run eval:promptfoo`)**: Prompt injection defense, secret protection, pro vs WARM-TV tone separation, zero-hallucination reporting, and bilingual verification (`evals/promptfooconfig.yaml`).
-- **Resource & Latency Benchmark (`npm run bench:resources` — see [`BENCHMARK_REPORT.md`](./BENCHMARK_REPORT.md))**: **`409 ms`** compiled sidecar cold boot · **`52.1 MB`** idle RAM (`57.1 MB` after 75 requests) · **`0.8–1.4 ms`** median API latency · **`6.79×`** Pocket TTS voice speedup.
+- **Resource & Latency Benchmark (`npm run bench:resources` — see [`BENCHMARK_REPORT.md`](./BENCHMARK_REPORT.md))**:
+  - **Compiled Sidecar Cold Boot**: **`409 ms`**
+  - **Backend RAM Footprint**: **`52.1 MB`** idle → **`57.1 MB`** after 75 requests
+  - **API Median Latency (`p50`)**: **`0.8–1.4 ms`** across all core routes
+  - **Pocket TTS Time-To-First-Word**: **`1,152 ms`** vs `7,818 ms` blocking (**`6.79×` speedup**)
 
-### 6. ⚡ Built-In Standalone **ASUS Demo Mode** (Zero API Key Required!)
-Judges and evaluators can explore **the entire Alf v2.1 interface in 30 seconds** without configuring any API keys, credentials, or local Drive folders:
-- Switch to **Mode Démo ASUS** (active automatically if no `GEMINI_API_KEY` is present).
-- Test **5 interactive scenarios** (Client Reporting Dashboard, WARM-TV WordPress Review, Press Email Triage, Architecture Audit) + explore live demo data inside **`🏢 Clients & Reporting`** (*Studio Nova* demo dashboard & A4 invoice preview) and **`🎯 Pipeline & Dossiers`** (CRM & Social Radar).
+### 7. ⚡ Built-In Standalone **ASUS Demo Mode** (Zero API Key Required!)
+Judges and evaluators can explore **the entire Alf v2.1.1 desktop experience in 30 seconds** without configuring any API keys, credentials, or local Drive folders:
+- Launches automatically in **Mode Démo ASUS** if no `GEMINI_API_KEY` is present (verified from `C:\Windows\Temp` with zero config).
+- Test guided scenarios in French or English (`FR | EN` top-left), open **`🏢 Clients & Reporting`** (*Studio Nova* demo SVG dashboard & A4 Stripe invoice), or explore **`🎯 Pipeline & Dossiers`** (editable demo CRM & Social Radar).
 
 ---
 
-## 🚀 Quick Start (Evaluation & Development)
+## 🚀 Quick Start (Evaluation, Testing & Development)
 
-### Prerequisites
-- **Node.js 22+** (tested on Node.js 26 with native `node:sqlite`)
-- **Rust & Cargo** (only if building the native Tauri desktop binary)
+### Option A — Instant Windows Installer (Recommended for Evaluators)
+1. Download **[`Alf_2.1.1_x64-setup.exe`](https://github.com/TheFrenchMiller/alf-ai-assistant/releases/tag/v2.1.1)** from GitHub Releases.
+2. Install & launch **Alf** — **ASUS Demo Mode** starts automatically with zero setup.
 
-### Run Locally in 2 Commands
+### Option B — Run & Verify from Source
 ```bash
-# 1. Install dependencies
+# 1. Install dependencies (Node.js 22+ / tested on Node.js 26)
 npm install
 
 # 2. Start the backend orchestrator (auto-enables ASUS Demo Mode if no API key is set)
 npm run server
 
-# 3. In a second terminal, launch the frontend (or native Tauri desktop app)
+# 3. In a second terminal, launch the UI (browser or native Tauri desktop app)
 npm run dev          # Browser preview on http://localhost:1420
-# or
-npm run tauri dev    # Native Windows desktop window
+npm run tauri dev    # Native Windows desktop window (requires Rust/Cargo)
+
+# 4. Run the full automated QA, Security & Benchmark suites
+npm run test:e2e        # 6/6 Playwright E2E UI tests
+npm run test:security   # 11/11 Automated Security & Zero-PII tests
+npm run bench:resources # Live cold boot, RAM, API latency & TTS speedup benchmark
+npm run eval:promptfoo  # Promptfoo LLM security & reliability evaluations
 ```
 
-> **Switching to Live Mode or Local AI**: Click **`⚙ Paramètres`** at the bottom-left to enter a Google Gemini API key, switch 1-click to **Ollama / LM Studio / vLLM**, toggle **FR / EN**, or connect Google Workspace via OAuth 2.0.
+> **Switching to Live Mode or Local AI**: Click **`⚙ Paramètres`** at the bottom-left to enter a Google Gemini API key, switch 1-click to **Ollama / LM Studio / vLLM**, pick your voice model, toggle Windows startup, or connect Google Workspace via OAuth 2.0.
 
 ---
 
 ## 🖥️ Hardware Alignment & Local AI Roadmap (ASUS Agent Computer Challenge)
 
-Today, Alf's entire **tool execution layer, SQLite CRM/analytics databases, HTML/PDF dashboards, invoicing engine, and neural voice cloning (`safetensors`)** already run **100% locally** — while LLM reasoning currently falls back to cloud APIs due to a legacy **2 GB GTX 1050** VRAM ceiling.
+Today, Alf's entire **tool execution layer, SQLite CRM/analytics databases, HTML/PDF dashboards, invoicing engine, and pipelined neural voice (`Pocket TTS`)** already run **100% locally** — while LLM reasoning currently falls back to cloud APIs due to a legacy **2 GB GTX 1050** VRAM ceiling.
 
 | Target ASUS Hardware | Local Workload Unlocked in Alf | Quantified Benefit |
 | :--- | :--- | :--- |
-| **ASUS PRIME GeForce RTX 5080 (16 GB GDDR7)** *(Developer)* | **Qwen 2.5 14B / Llama 3.1 8B + Pixtral / Qwen-VL** via `llama.cpp` / `vLLM` (TensorRT) + local `safetensors` TTS | 100% offline tool calling & multimodal vision, zero cloud API cost, full embargo privacy on press kits & client data |
+| **ASUS PRIME GeForce RTX 5080 (16 GB GDDR7)** *(Developer)* | **Qwen 2.5 14B / Llama 3.1 8B + Pixtral / Qwen-VL** via `Ollama` / `vLLM` (TensorRT) + local `safetensors` TTS | 100% offline tool calling & multimodal vision, zero cloud API cost, full embargo privacy on press kits & client data |
 | **ASUS TURBO Radeon AI PRO R9700 (32 GB)** *(Advanced)* | **32B–70B quantized reasoning + concurrent Vision + Voice + multi-agent pipelines** locally | Zero latency on 65+ MCP tool orchestrations, simultaneous social-radar + reporting + code audit agents on-device |
 
 - **Open-Core Community Vision**: Alf Core is licensed under **Apache 2.0** so freelancers, creatives, and agencies can clone, self-host, and adapt Alf to their own folders, branding, and workflows (see [`.env.example`](./.env.example)).
@@ -132,9 +167,9 @@ Today, Alf's entire **tool execution layer, SQLite CRM/analytics databases, HTML
 
 ## 🔒 Privacy & Contest Compliance
 
-- Zero hardcoded secrets, API keys, credentials, or third-party personal data in the repository.
+- Verified by `npm run test:security` (`11/11` passing): zero hardcoded secrets, API keys, credentials, or third-party personal data in the repository.
 - All user-specific profiles (`agency_billing_profile.json`, `clients_config.json`, SQLite `.db`, OAuth tokens, `.env`) are strictly gitignored and stored locally.
-- **Reproducible in 60 seconds** on any Windows/macOS/Linux machine via built-in **ASUS Demo Mode**.
+- **Reproducible in 60 seconds** on any Windows machine via built-in **ASUS Demo Mode**.
 
 ---
 
