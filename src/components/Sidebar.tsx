@@ -12,6 +12,12 @@ const DOMAIN_LABELS: Record<Domain, string> = {
   messagerie: "Messagerie",
   code: "Code",
   "reseaux-sociaux": "Réseaux sociaux",
+  wordpress: "WordPress",
+  recherche: "Recherche web",
+  prospection: "Prospection & CRM",
+  dossiers: "Suivi Dossiers",
+  reporting: "Reporting Client",
+  "google-workspace": "Google Workspace",
   general: "Général",
 };
 
@@ -19,6 +25,12 @@ const DOMAIN_ICONS: Record<Domain, string> = {
   messagerie: "✉",
   code: "⌨",
   "reseaux-sociaux": "◎",
+  wordpress: "✎",
+  recherche: "⌕",
+  prospection: "🎯",
+  dossiers: "📁",
+  reporting: "📊",
+  "google-workspace": "☁",
   general: "◈",
 };
 

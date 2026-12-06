@@ -1,4 +1,12 @@
 // Client API pour parler à l'orchestrateur (server/index.ts)
+import type {
+  AlfMode,
+  AutostartStatus,
+  CrmOverview,
+  GoogleWorkspaceStatus,
+  RadarStatus,
+  SocialSignalRecord,
+} from "./types";
 
 const API_BASE = "http://localhost:3001";
 
@@ -30,10 +38,12 @@ export interface PendingAction {
   serverId: string;
   args: Record<string, unknown>;
   createdAt: number;
+  callId?: string;
 }
 
 export interface ChatResponse {
   conversationId: string;
+  mode?: AlfMode;
   response: string;
   actions: Action[];
   pendingActions?: PendingAction[];
@@ -73,6 +83,16 @@ export async function getMemory(): Promise<{ memory: string }> {
   return res.json();
 }
 
+export async function saveMemory(memory: string): Promise<{ ok: boolean }> {
+  const res = await fetch(`${API_BASE}/memory`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ memory }),
+  });
+  if (!res.ok) throw new Error(`Erreur sauvegarde mémoire: ${res.status}`);
+  return res.json();
+}
+
 export async function setApiKey(apiKey: string): Promise<{ ok: boolean }> {
   const res = await fetch(`${API_BASE}/api-key`, {
     method: "POST",
@@ -101,12 +121,13 @@ export async function getTools(): Promise<ToolsResponse> {
 
 export async function sendMessage(
   prompt: string,
-  conversationId?: string
+  conversationId?: string,
+  mode: AlfMode = "general"
 ): Promise<ChatResponse> {
   const res = await fetch(`${API_BASE}/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt, conversationId }),
+    body: JSON.stringify({ prompt, conversationId, mode }),
   });
   if (!res.ok) {
     const errorBody = await res.text();
@@ -146,12 +167,14 @@ export async function transcribeAudio(
 
 export async function executeAction(
   toolName: string,
-  args: Record<string, unknown>
-): Promise<{ result: string; error?: string }> {
+  args: Record<string, unknown>,
+  pendingId?: string,
+  conversationId?: string
+): Promise<{ result: string; error?: string; alreadyExecuted?: boolean }> {
   const res = await fetch(`${API_BASE}/execute-action`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ toolName, args }),
+    body: JSON.stringify({ toolName, args, pendingId, conversationId }),
   });
 
   if (!res.ok) {
@@ -162,6 +185,20 @@ export async function executeAction(
     };
   }
 
+  return res.json();
+}
+
+export async function rejectAction(
+  pendingId: string,
+  conversationId?: string,
+  reason?: string
+): Promise<{ ok: boolean }> {
+  const res = await fetch(`${API_BASE}/reject-action`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pendingId, conversationId, reason }),
+  });
+  if (!res.ok) throw new Error(`Erreur annulation (${res.status})`);
   return res.json();
 }
 
@@ -177,4 +214,331 @@ export async function speakText(text: string): Promise<Blob> {
   }
 
   return res.blob();
+}
+
+export async function getCrmOverview(): Promise<CrmOverview> {
+  const res = await fetch(`${API_BASE}/crm/overview`);
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Erreur CRM (${res.status}): ${errText}`);
+  }
+  return res.json();
+}
+
+export async function syncCrmImap(
+  compte = "thefrenchmiller",
+  days_back = 30
+): Promise<{
+  checked_prospects: number;
+  sent_detected: Array<{ name: string; email: string; subject: string }>;
+  replies_detected: Array<{ name: string; email: string; subject: string }>;
+  message?: string;
+}> {
+  const res = await fetch(`${API_BASE}/crm/sync-imap`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ compte, days_back }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Erreur sync IMAP (${res.status}): ${errText}`);
+  }
+  return res.json();
+}
+
+export async function upsertCrmProspect(
+  payload: Record<string, unknown>
+): Promise<{ action: string; prospect: unknown }> {
+  const res = await fetch(`${API_BASE}/crm/prospect`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Erreur prospect (${res.status}): ${errText}`);
+  }
+  return res.json();
+}
+
+export async function upsertCrmDossier(
+  payload: Record<string, unknown>
+): Promise<{ action: string; dossier: unknown }> {
+  const res = await fetch(`${API_BASE}/crm/dossier`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Erreur dossier (${res.status}): ${errText}`);
+  }
+  return res.json();
+}
+
+export async function getRadarStatus(): Promise<RadarStatus> {
+  const res = await fetch(`${API_BASE}/radar/status`);
+  if (!res.ok) throw new Error(`Erreur radar status (${res.status})`);
+  return res.json();
+}
+
+export async function getRadarSignals(
+  status = "NEW"
+): Promise<{ signals: SocialSignalRecord[] }> {
+  const res = await fetch(
+    `${API_BASE}/radar/signals?status=${encodeURIComponent(status)}`
+  );
+  if (!res.ok) throw new Error(`Erreur radar signals (${res.status})`);
+  return res.json();
+}
+
+export async function runRadarNow(segment = "ALL"): Promise<{
+  ok?: boolean;
+  skipped?: boolean;
+  reason?: string;
+  new_signals?: number;
+  new_prospects?: number;
+  summary?: string;
+}> {
+  const res = await fetch(`${API_BASE}/radar/run`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ segment, only_if_not_run_today: false }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Erreur veille (${res.status}): ${errText}`);
+  }
+  return res.json();
+}
+
+export async function dismissRadarSignal(id: number): Promise<{ ok: boolean }> {
+  const res = await fetch(`${API_BASE}/radar/signals/${id}/dismiss`, {
+    method: "POST",
+  });
+  if (!res.ok) throw new Error(`Erreur dismiss (${res.status})`);
+  return res.json();
+}
+
+export async function getAutostartStatus(): Promise<AutostartStatus> {
+  const res = await fetch(`${API_BASE}/system/autostart`);
+  if (!res.ok) throw new Error(`Erreur autostart (${res.status})`);
+  return res.json();
+}
+
+export async function setAutostartEnabled(
+  enabled: boolean
+): Promise<{ ok: boolean; enabled: boolean; error?: string }> {
+  const res = await fetch(`${API_BASE}/system/autostart`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `Erreur autostart (${res.status})`);
+  }
+  return data;
+}
+
+export async function getGoogleWorkspaceStatus(): Promise<GoogleWorkspaceStatus> {
+  const res = await fetch(`${API_BASE}/google/status`);
+  if (!res.ok) throw new Error(`Erreur Google status (${res.status})`);
+  return res.json();
+}
+
+export async function getGoogleOAuthUrl(): Promise<{ authUrl: string }> {
+  const res = await fetch(`${API_BASE}/google/oauth/url`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `Erreur Google OAuth (${res.status})`);
+  return data;
+}
+
+/**
+ * Ouvre une URL http(s) dans le navigateur système par défaut.
+ * Indispensable dans Tauri v2 WebView2 où window.open et target="_blank" sont bloqués.
+ */
+export async function openExternalUrl(url: string): Promise<void> {
+  try {
+    const res = await fetch(`${API_BASE}/system/open-url`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    if (res.ok) return;
+  } catch {
+    // fallback navigateur classique
+  }
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+export interface ReportingClientReport {
+  id: number;
+  period: string;
+  title: string;
+  preview_url: string;
+  created_at: string;
+}
+
+export interface ClientTemplateItem {
+  id: string;
+  name: string;
+  channel: string;
+  structure: string;
+}
+
+export interface ClientInvoiceItem {
+  filename: string;
+  file_path: string;
+  created_at: string;
+  preview_url: string;
+}
+
+export interface AgencyBillingProfile {
+  company_name: string;
+  owner_name: string;
+  phone?: string;
+  email: string;
+  website: string;
+  address: string;
+  siret: string;
+  iban: string;
+  bic: string;
+  default_payment_link?: string;
+  vat_exemption_notice: string;
+  next_invoice_seq: number;
+}
+
+export interface ReportingClientItem {
+  folder_name: string;
+  display_name: string;
+  sector: string;
+  platforms: string[];
+  followers: {
+    facebook?: number | null;
+    instagram?: number | null;
+    tiktok?: number | null;
+    youtube?: number | null;
+  };
+  notes: string;
+  semantic_field: {
+    tone: string;
+    keywords: string;
+    avoid: string;
+  };
+  communication: {
+    contact_name: string;
+    contact_email: string;
+    contact_phone: string;
+    preferred_channel: string;
+    cadence: string;
+  };
+  templates: ClientTemplateItem[];
+  billing: {
+    monthly_amount_ht: number | null;
+    vat_rate: number;
+    service_label: string;
+    issue_day: number;
+    payment_terms: string;
+    billing_email: string;
+    client_legal_name: string;
+    client_address: string;
+    client_siret: string;
+    client_number?: string;
+    payment_link?: string;
+    auto_billing_enabled: boolean;
+    last_invoiced_period: string;
+  };
+  reporting_dir: string;
+  admin_dir: string;
+  reporting_dir_exists: boolean;
+  pending_csv_count: number;
+  pending_csv_files: string[];
+  monthly_folders: string[];
+  billing_due: boolean;
+  invoices: ClientInvoiceItem[];
+  reports: ReportingClientReport[];
+}
+
+export async function getReportingClients(): Promise<{
+  clients_root: string;
+  agency_billing: AgencyBillingProfile;
+  clients: ReportingClientItem[];
+}> {
+  const res = await fetch(`${API_BASE}/reporting/clients`);
+  if (!res.ok) throw new Error(`Erreur chargement clients (${res.status})`);
+  return res.json();
+}
+
+export async function saveReportingClient(
+  payload: Partial<ReportingClientItem> & {
+    display_name: string;
+    create_folder?: boolean;
+  }
+): Promise<{ ok: boolean; client: ReportingClientItem }> {
+  const res = await fetch(`${API_BASE}/reporting/clients`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `Erreur sauvegarde client (${res.status})`);
+  }
+  return data;
+}
+
+export async function saveAgencyBilling(
+  payload: Partial<AgencyBillingProfile>
+): Promise<{ ok: boolean; agency_billing: AgencyBillingProfile }> {
+  const res = await fetch(`${API_BASE}/reporting/agency-billing`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `Erreur sauvegarde émetteur (${res.status})`);
+  }
+  return data;
+}
+
+export async function generateClientInvoice(payload: {
+  folder_name: string;
+  period: string;
+  custom_amount_ht?: number;
+  custom_service_label?: string;
+}): Promise<{
+  ok: boolean;
+  invoice_number: string;
+  filename: string;
+  file_path: string;
+  preview_url: string;
+  amount_ht: number;
+  vat_amount: number;
+  amount_ttc: number;
+  period: string;
+}> {
+  const res = await fetch(`${API_BASE}/reporting/clients/invoice`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `Erreur génération facture (${res.status})`);
+  }
+  return data;
+}
+
+export async function openLocalFolder(folderPath: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/system/open-folder`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path: folderPath }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Impossible d'ouvrir le dossier (${res.status})`);
+  }
 }

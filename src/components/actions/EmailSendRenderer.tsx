@@ -4,20 +4,28 @@ import type { PendingAction, Action } from "../../types";
 interface EmailSendRendererProps {
   pending: PendingAction;
   executed?: Action;
-  onValidate: (pending: PendingAction) => void;
+  rejected?: boolean;
+  onValidate: (pending: PendingAction) => void | Promise<void>;
+  onReject?: (pending: PendingAction) => void | Promise<void>;
 }
 
 export default function EmailSendRenderer({
   pending,
   executed,
+  rejected = false,
   onValidate,
+  onReject,
 }: EmailSendRendererProps) {
   const [expanded, setExpanded] = useState(true);
   const [validating, setValidating] = useState(false);
+  const [editing, setEditing] = useState(false);
 
-  const destinataire = (pending.args.destinataire as string) || "?";
-  const sujet = (pending.args.sujet as string) || "(sans sujet)";
-  const corps = (pending.args.corps as string) || "(vide)";
+  const [destinataire, setDestinataire] = useState(
+    (pending.args.destinataire as string) || ""
+  );
+  const [cc, setCc] = useState((pending.args.cc as string) || "");
+  const [sujet, setSujet] = useState((pending.args.sujet as string) || "");
+  const [corps, setCorps] = useState((pending.args.corps as string) || "");
   const compte = (pending.args.compte as string) || "?";
 
   const formatTime = (ts: number) => {
@@ -29,9 +37,21 @@ export default function EmailSendRenderer({
   };
 
   const handleValidate = async () => {
+    if (validating || executed || rejected) return;
     setValidating(true);
     try {
-      await onValidate(pending);
+      const updatedPending: PendingAction = {
+        ...pending,
+        args: {
+          ...pending.args,
+          destinataire: destinataire.trim(),
+          ...(cc.trim() ? { cc: cc.trim() } : {}),
+          sujet: sujet.trim(),
+          corps,
+        },
+      };
+      setEditing(false);
+      await onValidate(updatedPending);
     } finally {
       setValidating(false);
     }
@@ -43,33 +63,38 @@ export default function EmailSendRenderer({
     (executed.result.startsWith("Erreur") ||
       executed.result.startsWith("ERREUR"));
 
+  const borderClass = rejected
+    ? "border-alf-border bg-alf-bg/60 opacity-75"
+    : isExecuted
+      ? isError
+        ? "border-red-800 bg-red-950/20"
+        : "border-green-800 bg-green-950/20"
+      : "border-amber-700 bg-amber-950/20";
+
+  const titleClass = rejected
+    ? "text-alf-muted"
+    : isExecuted
+      ? isError
+        ? "text-red-400"
+        : "text-green-400"
+      : "text-amber-400";
+
+  const statusLabel = rejected
+    ? "Envoi annulé"
+    : isExecuted
+      ? isError
+        ? "Envoi échoué"
+        : "Email envoyé"
+      : "Prêt à envoyer";
+
   return (
-    <div
-      className={`rounded-md border p-3 text-xs ${
-        isExecuted
-          ? isError
-            ? "border-red-800 bg-red-950/20"
-            : "border-green-800 bg-green-950/20"
-          : "border-amber-700 bg-amber-950/20"
-      }`}
-    >
+    <div className={`rounded-md border p-3 text-xs ${borderClass}`}>
       <div className="flex items-start justify-between gap-2 mb-2">
         <button
           onClick={() => setExpanded(!expanded)}
-          className={`font-medium hover:opacity-80 text-left ${
-            isExecuted
-              ? isError
-                ? "text-red-400"
-                : "text-green-400"
-              : "text-amber-400"
-          }`}
+          className={`font-medium hover:opacity-80 text-left ${titleClass}`}
         >
-          {expanded ? "▼" : "▶"}{" "}
-          {isExecuted
-            ? isError
-              ? "Envoi échoué"
-              : "Email envoyé"
-            : "Prêt à envoyer"}
+          {expanded ? "▼" : "▶"} {statusLabel}
         </button>
         <div className="text-alf-muted whitespace-nowrap">
           {formatTime(pending.createdAt)}
@@ -78,39 +103,109 @@ export default function EmailSendRenderer({
 
       {!expanded && (
         <div className="italic text-alf-muted">
-          {destinataire} — {sujet}
+          {destinataire || "?"} — {sujet || "(sans sujet)"}
         </div>
       )}
 
       {expanded && (
         <>
-          <div className="text-alf-muted mb-2 space-y-0.5">
+          <div className="text-alf-muted mb-2 space-y-1">
             <div>
-              Depuis : <span className="font-medium text-alf-text">{compte}</span>
+              Depuis :{" "}
+              <span className="font-medium text-alf-text">{compte}</span>
             </div>
-            <div>
-              Vers : <span className="font-medium text-alf-text">{destinataire}</span>
-            </div>
-            <div>
-              Sujet : <span className="font-medium text-alf-text">{sujet}</span>
-            </div>
+
+            {editing && !isExecuted && !rejected ? (
+              <div className="space-y-1.5 pt-1">
+                <input
+                  type="text"
+                  value={destinataire}
+                  onChange={(e) => setDestinataire(e.target.value)}
+                  placeholder="Destinataire"
+                  className="w-full px-2 py-1 text-xs rounded bg-alf-bg border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
+                />
+                <input
+                  type="text"
+                  value={cc}
+                  onChange={(e) => setCc(e.target.value)}
+                  placeholder="Cc (optionnel)"
+                  className="w-full px-2 py-1 text-xs rounded bg-alf-bg border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
+                />
+                <input
+                  type="text"
+                  value={sujet}
+                  onChange={(e) => setSujet(e.target.value)}
+                  placeholder="Sujet"
+                  className="w-full px-2 py-1 text-xs rounded bg-alf-bg border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
+                />
+              </div>
+            ) : (
+              <>
+                <div>
+                  Vers :{" "}
+                  <span className="font-medium text-alf-text">
+                    {destinataire || "?"}
+                  </span>
+                </div>
+                {cc && (
+                  <div>
+                    Cc : <span className="text-alf-text">{cc}</span>
+                  </div>
+                )}
+                <div>
+                  Sujet :{" "}
+                  <span className="font-medium text-alf-text">
+                    {sujet || "(sans sujet)"}
+                  </span>
+                </div>
+              </>
+            )}
           </div>
 
-          <div className="p-2 mb-2 overflow-y-auto border rounded bg-alf-panel border-alf-border/50 max-h-64">
-            <pre className="font-sans text-xs leading-relaxed break-words whitespace-pre-wrap text-alf-text/80">
-              {corps}
-            </pre>
-          </div>
+          {editing && !isExecuted && !rejected ? (
+            <textarea
+              value={corps}
+              onChange={(e) => setCorps(e.target.value)}
+              rows={8}
+              className="w-full p-2 mb-2 text-xs leading-relaxed rounded bg-alf-bg border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent resize-y"
+            />
+          ) : (
+            <div className="p-2 mb-2 overflow-y-auto border rounded bg-alf-panel border-alf-border/50 max-h-64">
+              <pre className="font-sans text-xs leading-relaxed break-words whitespace-pre-wrap text-alf-text/80">
+                {corps || "(vide)"}
+              </pre>
+            </div>
+          )}
 
-          {!isExecuted && (
-            <div className="flex gap-2">
+          {!isExecuted && !rejected && (
+            <div className="flex gap-1.5">
               <button
                 onClick={handleValidate}
-                disabled={validating}
-                className="flex-1 px-3 py-1.5 rounded bg-green-600 text-white text-xs font-medium hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                disabled={validating || !destinataire.trim()}
+                className="flex-1 px-2.5 py-1.5 rounded bg-green-600 text-white text-xs font-medium hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
-                {validating ? "Envoi en cours..." : "✅ Envoyer"}
+                {validating ? "Envoi..." : "✅ Envoyer"}
               </button>
+              <button
+                type="button"
+                onClick={() => setEditing(!editing)}
+                disabled={validating}
+                className="px-2.5 py-1.5 rounded border border-alf-border text-alf-text text-xs hover:border-alf-accent disabled:opacity-50 transition-colors"
+                title="Modifier le brouillon avant envoi"
+              >
+                {editing ? "Aperçu" : "✏ Éditer"}
+              </button>
+              {onReject && (
+                <button
+                  type="button"
+                  onClick={() => onReject(pending)}
+                  disabled={validating}
+                  className="px-2 py-1.5 rounded border border-red-800/60 text-red-300 text-xs hover:bg-red-950/40 disabled:opacity-50 transition-colors"
+                  title="Annuler cet envoi"
+                >
+                  ✕
+                </button>
+              )}
             </div>
           )}
 

@@ -1,12 +1,39 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import { resolve } from "path";
-import { existsSync, readFileSync, writeFileSync } from "fs";
-import { spawn, ChildProcess } from "child_process";
+import { dirname, join, resolve } from "path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "fs";
+import { execFileSync, spawn, ChildProcess } from "child_process";
 import { McpManager } from "./mcp-manager.js";
 import { Orchestrator } from "./orchestrator.js";
-import type { ChatRequest, ChatResponse, StatusResponse, Action } from "./types.js";
+import { ALF_MODES, isValidMode } from "./prompts/index.js";
+import {
+  TFM_CLIENTS_ROOT,
+  compactClientKey,
+  generateClientInvoiceHtml,
+  isClientBillingDue,
+  listClientInvoices,
+  loadAgencyBillingProfile,
+  loadClientsConfigMap,
+  mergeClientProfile,
+  saveAgencyBillingProfile,
+  saveClientsConfigMap,
+  type ClientReportingProfile,
+} from "./clients-hub.js";
+import {
+  getDemoClientsHubResponse,
+  getDemoCrmData,
+  getDemoDashboardHtml,
+  getDemoInvoiceHtml,
+} from "./asus-demo.js";
+import type {
+  ChatRequest,
+  ChatResponse,
+  ExecuteActionRequest,
+  RejectActionRequest,
+  StatusResponse,
+  Action,
+} from "./types.js";
 
 const envPath =
   process.env.ALF_ENV_PATH || resolve(process.cwd(), "../mcp-servers/.env");
@@ -16,10 +43,8 @@ dotenv.config({ path: envPath, override: true });
 
 const PORT = 3001;
 const POCKET_TTS_PORT = 8000;
-const POCKET_TTS_URL = `http://127.0.0.1:${POCKET_TTS_PORT}`;
-const POCKET_TTS_VOICE =
-  process.env.POCKET_TTS_VOICE ||
-  "D:/Documents/2026 - Web/2026.09_GEMINI_AGENT/alf.safetensors";
+let POCKET_TTS_URL = `http://localhost:${POCKET_TTS_PORT}`;
+const POCKET_TTS_VOICE = process.env.POCKET_TTS_VOICE || "estelle";
 const POCKET_TTS_LANG = process.env.POCKET_TTS_LANG || "french";
 
 console.log(`[Orchestrateur] Voix de synthese active : ${POCKET_TTS_VOICE}`);
@@ -29,14 +54,25 @@ let pocketTtsAvailable = false;
 let forceDemoMode = false;
 
 async function isPocketTtsAlive(): Promise<boolean> {
-  try {
-    const res = await fetch(POCKET_TTS_URL, {
-      signal: AbortSignal.timeout(1500),
-    });
-    return res.status < 500;
-  } catch {
-    return false;
+  const candidates = [
+    `http://localhost:${POCKET_TTS_PORT}`,
+    `http://127.0.0.1:${POCKET_TTS_PORT}`,
+    `http://[::1]:${POCKET_TTS_PORT}`,
+  ];
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout(1500),
+      });
+      if (res.status < 500) {
+        POCKET_TTS_URL = url;
+        return true;
+      }
+    } catch {
+      // test suivant
+    }
   }
+  return false;
 }
 
 async function waitForPocketTts(timeoutMs = 90000): Promise<boolean> {
@@ -58,13 +94,9 @@ async function startPocketTts(): Promise<void> {
   const defaultUvx = "C:\\Users\\erwan\\.local\\bin\\uvx.exe";
   const uvxExecutable = existsSync(defaultUvx) ? defaultUvx : "uvx";
 
-  console.log(`[PocketTTS] Lancement de la voix naturelle (${POCKET_TTS_VOICE}) via ${uvxExecutable}...`);
+  console.log(`[PocketTTS] Lancement de uvx pocket-tts serve avec la voix ${POCKET_TTS_VOICE}...`);
 
   try {
-    const voiceArg = POCKET_TTS_VOICE.includes(" ")
-      ? `"${POCKET_TTS_VOICE}"`
-      : POCKET_TTS_VOICE;
-
     pocketTtsProcess = spawn(
       uvxExecutable,
       [
@@ -73,12 +105,11 @@ async function startPocketTts(): Promise<void> {
         "--language",
         POCKET_TTS_LANG,
         "--default-voice",
-        voiceArg,
+        POCKET_TTS_VOICE,
       ],
       {
         stdio: ["ignore", "pipe", "pipe"],
         shell: true,
-        env: process.env,
       }
     );
 
@@ -97,7 +128,8 @@ async function startPocketTts(): Promise<void> {
       pocketTtsAvailable = false;
     });
 
-    pocketTtsProcess.on("exit", () => {
+    pocketTtsProcess.on("exit", (code) => {
+      console.log(`[PocketTTS] Processus arrêté (code ${code})`);
       pocketTtsAvailable = false;
       pocketTtsProcess = null;
     });
@@ -110,7 +142,8 @@ async function startPocketTts(): Promise<void> {
       console.warn("[PocketTTS] Délai d'attente dépassé, voix navigateur active.");
       pocketTtsAvailable = false;
     }
-  } catch {
+  } catch (err) {
+    console.error("[PocketTTS] Erreur spawn:", err);
     pocketTtsAvailable = false;
   }
 }
@@ -135,6 +168,74 @@ function generateDemoResponse(prompt: string, conversationId = "demo-conv"): Cha
   const lower = prompt.toLowerCase();
   const timestamp = Date.now();
   const isEn = isEnglishPrompt(prompt);
+
+  if (
+    lower.includes("reporting") ||
+    lower.includes("dashboard") ||
+    lower.includes("bilan") ||
+    lower.includes("analytics") ||
+    lower.includes("studio nova") ||
+    lower.includes("csv")
+  ) {
+    const demoDashJson = JSON.stringify({
+      ok: true,
+      report_id: 9901,
+      client_name: "STUDIO NOVA (Démo)",
+      period: "2026-11",
+      period_label: "Novembre 2026",
+      title: "Reporting STUDIO NOVA — Novembre 2026",
+      preview_url: `http://localhost:${PORT}/reports/view/9901`,
+      cleaned_csv_count: 6,
+      totals: {
+        audience: 18420,
+        interactions: 1190,
+        engagementRate: 6.46,
+      },
+      google_workspace: {
+        synced: true,
+        google_sheet: {
+          url: "https://docs.google.com/spreadsheets/",
+          location: "03_REPORTING_ANALYTICS (maître cumulatif)",
+        },
+        google_doc: {
+          url: "https://docs.google.com/document/",
+          title: "Bilan_Social_Media — STUDIO NOVA — Novembre 2026",
+          embedded_charts: 2,
+          location: "03_REPORTING_ANALYTICS/2026-11 - Novembre 2026",
+        },
+      },
+    });
+
+    const demoActions: Action[] = [
+      {
+        toolName: "analytics_import_folder",
+        serverId: "analytics",
+        args: { client_name: "STUDIO NOVA", period: "2026-11" },
+        result: isEn
+          ? "6 CSV exports parsed in 1 local pass (Instagram, Facebook, YouTube + Top Posts). Total: 18,420 views, 1,190 interactions, 6.46% engagement."
+          : "6 fichiers CSV analysés en 1 seul appel local (Instagram, Facebook, YouTube + Top Publications). Total : 18 420 vues, 1 190 interactions, 6,46 % d'engagement.",
+        timestamp,
+      },
+      {
+        toolName: "analytics_generate_dashboard",
+        serverId: "analytics",
+        args: { client_name: "STUDIO NOVA", period: "2026-11", sync_google_workspace: true },
+        result: demoDashJson,
+        timestamp: timestamp + 250,
+      },
+    ];
+
+    const response = isEn
+      ? "Monthly reporting completed for **STUDIO NOVA (Demo)** in 2 local actions:\n- **18,420 views** (+34.2% MoM) and **1,190 interactions** (6.46% engagement rate).\n- **8,830 total followers** (+142 organic net gain).\n- Interactive HTML/PDF Dashboard generated, 6 source CSVs archived/cleaned, cumulative Google Sheet updated, and monthly Google Doc created with 2 embedded charts. Click **Open Dashboard** on the right panel to preview!"
+      : "Bilan mensuel terminé pour **STUDIO NOVA (Démo)** en 2 actions locales :\n- **18 420 vues** (+34,2 % vs M-1) et **1 190 interactions** (6,46 % de taux d'engagement).\n- **8 830 abonnés cumulés** (+142 nouveaux abonnés organiques).\n- Dashboard HTML/PDF généré, 6 CSV nettoyés, Google Sheet cumulatif mis à jour et Google Doc créé avec 2 graphiques intégrés. Clique sur **Ouvrir le Dashboard** dans le panneau de droite pour voir l'aperçu !";
+
+    return {
+      conversationId,
+      mode: "reporting",
+      response,
+      actions: demoActions,
+    };
+  }
 
   if (
     lower.includes("chronique") ||
@@ -257,8 +358,8 @@ function generateDemoResponse(prompt: string, conversationId = "demo-conv"): Cha
   }
 
   const response = isEn
-    ? `Welcome to the Alf 2.0.3 ASUS Evaluation Demonstrator. I received your message: "${prompt}". The agent features persistent local memory across sessions, Model Context Protocol servers, WARM-TV editorial pipelines, and on-device acceleration. You can test our interactive scenarios or configure an API key in the settings.`
-    : `Bienvenue dans le démonstrateur Alf 2.0.3 pour ASUS. J'ai bien reçu votre message : "${prompt}". L'agent intègre désormais une mémoire locale persistante entre les sessions, la gestion des protocoles MCP et la chaîne éditoriale WARM-TV. Vous pouvez tester nos scénarios guidés ou renseigner une clé API dans les paramètres pour passer en direct.`;
+    ? `Welcome to the **Alf 2.1.0 — ASUS Agent Computer Challenge** Demonstrator. I received your message: "${prompt}". Explore our 8 MCP servers (65+ tools), local persistent memory, Prompt Injection Sandbox, zero-API-key Client Analytics & Billing Hub (top button **🏢 Clients & Reporting**), and local SQLite CRM (**🎯 Pipeline & Dossiers**). Click any quick scenario or enter a Gemini API key in Settings to switch to live mode.`
+    : `Bienvenue dans le démonstrateur **Alf 2.1.0 — ASUS Agent Computer Challenge**. J'ai bien reçu votre message : "${prompt}". Vous pouvez tester immédiatement les scénarios guidés, ouvrir **🏢 Clients & Reporting** (dashboards SVG, templates, facturation A4) ou **🎯 Pipeline & Dossiers** (CRM & Social Radar), ou renseigner une clé API dans les paramètres pour passer en direct.`;
 
   return {
     conversationId,
@@ -270,8 +371,9 @@ function generateDemoResponse(prompt: string, conversationId = "demo-conv"): Cha
 async function main() {
   let apiKey = process.env.GEMINI_API_KEY || "";
   if (!apiKey) {
+    forceDemoMode = true;
     console.warn(
-      `[Orchestrateur] Clé GEMINI_API_KEY non détectée sur ${envPath}. Activation du Mode Démonstration ASUS.`
+      `[Orchestrateur] Clé GEMINI_API_KEY non détectée sur ${envPath}. Activation automatique du Mode Démonstration ASUS.`
     );
   } else {
     console.log("[Orchestrateur] Clé GEMINI_API_KEY détectée avec succès.");
@@ -312,6 +414,11 @@ async function main() {
     }
   });
 
+  // --- GET /modes : liste des modes/personas disponibles ---
+  app.get("/modes", (_req, res) => {
+    res.json({ modes: Object.values(ALF_MODES) });
+  });
+
   // --- POST /memory : mettre à jour la mémoire persistante ---
   app.post("/memory", (req, res) => {
     const { memory } = req.body as { memory?: string };
@@ -322,6 +429,7 @@ async function main() {
     try {
       const memoryPath = resolve(process.cwd(), "MEMOIRE_ALF.md");
       writeFileSync(memoryPath, memory, "utf-8");
+      orchestrator?.resetAllConversations();
       res.json({ ok: true });
     } catch {
       res.status(500).json({ error: "Erreur écriture mémoire" });
@@ -359,6 +467,793 @@ async function main() {
     });
   });
 
+  // --- Routes CRM / Pipeline & Dossiers (accès direct MCP sans coût LLM) ---
+  app.get("/crm/overview", async (_req, res) => {
+    if (forceDemoMode || !orchestrator) {
+      const demo = getDemoCrmData();
+      res.json({
+        briefing: demo.overview,
+        prospects: demo.prospects,
+        dossiers: demo.dossiers,
+      });
+      return;
+    }
+    try {
+      const [briefingRaw, prospectsRaw, dossiersRaw] = await Promise.all([
+        mcp.callTool("briefing_du_jour", {}),
+        mcp.callTool("list_prospects", { limit: 100 }),
+        mcp.callTool("list_dossiers", { include_closed: false, limit: 100 }),
+      ]);
+      res.json({
+        briefing: JSON.parse(briefingRaw),
+        prospects: JSON.parse(prospectsRaw),
+        dossiers: JSON.parse(dossiersRaw),
+      });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  app.post("/crm/sync-imap", async (req, res) => {
+    try {
+      const { compte = "thefrenchmiller", days_back = 30 } = (req.body || {}) as {
+        compte?: string;
+        days_back?: number;
+      };
+      const raw = await mcp.callTool("sync_imap_activity", { compte, days_back });
+      try {
+        res.json(JSON.parse(raw));
+      } catch {
+        res.status(500).json({ error: raw });
+      }
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  app.post("/crm/prospect", async (req, res) => {
+    try {
+      const raw = await mcp.callTool(
+        "upsert_prospect",
+        (req.body as Record<string, unknown>) || {}
+      );
+      try {
+        res.json(JSON.parse(raw));
+      } catch {
+        res.status(400).json({ error: raw });
+      }
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  app.post("/crm/dossier", async (req, res) => {
+    try {
+      const raw = await mcp.callTool(
+        "upsert_dossier",
+        (req.body as Record<string, unknown>) || {}
+      );
+      try {
+        res.json(JSON.parse(raw));
+      } catch {
+        res.status(400).json({ error: raw });
+      }
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  // --- Routes Radar Veille Réseaux Sociaux ---
+  app.get("/radar/status", async (_req, res) => {
+    if (forceDemoMode || !orchestrator) {
+      res.json(getDemoCrmData().radarStatus);
+      return;
+    }
+    try {
+      const raw = await mcp.callTool("get_radar_status", {});
+      res.json(JSON.parse(raw));
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  app.get("/radar/signals", async (req, res) => {
+    if (forceDemoMode || !orchestrator) {
+      res.json({ signals: getDemoCrmData().radarSignals });
+      return;
+    }
+    try {
+      const status = String(req.query.status || "NEW");
+      const platform = String(req.query.platform || "ALL");
+      const segment = String(req.query.segment || "ALL");
+      const raw = await mcp.callTool("list_social_signals", {
+        status,
+        platform,
+        segment,
+        limit: 50,
+      });
+      res.json({ signals: JSON.parse(raw) });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  app.post("/radar/run", async (req, res) => {
+    try {
+      const { segment = "ALL", only_if_not_run_today = false } =
+        (req.body || {}) as {
+          segment?: string;
+          only_if_not_run_today?: boolean;
+        };
+      const raw = await mcp.callTool("run_social_radar", {
+        trigger: "manual",
+        only_if_not_run_today,
+        segment,
+      });
+      try {
+        res.json(JSON.parse(raw));
+      } catch {
+        res.status(500).json({ error: raw });
+      }
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  app.post("/radar/signals/:id/dismiss", async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const raw = await mcp.callTool("dismiss_social_signal", { id });
+      res.json(JSON.parse(raw));
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  // --- Routes Reporting & Dashboards HTML The French Miller ---
+  app.get("/reports/list", async (_req, res) => {
+    try {
+      const raw = await mcp.callTool("analytics_list_reports", {});
+      res.json({ reports: JSON.parse(raw) });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  app.get("/reports/view/:id", async (req, res) => {
+    const id = Number(req.params.id);
+    if (id === 9901 || forceDemoMode || !orchestrator) {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.send(getDemoDashboardHtml());
+      return;
+    }
+    try {
+      const raw = await mcp.callTool("analytics_get_report", { id });
+      const report = JSON.parse(raw) as { file_path?: string } | null;
+      if (!report?.file_path || !existsSync(report.file_path)) {
+        res.status(404).send("Dashboard introuvable.");
+        return;
+      }
+      const html = readFileSync(report.file_path, "utf-8");
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.send(html);
+    } catch (error) {
+      res
+        .status(500)
+        .send(error instanceof Error ? error.message : "Erreur lecture rapport");
+    }
+  });
+
+  // --- Paramétrage Clients, Com/Templates & Facturation Mensuelle The French Miller ---
+  app.get("/reporting/clients", async (_req, res) => {
+    if (forceDemoMode || !orchestrator) {
+      res.json(getDemoClientsHubResponse(PORT));
+      return;
+    }
+    try {
+      const savedMap = loadClientsConfigMap();
+      const folderNames = new Set<string>(Object.keys(savedMap));
+
+      if (existsSync(TFM_CLIENTS_ROOT)) {
+        const entries = readdirSync(TFM_CLIENTS_ROOT, { withFileTypes: true });
+        for (const e of entries) {
+          if (
+            e.isDirectory() &&
+            !e.name.startsWith(".") &&
+            !e.name.startsWith("01_") &&
+            !/^archives?$/i.test(e.name)
+          ) {
+            folderNames.add(e.name);
+          }
+        }
+      }
+
+      let allReports: Array<{
+        id: number;
+        client_name?: string;
+        period?: string;
+        title?: string;
+        file_path?: string;
+        created_at?: string;
+      }> = [];
+      try {
+        const rawReports = await mcp.callTool("analytics_list_reports", {});
+        allReports = JSON.parse(rawReports);
+      } catch {
+        allReports = [];
+      }
+
+      const clients = Array.from(folderNames)
+        .sort((a, b) => a.localeCompare(b, "fr"))
+        .map((folderName) => {
+          const profile = mergeClientProfile(folderName, savedMap[folderName]);
+          const reportingDir = join(TFM_CLIENTS_ROOT, folderName, "03_REPORTING_ANALYTICS");
+          const adminDir = join(TFM_CLIENTS_ROOT, folderName, "01_ADMIN_&_FINANCE");
+          let pendingCsvFiles: string[] = [];
+          let monthlyFolders: string[] = [];
+
+          if (existsSync(reportingDir)) {
+            try {
+              const items = readdirSync(reportingDir, { withFileTypes: true });
+              pendingCsvFiles = items
+                .filter((it) => it.isFile() && /\.(csv|tsv)$/i.test(it.name))
+                .map((it) => it.name)
+                .sort();
+              monthlyFolders = items
+                .filter((it) => it.isDirectory() && /^\d{4}-\d{2}/.test(it.name))
+                .map((it) => it.name)
+                .sort()
+                .reverse();
+            } catch {
+              // ignore read error
+            }
+          }
+
+          const cKey = compactClientKey(profile.display_name || folderName);
+          const clientReports = allReports
+            .filter((r) => {
+              const rk = compactClientKey(r.client_name || "");
+              return rk && (rk === cKey || rk.includes(cKey) || cKey.includes(rk));
+            })
+            .reduce<typeof allReports>((acc, cur) => {
+              if (!acc.some((x) => x.period === cur.period)) {
+                acc.push(cur);
+              }
+              return acc;
+            }, [])
+            .sort((a, b) => String(b.period || "").localeCompare(String(a.period || "")));
+
+          const invoices = listClientInvoices(folderName).map((inv) => ({
+            ...inv,
+            preview_url: `http://localhost:${PORT}/reporting/invoice/view?folder=${encodeURIComponent(
+              folderName
+            )}&file=${encodeURIComponent(inv.filename)}`,
+          }));
+
+          return {
+            ...profile,
+            reporting_dir: reportingDir.replace(/\\/g, "/"),
+            admin_dir: adminDir.replace(/\\/g, "/"),
+            reporting_dir_exists: existsSync(reportingDir),
+            pending_csv_count: pendingCsvFiles.length,
+            pending_csv_files: pendingCsvFiles,
+            monthly_folders: monthlyFolders,
+            billing_due: isClientBillingDue(profile),
+            invoices,
+            reports: clientReports.map((r) => ({
+              id: r.id,
+              period: r.period || "",
+              title: r.title || "",
+              preview_url: `http://localhost:${PORT}/reports/view/${r.id}`,
+              created_at: r.created_at || "",
+            })),
+          };
+        });
+
+      res.json({
+        clients_root: TFM_CLIENTS_ROOT,
+        agency_billing: loadAgencyBillingProfile(),
+        clients,
+      });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  app.post("/reporting/clients", async (req, res) => {
+    try {
+      const body = (req.body || {}) as Partial<ClientReportingProfile> & {
+        create_folder?: boolean;
+      };
+      const rawFolder = String(body.folder_name || body.display_name || "")
+        .replace(/[<>:"/\\|?*]/g, "")
+        .trim();
+      if (!rawFolder) {
+        res.status(400).json({ error: "Nom de client ou de dossier requis." });
+        return;
+      }
+
+      const displayName = String(body.display_name || rawFolder).trim();
+      const folderName = body.folder_name ? rawFolder : rawFolder.toUpperCase();
+
+      if (body.create_folder && existsSync(TFM_CLIENTS_ROOT)) {
+        const clientBase = join(TFM_CLIENTS_ROOT, folderName);
+        mkdirSync(join(clientBase, "01_ADMIN_&_FINANCE"), { recursive: true });
+        mkdirSync(join(clientBase, "02_PRODUCTION_CONTENU", "VISUELS_ET_VIDEOS"), {
+          recursive: true,
+        });
+        mkdirSync(join(clientBase, "03_REPORTING_ANALYTICS"), { recursive: true });
+      } else if (existsSync(join(TFM_CLIENTS_ROOT, folderName))) {
+        mkdirSync(join(TFM_CLIENTS_ROOT, folderName, "03_REPORTING_ANALYTICS"), {
+          recursive: true,
+        });
+      }
+
+      const savedMap = loadClientsConfigMap();
+      const prev = mergeClientProfile(folderName, savedMap[folderName]);
+
+      const cleanFollowers: ClientReportingProfile["followers"] = {};
+      for (const plat of ["facebook", "instagram", "tiktok", "youtube"] as const) {
+        const val = body.followers?.[plat];
+        if (val !== undefined && val !== null && String(val).trim() !== "") {
+          const n = Number(val);
+          if (Number.isFinite(n) && n >= 0) cleanFollowers[plat] = Math.round(n);
+        } else if (body.followers === undefined && prev.followers?.[plat] !== undefined) {
+          cleanFollowers[plat] = prev.followers[plat];
+        }
+      }
+
+      const updated: ClientReportingProfile = {
+        ...prev,
+        folder_name: folderName,
+        display_name: displayName,
+        sector: body.sector !== undefined ? String(body.sector).trim() : prev.sector,
+        platforms:
+          Array.isArray(body.platforms) && body.platforms.length > 0
+            ? body.platforms.map((p) => String(p).toLowerCase())
+            : prev.platforms,
+        followers: cleanFollowers,
+        notes: body.notes !== undefined ? String(body.notes).trim() : prev.notes,
+        semantic_field: body.semantic_field
+          ? {
+              tone: String(body.semantic_field.tone ?? prev.semantic_field.tone).trim(),
+              keywords: String(body.semantic_field.keywords ?? prev.semantic_field.keywords).trim(),
+              avoid: String(body.semantic_field.avoid ?? prev.semantic_field.avoid).trim(),
+            }
+          : prev.semantic_field,
+        communication: body.communication
+          ? {
+              contact_name: String(body.communication.contact_name ?? prev.communication.contact_name).trim(),
+              contact_email: String(body.communication.contact_email ?? prev.communication.contact_email).trim(),
+              contact_phone: String(body.communication.contact_phone ?? prev.communication.contact_phone).trim(),
+              preferred_channel: String(body.communication.preferred_channel ?? prev.communication.preferred_channel).trim(),
+              cadence: String(body.communication.cadence ?? prev.communication.cadence).trim(),
+            }
+          : prev.communication,
+        templates: Array.isArray(body.templates)
+          ? body.templates
+              .filter((t) => t && String(t.name || "").trim())
+              .map((t, idx) => ({
+                id: String(t.id || `tpl-${Date.now()}-${idx}`),
+                name: String(t.name).trim(),
+                channel: String(t.channel || "other").trim(),
+                structure: String(t.structure || "").trim(),
+              }))
+          : prev.templates,
+        billing: body.billing
+          ? {
+              monthly_amount_ht:
+                body.billing.monthly_amount_ht !== undefined &&
+                body.billing.monthly_amount_ht !== null &&
+                String(body.billing.monthly_amount_ht).trim() !== ""
+                  ? Number(body.billing.monthly_amount_ht)
+                  : null,
+              vat_rate: Number(body.billing.vat_rate ?? prev.billing.vat_rate ?? 0),
+              service_label: String(body.billing.service_label ?? prev.billing.service_label).trim(),
+              issue_day: Math.min(28, Math.max(1, Number(body.billing.issue_day ?? prev.billing.issue_day ?? 1))),
+              payment_terms: String(body.billing.payment_terms ?? prev.billing.payment_terms).trim(),
+              billing_email: String(body.billing.billing_email ?? prev.billing.billing_email).trim(),
+              client_legal_name: String(body.billing.client_legal_name ?? prev.billing.client_legal_name).trim(),
+              client_address: String(body.billing.client_address ?? prev.billing.client_address).trim(),
+              client_siret: String(body.billing.client_siret ?? prev.billing.client_siret).trim(),
+              client_number: String(body.billing.client_number ?? prev.billing.client_number ?? "").trim(),
+              payment_link: String(body.billing.payment_link ?? prev.billing.payment_link ?? "").trim(),
+              auto_billing_enabled: Boolean(body.billing.auto_billing_enabled),
+              last_invoiced_period: String(body.billing.last_invoiced_period ?? prev.billing.last_invoiced_period).trim(),
+            }
+          : prev.billing,
+      };
+
+      savedMap[folderName] = updated;
+      saveClientsConfigMap(savedMap);
+
+      try {
+        await mcp.callTool("analytics_upsert_client", {
+          name: updated.display_name,
+          sector: updated.sector || undefined,
+          notes: updated.notes || undefined,
+        });
+      } catch {
+        // non bloquant
+      }
+
+      res.json({ ok: true, client: updated });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  app.post("/reporting/agency-billing", (req, res) => {
+    try {
+      const updated = saveAgencyBillingProfile(req.body || {});
+      res.json({ ok: true, agency_billing: updated });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  app.post("/reporting/clients/invoice", (req, res) => {
+    if (forceDemoMode || !orchestrator) {
+      const period = String((req.body as { period?: string })?.period || "2026-12");
+      res.json({
+        ok: true,
+        invoice_number: "111",
+        filename: `FACTURE_${period}_111_STUDIO_NOVA_DEMO.html`,
+        file_path: "DEMO://STUDIO_NOVA_DEMO/01_ADMIN_&_FINANCE/FACTURE_DEMO.html",
+        preview_url: `http://localhost:${PORT}/reporting/invoice/view?demo=1`,
+        amount_ht: 450,
+        vat_amount: 0,
+        amount_ttc: 450,
+        period,
+      });
+      return;
+    }
+    try {
+      const { folder_name, period, custom_amount_ht, custom_service_label } =
+        (req.body || {}) as {
+          folder_name?: string;
+          period?: string;
+          custom_amount_ht?: number;
+          custom_service_label?: string;
+        };
+      if (!folder_name || !period || !/^\d{4}-\d{2}$/.test(period)) {
+        res.status(400).json({ error: "folder_name et period (YYYY-MM) requis." });
+        return;
+      }
+      const invoice = generateClientInvoiceHtml({
+        folder_name,
+        period,
+        custom_amount_ht,
+        custom_service_label,
+        port: PORT,
+      });
+      res.json(invoice);
+    } catch (error) {
+      res.status(400).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  app.get("/reporting/invoice/view", (req, res) => {
+    if (String(req.query.demo || "") === "1" || forceDemoMode || !orchestrator) {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.send(getDemoInvoiceHtml());
+      return;
+    }
+    try {
+      const folder = String(req.query.folder || "").replace(/[<>:"/\\|?*]/g, "").trim();
+      const file = String(req.query.file || "").replace(/[<>:"/\\|?*]/g, "").trim();
+      if (!folder || !file || !file.endsWith(".html")) {
+        res.status(400).send("Paramètres facture invalides.");
+        return;
+      }
+      const target = resolve(join(TFM_CLIENTS_ROOT, folder, "01_ADMIN_&_FINANCE", file));
+      const rootResolved = resolve(TFM_CLIENTS_ROOT);
+      if (!target.toLowerCase().startsWith(rootResolved.toLowerCase()) || !existsSync(target)) {
+        res.status(404).send("Facture introuvable.");
+        return;
+      }
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.send(readFileSync(target, "utf-8"));
+    } catch (error) {
+      res.status(500).send(error instanceof Error ? error.message : "Erreur lecture facture");
+    }
+  });
+
+  // --- Routes OAuth 2.0 Google Workspace (Drive, Sheets, Docs) ---
+  const GOOGLE_OAUTH_REDIRECT = `http://localhost:${PORT}/google/oauth/callback`;
+  const GOOGLE_OAUTH_SCOPES = [
+    "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/spreadsheets",
+    "https://www.googleapis.com/auth/documents",
+  ].join(" ");
+
+  function getGoogleOAuthPaths() {
+    return {
+      credentialsPath: resolve(
+        process.env.GOOGLE_CREDENTIALS_PATH ||
+          "D:/Documents/TFM_CLES_API_LOCAL/gdrive-credentials.json"
+      ),
+      tokenPath: resolve(
+        process.env.GOOGLE_TOKEN_PATH ||
+          "D:/Documents/TFM_CLES_API_LOCAL/alf-google-token.json"
+      ),
+    };
+  }
+
+  app.get("/google/status", (_req, res) => {
+    const { credentialsPath, tokenPath } = getGoogleOAuthPaths();
+    const hasCredentials = existsSync(credentialsPath);
+    const hasToken = existsSync(tokenPath);
+    res.json({
+      connected: hasCredentials && hasToken,
+      hasCredentials,
+      hasToken,
+      credentialsPath,
+      tokenPath,
+    });
+  });
+
+  app.get("/google/oauth/url", (_req, res) => {
+    try {
+      const { credentialsPath } = getGoogleOAuthPaths();
+      if (!existsSync(credentialsPath)) {
+        res.status(400).json({
+          error: `Fichier credentials introuvable : ${credentialsPath}`,
+        });
+        return;
+      }
+      const raw = JSON.parse(readFileSync(credentialsPath, "utf-8"));
+      const cfg = raw.installed || raw.web;
+      if (!cfg?.client_id) {
+        res.status(400).json({ error: "client_id manquant dans gdrive-credentials.json" });
+        return;
+      }
+
+      const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+      authUrl.searchParams.set("client_id", cfg.client_id);
+      authUrl.searchParams.set("redirect_uri", GOOGLE_OAUTH_REDIRECT);
+      authUrl.searchParams.set("response_type", "code");
+      authUrl.searchParams.set("scope", GOOGLE_OAUTH_SCOPES);
+      authUrl.searchParams.set("access_type", "offline");
+      authUrl.searchParams.set("prompt", "consent");
+
+      res.json({ authUrl: authUrl.toString() });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  app.get("/google/oauth/callback", async (req, res) => {
+    const code = String(req.query.code || "");
+    const oauthErr = String(req.query.error || "");
+
+    if (oauthErr || !code) {
+      res
+        .status(400)
+        .send(
+          `<html><body style="background:#0a030d;color:#f8fafc;font-family:sans-serif;padding:40px;text-align:center;"><h2>Connexion annulée</h2><p>${oauthErr || "Code OAuth manquant."}</p></body></html>`
+        );
+      return;
+    }
+
+    try {
+      const { credentialsPath, tokenPath } = getGoogleOAuthPaths();
+      const raw = JSON.parse(readFileSync(credentialsPath, "utf-8"));
+      const cfg = raw.installed || raw.web;
+
+      const body = new URLSearchParams({
+        code,
+        client_id: cfg.client_id,
+        client_secret: cfg.client_secret,
+        redirect_uri: GOOGLE_OAUTH_REDIRECT,
+        grant_type: "authorization_code",
+      });
+
+      const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+      });
+
+      const tokens = (await tokenRes.json()) as Record<string, unknown>;
+      if (!tokenRes.ok || tokens.error) {
+        throw new Error(
+          String(tokens.error_description || tokens.error || `HTTP ${tokenRes.status}`)
+        );
+      }
+
+      if (typeof tokens.expires_in === "number") {
+        tokens.expiry_date = Date.now() + tokens.expires_in * 1000;
+      }
+
+      mkdirSync(dirname(tokenPath), { recursive: true });
+      writeFileSync(tokenPath, JSON.stringify(tokens, null, 2), "utf-8");
+
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.send(`<!DOCTYPE html><html lang="fr"><body style="background:#0a030d;color:#f8fafc;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;">
+        <div style="max-width:460px;padding:36px;border-radius:18px;background:#14081a;border:1px solid #712882;text-align:center;">
+          <div style="font-size:36px;margin-bottom:12px;">✅</div>
+          <h2 style="margin:0 0 10px;color:#c265d6;">Alf est connecté à Google Workspace !</h2>
+          <p style="color:#b4a3c4;font-size:14px;line-height:1.6;">Google Drive, Google Sheets et Google Docs sont maintenant actifs dans Alf. Tu peux fermer cet onglet et retourner dans Alf.</p>
+        </div>
+      </body></html>`);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res
+        .status(500)
+        .send(
+          `<html><body style="background:#0a030d;color:#fca5a5;font-family:sans-serif;padding:40px;text-align:center;"><h2>Erreur OAuth Google</h2><p>${msg}</p></body></html>`
+        );
+    }
+  });
+
+  // --- Démarrage automatique Windows (raccourci utilisateur Startup) ---
+  function getAutostartPaths() {
+    const appData = process.env.APPDATA || "";
+    const localAppData = process.env.LOCALAPPDATA || "";
+    const shortcutPath = resolve(
+      appData,
+      "Microsoft",
+      "Windows",
+      "Start Menu",
+      "Programs",
+      "Startup",
+      "Alf.lnk"
+    );
+    const targetPath = resolve(localAppData, "Alf", "alf-201-hq.exe");
+    const workingDir = resolve(localAppData, "Alf");
+    return { shortcutPath, targetPath, workingDir };
+  }
+
+  app.get("/system/autostart", (_req, res) => {
+    const { shortcutPath, targetPath } = getAutostartPaths();
+    res.json({
+      enabled: existsSync(shortcutPath),
+      targetExists: existsSync(targetPath),
+      targetPath,
+      shortcutPath,
+    });
+  });
+
+  app.post("/system/autostart", (req, res) => {
+    const { enabled } = (req.body || {}) as { enabled?: boolean };
+    const { shortcutPath, targetPath, workingDir } = getAutostartPaths();
+
+    try {
+      if (enabled) {
+        if (!existsSync(targetPath)) {
+          res.status(400).json({
+            error: `Exécutable Alf introuvable à ${targetPath}. Installe ou compile Alf avant d'activer le démarrage auto.`,
+          });
+          return;
+        }
+        const psScript = [
+          "$sh = New-Object -ComObject WScript.Shell;",
+          `$lnk = $sh.CreateShortcut('${shortcutPath.replace(/'/g, "''")}');`,
+          `$lnk.TargetPath = '${targetPath.replace(/'/g, "''")}';`,
+          `$lnk.WorkingDirectory = '${workingDir.replace(/'/g, "''")}';`,
+          "$lnk.Description = 'Alf Assistant Autonome (Veille matinale)';",
+          "$lnk.Save();",
+        ].join(" ");
+        execFileSync("powershell.exe", ["-NoProfile", "-Command", psScript], {
+          windowsHide: true,
+        });
+      } else if (existsSync(shortcutPath)) {
+        unlinkSync(shortcutPath);
+      }
+
+      res.json({
+        ok: true,
+        enabled: existsSync(shortcutPath),
+        shortcutPath,
+      });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  // --- Ouverture fiable d'URL dans le navigateur par défaut (contourne le blocage window.open de Tauri WebView2) ---
+  app.post("/system/open-url", (req, res) => {
+    const rawUrl = String((req.body as { url?: string })?.url || "").trim();
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      res.status(400).json({ error: "URL invalide." });
+      return;
+    }
+
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      res.status(400).json({ error: "Seules les URLs http(s) sont autorisées." });
+      return;
+    }
+
+    try {
+      const child = spawn(
+        "rundll32.exe",
+        ["url.dll,FileProtocolHandler", parsed.toString()],
+        {
+          detached: true,
+          stdio: "ignore",
+          windowsHide: true,
+        }
+      );
+      child.unref();
+      res.json({ ok: true });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  // --- Ouverture d'un dossier client dans l'Explorateur Windows (strictement limité aux dossiers autorisés) ---
+  app.post("/system/open-folder", (req, res) => {
+    const rawPath = String((req.body as { path?: string })?.path || "").trim();
+    if (!rawPath) {
+      res.status(400).json({ error: "Chemin de dossier manquant." });
+      return;
+    }
+
+    const resolved = resolve(rawPath);
+    const allowedRoots = [
+      resolve(TFM_CLIENTS_ROOT),
+      resolve("D:/Mon Drive/TFM"),
+      resolve("D:/Documents/2026 - Web"),
+    ];
+    const isAllowed = allowedRoots.some((root) =>
+      resolved.toLowerCase().startsWith(root.toLowerCase())
+    );
+    if (!isAllowed) {
+      res.status(403).json({ error: "Accès refusé hors des dossiers autorisés." });
+      return;
+    }
+
+    try {
+      mkdirSync(resolved, { recursive: true });
+      const child = spawn("explorer.exe", [resolved], {
+        detached: true,
+        stdio: "ignore",
+      });
+      child.unref();
+      res.json({ ok: true, path: resolved });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
   // --- POST /chat : envoyer un message à Alf ---
   app.post("/chat", async (req, res) => {
     const body = (req.body || {}) as ChatRequest;
@@ -376,16 +1271,27 @@ async function main() {
       return;
     }
 
+    const mode = isValidMode(body.mode) ? body.mode : "general";
+
     try {
       const result: ChatResponse = await orchestrator.chat(
         body.prompt,
-        body.conversationId
+        body.conversationId,
+        mode
       );
       res.json(result);
     } catch (error) {
-      console.warn("[Chat] Erreur cloud, bascule vers réponse démo :", error);
-      const fallback = generateDemoResponse(body.prompt, body.conversationId);
-      res.json(fallback);
+      const message =
+        error instanceof Error ? error.message : String(error);
+      console.error("[Chat] Erreur orchestrateur :", message);
+      res.json({
+        conversationId: body.conversationId || "",
+        mode,
+        response: "",
+        actions: [],
+        pendingActions: [],
+        error: `Erreur de communication avec le modèle : ${message}`,
+      });
     }
   });
 
@@ -436,10 +1342,8 @@ async function main() {
 
   // --- POST /execute-action : exécuter une action validée manuellement ---
   app.post("/execute-action", async (req, res) => {
-    const { toolName, args } = req.body as {
-      toolName: string;
-      args: Record<string, unknown>;
-    };
+    const { toolName, args, pendingId, conversationId } =
+      req.body as ExecuteActionRequest;
 
     if (!toolName || typeof toolName !== "string") {
       res.status(400).json({ error: "toolName manquant ou invalide" });
@@ -447,17 +1351,56 @@ async function main() {
     }
 
     if (forceDemoMode || !orchestrator) {
-      res.json({ result: `Action ${toolName} simulée avec succès dans le mode démonstration ASUS.` });
+      res.json({
+        result: `Action ${toolName} simulée avec succès dans le mode démonstration ASUS.`,
+      });
       return;
     }
 
     try {
-      const result = await orchestrator.executePendingAction(toolName, args);
+      const result = await orchestrator.executePendingAction(
+        toolName,
+        args || {},
+        pendingId,
+        conversationId
+      );
       if (result.error) {
         res.status(500).json({ error: result.error });
         return;
       }
-      res.json({ result: result.result });
+      res.json({
+        result: result.result,
+        alreadyExecuted: Boolean(result.alreadyExecuted),
+      });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  // --- POST /reject-action : annuler une action en attente ---
+  app.post("/reject-action", async (req, res) => {
+    const { pendingId, conversationId, reason } =
+      req.body as RejectActionRequest;
+
+    if (!pendingId || typeof pendingId !== "string") {
+      res.status(400).json({ error: "pendingId manquant ou invalide" });
+      return;
+    }
+
+    if (forceDemoMode || !orchestrator) {
+      res.json({ ok: true });
+      return;
+    }
+
+    try {
+      const result = await orchestrator.rejectPendingAction(
+        pendingId,
+        conversationId,
+        reason
+      );
+      res.json(result);
     } catch (error) {
       res.status(500).json({
         error: error instanceof Error ? error.message : String(error),
@@ -488,13 +1431,11 @@ async function main() {
     }
 
     try {
-      console.log(`[PocketTTS /speak] Synthese en cours avec la voix : ${POCKET_TTS_VOICE}`);
+      console.log(`[PocketTTS /speak] Synthese en cours avec la voix : ${POCKET_TTS_VOICE} sur ${POCKET_TTS_URL}`);
       const form = new FormData();
       form.append("text", text);
 
-      // voice_url n'accepte qu'une URL distante ou un identifiant prédéfini.
-      // Un chemin de fichier local Windows provoque une erreur HTTP 400 Bad Request.
-      // La voix locale est déjà prise en compte par le serveur grâce au paramètre --default-voice.
+      // Si voix du catalogue (comme estelle) ou URL distante
       if (
         POCKET_TTS_VOICE.startsWith("http://") ||
         POCKET_TTS_VOICE.startsWith("https://") ||
@@ -536,7 +1477,40 @@ async function main() {
   const server = app.listen(PORT, () => {
     console.log(`[Orchestrateur] API disponible sur http://localhost:${PORT}`);
     console.log(`[Orchestrateur] ${mcp.getAllTools().length} outil(s) chargé(s)`);
-    console.log("[Orchestrateur] Mémoire persistante inter-sessions Alf 2.0.3 active.");
+    console.log("[Orchestrateur] Mémoire persistante inter-sessions Alf active.");
+
+    // Veille autonome matinale au démarrage (1 fois par jour max, non bloquante)
+    if (
+      apiKey &&
+      process.env.BRAVE_API_KEY &&
+      !forceDemoMode &&
+      process.env.ALF_DISABLE_STARTUP_RADAR !== "true"
+    ) {
+      setTimeout(async () => {
+        try {
+          console.log(
+            "[Radar Veille] Vérification de la veille quotidienne au démarrage..."
+          );
+          const raw = await mcp.callTool("run_social_radar", {
+            trigger: "startup",
+            only_if_not_run_today: true,
+          });
+          const result = JSON.parse(raw);
+          if (result.skipped) {
+            console.log(`[Radar Veille] ${result.reason}`);
+          } else {
+            console.log(
+              `[Radar Veille] Veille matinale terminée : ${result.new_signals} signal(s), ${result.new_prospects} nouveau(x) prospect(s).`
+            );
+          }
+        } catch (err) {
+          console.warn(
+            "[Radar Veille] Erreur veille au démarrage :",
+            err instanceof Error ? err.message : String(err)
+          );
+        }
+      }, 6000);
+    }
   });
 
   process.on("SIGINT", async () => {

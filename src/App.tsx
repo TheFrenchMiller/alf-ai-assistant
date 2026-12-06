@@ -3,27 +3,71 @@ import Avatar from "./components/Avatar";
 import Sidebar from "./components/Sidebar";
 import ChatPanel from "./components/ChatPanel";
 import ActionPanel from "./components/ActionPanel";
-import { getStatus, getTools, sendMessage, executeAction, setApiKey, toggleDemoMode, getMemory } from "./api";
+import CrmPanel from "./components/CrmPanel";
+import ReportingPanel from "./components/ReportingPanel";
+import {
+  getStatus,
+  getTools,
+  sendMessage,
+  executeAction,
+  rejectAction,
+  setApiKey,
+  toggleDemoMode,
+  getMemory,
+  saveMemory,
+  getRadarStatus,
+  getAutostartStatus,
+  setAutostartEnabled,
+  getGoogleWorkspaceStatus,
+  getGoogleOAuthUrl,
+  openExternalUrl,
+  getReportingClients,
+} from "./api";
 import type { ToolDefinition } from "./api";
 import type {
   AgentState,
+  AlfMode,
+  AlfNotification,
   ChatMessage,
   Domain,
   PendingAction,
   Action,
 } from "./types";
+
+const MODE_OPTIONS: { id: AlfMode; label: string; hint: string }[] = [
+  { id: "general", label: "Général", hint: "Polyvalent" },
+  { id: "warmtv", label: "WARM-TV", hint: "Plume rock/metal & WP" },
+  { id: "prospection", label: "Prospection", hint: "B2B The French Miller" },
+  { id: "dossiers", label: "Suivi Dossiers", hint: "Clients, devis & relances" },
+  { id: "reporting", label: "Reporting", hint: "Datas réseaux & Dashboards TFM" },
+  { id: "dev", label: "Dev & Tech", hint: "Code & architecture" },
+];
 import { useSpeech } from "./hooks/useSpeech";
 import { useBackend } from "./hooks/useBackend";
 
 function cleanForSpeech(text: string): string {
-  return text
+  const isLongStructured =
+    text.length > 450 && (text.includes("### ") || text.split("\n").length > 6);
+
+  const source = isLongStructured
+    ? `${text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l && !l.startsWith("#") && !l.startsWith("-"))
+        .slice(0, 2)
+        .join(" ")
+        .slice(0, 280)}. Le détail complet est affiché à l'écran.`
+    : text;
+
+  return source
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, "")
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace(/\*(.+?)\*/g, "$1")
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/```[\s\S]*?```/g, "")
     .replace(/^\s*[-*]\s+/gm, "")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/[\u{1F300}-\u{1F9FF}]/gu, "")
     .replace(/[\u{2600}-\u{26FF}]/gu, "")
     .replace(/[\u{2700}-\u{27BF}]/gu, "")
@@ -37,11 +81,21 @@ export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [allActions, setAllActions] = useState<Action[]>([]);
   const [allPendingActions, setAllPendingActions] = useState<PendingAction[]>([]);
+  const [executedPendingMap, setExecutedPendingMap] = useState<
+    Record<string, Action>
+  >({});
+  const [rejectedPendingIds, setRejectedPendingIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [inFlightPendingIds, setInFlightPendingIds] = useState<Set<string>>(
+    () => new Set()
+  );
   const [tools, setTools] = useState<ToolDefinition[]>([]);
   const [serverStatus, setServerStatus] = useState<
     { id: string; connected: boolean; toolCount: number }[]
   >([]);
   const [activeDomain, setActiveDomain] = useState<Domain | "all">("all");
+  const [activeMode, setActiveMode] = useState<AlfMode>("general");
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
@@ -51,7 +105,20 @@ export default function App() {
   const [hasApiKey, setHasApiKey] = useState(true);
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showMemoryModal, setShowMemoryModal] = useState(false);
+  const [showCrmPanel, setShowCrmPanel] = useState(false);
+  const [showReportingPanel, setShowReportingPanel] = useState(false);
+  const [pendingCsvBadge, setPendingCsvBadge] = useState(0);
+  const [notifications, setNotifications] = useState<AlfNotification[]>([]);
+  const [newSignalsBadge, setNewSignalsBadge] = useState(0);
+  const [autostartEnabled, setAutostartState] = useState(false);
+  const [autostartTargetExists, setAutostartTargetExists] = useState(true);
+  const [autostartBusy, setAutostartBusy] = useState(false);
+  const [googleConnected, setGoogleConnected] = useState(false);
+  const [googleHasCreds, setGoogleHasCreds] = useState(false);
+  const [googleAuthBusy, setGoogleAuthBusy] = useState(false);
   const [memoryContent, setMemoryContent] = useState<string>("");
+  const [memoryFeedback, setMemoryFeedback] = useState<string | null>(null);
+  const [savingMemory, setSavingMemory] = useState(false);
   const [keyInput, setKeyInput] = useState("");
   const [configFeedback, setConfigFeedback] = useState<string | null>(null);
 
@@ -85,20 +152,121 @@ export default function App() {
   useEffect(() => {
     if (backendStatus !== "ready") return;
     refreshServerState();
+
+    // Charge l'état du démarrage Windows et de Google Workspace
+    getAutostartStatus()
+      .then((res) => {
+        setAutostartState(res.enabled);
+        setAutostartTargetExists(res.targetExists);
+      })
+      .catch(() => {});
+
+    getGoogleWorkspaceStatus()
+      .then((res) => {
+        setGoogleConnected(res.connected);
+        setGoogleHasCreds(res.hasCredentials);
+      })
+      .catch(() => {});
+
+    getReportingClients()
+      .then((res) => {
+        const ready = (res.clients || []).filter(
+          (c) => c.pending_csv_count > 0 || c.billing_due
+        ).length;
+        setPendingCsvBadge(ready);
+      })
+      .catch(() => {});
+
+    // Surveille la veille matinale autonome lancée au démarrage
+    let stopped = false;
+    let notifiedRunId: number | null = null;
+
+    async function checkMorningRadar(attempt: number) {
+      if (stopped) return;
+      try {
+        const st = await getRadarStatus();
+        setNewSignalsBadge(st.new_signals_count || 0);
+
+        if (
+          st.last_run &&
+          st.last_run.status === "DONE" &&
+          st.last_run.id !== notifiedRunId &&
+          st.last_run.new_signals > 0 &&
+          st.ran_today
+        ) {
+          notifiedRunId = st.last_run.id;
+          pushNotification(
+            "📡 Veille matinale terminée",
+            `${st.last_run.new_signals} signal(s) détecté(s) et ${st.last_run.new_prospects} nouveau(x) prospect(s) ajoutés dans Pipeline & Dossiers.`,
+            "success"
+          );
+          return;
+        }
+
+        if (st.is_running || attempt < 4) {
+          setTimeout(() => checkMorningRadar(attempt + 1), 5000);
+        }
+      } catch {
+        // ignore if prospection server not connected
+      }
+    }
+
+    const startTimer = setTimeout(() => checkMorningRadar(0), 7500);
+    return () => {
+      stopped = true;
+      clearTimeout(startTimer);
+    };
   }, [backendStatus]);
 
   async function handleOpenMemory() {
+    setMemoryFeedback(null);
     try {
       const res = await getMemory();
-      setMemoryContent(res.memory || "Aucune mémoire enregistrée pour le moment.");
+      setMemoryContent(res.memory || "");
     } catch {
       setMemoryContent("Mémoire persistante active sur disque (MEMOIRE_ALF.md).");
     }
     setShowMemoryModal(true);
   }
 
-  async function handleSend(prompt: string) {
+  async function handleSaveMemory() {
+    setSavingMemory(true);
+    setMemoryFeedback(null);
+    try {
+      await saveMemory(memoryContent);
+      setMemoryFeedback("Mémoire enregistrée et rechargée pour les prochains échanges.");
+      setTimeout(() => setMemoryFeedback(null), 2500);
+    } catch (err) {
+      setMemoryFeedback(
+        err instanceof Error ? err.message : "Erreur lors de la sauvegarde."
+      );
+    } finally {
+      setSavingMemory(false);
+    }
+  }
+
+  function pushNotification(
+    title: string,
+    message: string,
+    variant: "success" | "info" | "warning" = "success"
+  ) {
+    const id = `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setNotifications((prev) => [...prev.slice(-3), { id, title, message, variant }]);
+    setTimeout(() => {
+      setNotifications((prev) => prev.filter((n) => n.id !== id));
+    }, 9000);
+  }
+
+  function dismissNotification(id: string) {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+  }
+
+  async function handleSend(prompt: string, overrideMode?: AlfMode) {
     stop();
+    const effectiveMode = overrideMode || activeMode;
+    if (overrideMode && overrideMode !== activeMode) {
+      setActiveMode(overrideMode);
+    }
 
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
@@ -111,7 +279,7 @@ export default function App() {
     setError(null);
 
     try {
-      const res = await sendMessage(prompt, conversationId);
+      const res = await sendMessage(prompt, conversationId, effectiveMode);
 
       if (res.error) {
         setError(res.error);
@@ -141,6 +309,69 @@ export default function App() {
 
       if (res.actions && res.actions.length > 0) {
         setAllActions((prev) => [...prev, ...res.actions]);
+
+        // Déclenche une notification visuelle dans Alf dès qu'un brouillon IMAP est créé ou qu'une réponse est détectée
+        for (const act of res.actions) {
+          if (act.toolName === "create_imap_draft") {
+            if (
+              act.result.startsWith("Erreur") ||
+              act.result.startsWith("ERREUR")
+            ) {
+              pushNotification("Échec brouillon IMAP", act.result, "warning");
+            } else {
+              try {
+                const parsed = JSON.parse(act.result);
+                pushNotification(
+                  `📩 Brouillon créé (${parsed.folder || "Drafts"})`,
+                  `${parsed.destinataire || ""} — ${parsed.sujet || "Prêt dans Thunderbird"}`,
+                  "success"
+                );
+              } catch {
+                pushNotification(
+                  "📩 Brouillon IMAP créé",
+                  "Le brouillon est prêt dans Thunderbird.",
+                  "success"
+                );
+              }
+            }
+          } else if (
+            act.toolName === "sync_imap_activity" &&
+            !act.result.startsWith("Erreur")
+          ) {
+            try {
+              const parsed = JSON.parse(act.result);
+              const replies = parsed.replies_detected?.length || 0;
+              const sent = parsed.sent_detected?.length || 0;
+              if (replies > 0 || sent > 0) {
+                pushNotification(
+                  "🔄 Activité IMAP synchronisée",
+                  `${sent} envoi(s) détecté(s), ${replies} réponse(s) prospect reçue(s).`,
+                  replies > 0 ? "success" : "info"
+                );
+              }
+            } catch {
+              // ignore parse error
+            }
+          } else if (
+            act.toolName === "analytics_generate_dashboard" &&
+            !act.result.startsWith("Erreur")
+          ) {
+            try {
+              const parsed = JSON.parse(act.result);
+              pushNotification(
+                "⚡ Dashboard The French Miller généré",
+                `${parsed.title || "Rapport prêt"} — cliquez sur la carte à droite pour l'ouvrir ou l'exporter en PDF.`,
+                "success"
+              );
+            } catch {
+              pushNotification(
+                "⚡ Dashboard généré",
+                "Le rapport graphique est prêt dans le panneau Actions.",
+                "success"
+              );
+            }
+          }
+        }
       }
 
       const newPending: PendingAction[] = res.pendingActions ?? [];
@@ -162,12 +393,37 @@ export default function App() {
   }
 
   async function handleExecutePending(pending: PendingAction) {
+    if (
+      executedPendingMap[pending.id] ||
+      rejectedPendingIds.has(pending.id) ||
+      inFlightPendingIds.has(pending.id)
+    ) {
+      return;
+    }
+
     setError(null);
+    setInFlightPendingIds((prev) => new Set(prev).add(pending.id));
 
     try {
-      const res = await executeAction(pending.toolName, pending.args);
+      const res = await executeAction(
+        pending.toolName,
+        pending.args,
+        pending.id,
+        conversationId
+      );
       if (res.error) {
         setError(res.error);
+        const failedAction: Action = {
+          toolName: pending.toolName,
+          serverId: pending.serverId,
+          args: pending.args,
+          result: `ERREUR : ${res.error}`,
+          timestamp: Date.now(),
+        };
+        setExecutedPendingMap((prev) => ({
+          ...prev,
+          [pending.id]: failedAction,
+        }));
         return;
       }
 
@@ -178,6 +434,10 @@ export default function App() {
         result: res.result,
         timestamp: Date.now(),
       };
+      setExecutedPendingMap((prev) => ({
+        ...prev,
+        [pending.id]: executedAction,
+      }));
       setAllActions((prev) => [...prev, executedAction]);
 
       const confirmation: ChatMessage = {
@@ -187,6 +447,36 @@ export default function App() {
         timestamp: Date.now(),
       };
       setMessages((prev) => [...prev, confirmation]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setInFlightPendingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(pending.id);
+        return next;
+      });
+    }
+  }
+
+  async function handleRejectPending(pending: PendingAction) {
+    if (
+      executedPendingMap[pending.id] ||
+      rejectedPendingIds.has(pending.id) ||
+      inFlightPendingIds.has(pending.id)
+    ) {
+      return;
+    }
+
+    setRejectedPendingIds((prev) => new Set(prev).add(pending.id));
+    try {
+      await rejectAction(pending.id, conversationId);
+      const cancellation: ChatMessage = {
+        id: `agent-${Date.now()}`,
+        role: "agent",
+        content: `Action annulée : ${pending.toolName}.`,
+        timestamp: Date.now(),
+      };
+      setMessages((prev) => [...prev, cancellation]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -209,6 +499,67 @@ export default function App() {
       setConfigFeedback(
         err instanceof Error ? err.message : "Erreur lors de la configuration."
       );
+    }
+  }
+
+  async function handleConnectGoogleWorkspace() {
+    setGoogleAuthBusy(true);
+    setConfigFeedback(null);
+    try {
+      const { authUrl } = await getGoogleOAuthUrl();
+      await openExternalUrl(authUrl);
+      setConfigFeedback(
+        "Autorise Alf dans ton navigateur qui vient de s'ouvrir : le statut passera sur Connecté ✓ automatiquement."
+      );
+      // Vérifie automatiquement la connexion pendant 60 secondes
+      let checks = 0;
+      const poll = setInterval(async () => {
+        checks++;
+        try {
+          const st = await getGoogleWorkspaceStatus();
+          if (st.connected) {
+            clearInterval(poll);
+            setGoogleConnected(true);
+            setConfigFeedback("Google Workspace connecté avec succès !");
+            pushNotification(
+              "☁ Google Workspace connecté",
+              "Google Drive, Google Sheets et Google Docs sont actifs dans Alf.",
+              "success"
+            );
+          } else if (checks >= 20) {
+            clearInterval(poll);
+          }
+        } catch {
+          if (checks >= 20) clearInterval(poll);
+        }
+      }, 3000);
+    } catch (err) {
+      setConfigFeedback(
+        err instanceof Error ? err.message : "Erreur connexion Google Workspace."
+      );
+    } finally {
+      setGoogleAuthBusy(false);
+    }
+  }
+
+  async function handleToggleAutostart() {
+    setAutostartBusy(true);
+    setConfigFeedback(null);
+    try {
+      const next = !autostartEnabled;
+      const res = await setAutostartEnabled(next);
+      setAutostartState(res.enabled);
+      setConfigFeedback(
+        res.enabled
+          ? "Alf se lancera automatiquement au démarrage de Windows (avec veille matinale)."
+          : "Démarrage automatique Windows désactivé."
+      );
+    } catch (err) {
+      setConfigFeedback(
+        err instanceof Error ? err.message : "Erreur configuration démarrage Windows."
+      );
+    } finally {
+      setAutostartBusy(false);
     }
   }
 
@@ -270,7 +621,7 @@ export default function App() {
       <header className="flex items-center justify-between px-6 py-3 border-b border-alf-border bg-alf-panel">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold text-alf-text">Alf 2.0.3</h1>
+            <h1 className="text-lg font-semibold text-alf-text">Alf 2.1.0</h1>
             <span className="text-[10px] px-2 py-0.5 rounded font-mono bg-blue-500/10 text-blue-400 border border-blue-500/30">
               ASUS AI Ready · NPU & GPU RTX
             </span>
@@ -296,6 +647,32 @@ export default function App() {
           </button>
 
           <button
+            onClick={() => setShowReportingPanel(true)}
+            className="text-xs px-2.5 py-1 rounded-md border border-purple-500/60 bg-purple-950/40 text-purple-200 hover:bg-purple-900/50 transition-colors flex items-center gap-1.5"
+            title="Clients, reporting mensuel, champ sémantique, templates et facturation"
+          >
+            <span>🏢 Clients & Reporting</span>
+            {pendingCsvBadge > 0 && (
+              <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-amber-500 text-black">
+                {pendingCsvBadge}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setShowCrmPanel(true)}
+            className="text-xs px-2.5 py-1 rounded-md border border-emerald-600/50 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-900/40 transition-colors flex items-center gap-1.5"
+            title="Ouvrir le Pipeline Prospection, Veille Réseaux & Suivi de Dossiers"
+          >
+            <span>🎯 Pipeline & Dossiers</span>
+            {newSignalsBadge > 0 && (
+              <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-purple-500 text-white">
+                {newSignalsBadge}
+              </span>
+            )}
+          </button>
+
+          <button
             onClick={handleOpenMemory}
             className="text-xs px-2.5 py-1 rounded-md border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent transition-colors"
             title="Consulter la mémoire persistante inter-sessions"
@@ -304,7 +681,21 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => setShowConfigModal(true)}
+            onClick={() => {
+              setShowConfigModal(true);
+              getGoogleWorkspaceStatus()
+                .then((res) => {
+                  setGoogleConnected(res.connected);
+                  setGoogleHasCreds(res.hasCredentials);
+                })
+                .catch(() => {});
+              getAutostartStatus()
+                .then((res) => {
+                  setAutostartState(res.enabled);
+                  setAutostartTargetExists(res.targetExists);
+                })
+                .catch(() => {});
+            }}
             className="text-xs px-2.5 py-1 rounded-md border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent transition-colors"
             title="Gérer la clé API"
           >
@@ -341,6 +732,72 @@ export default function App() {
         </div>
       )}
 
+      {/* Notifications toast intégrées dans l'interface d'Alf */}
+      {notifications.length > 0 && (
+        <div className="fixed top-16 right-4 z-50 flex flex-col gap-2 w-80 pointer-events-none">
+          {notifications.map((n) => (
+            <div
+              key={n.id}
+              className={`pointer-events-auto p-3 rounded-lg border shadow-xl text-xs backdrop-blur-sm ${
+                n.variant === "success"
+                  ? "border-emerald-600/70 bg-emerald-950/90 text-emerald-100"
+                  : n.variant === "warning"
+                    ? "border-amber-600/70 bg-amber-950/90 text-amber-100"
+                    : "border-blue-600/70 bg-blue-950/90 text-blue-100"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="font-semibold">{n.title}</div>
+                <button
+                  type="button"
+                  onClick={() => dismissNotification(n.id)}
+                  className="opacity-70 hover:opacity-100"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="mt-1 opacity-90 break-words">{n.message}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Panneau Paramétrage & Reporting Clients The French Miller */}
+      {showReportingPanel && (
+        <ReportingPanel
+          onClose={() => {
+            setShowReportingPanel(false);
+            getReportingClients()
+              .then((res) => {
+                const ready = (res.clients || []).filter(
+                  (c) => c.pending_csv_count > 0 || c.billing_due
+                ).length;
+                setPendingCsvBadge(ready);
+              })
+              .catch(() => {});
+          }}
+          onLaunchReporting={(prompt, mode) => {
+            setActiveMode(mode);
+            handleSend(prompt, mode);
+          }}
+          onNotify={pushNotification}
+        />
+      )}
+
+      {/* Panneau Pipeline Prospection & Suivi de Dossiers */}
+      {showCrmPanel && (
+        <CrmPanel
+          onClose={() => {
+            setShowCrmPanel(false);
+            getRadarStatus()
+              .then((st) => setNewSignalsBadge(st.new_signals_count || 0))
+              .catch(() => {});
+          }}
+          onAskAlf={(prompt, mode) => handleSend(prompt, mode)}
+          onNotify={pushNotification}
+        />
+      )}
+
       {/* Modal Mémoire persistante */}
       {showMemoryModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
@@ -362,17 +819,32 @@ export default function App() {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto my-4 p-4 rounded bg-alf-bg border border-alf-border text-xs text-alf-text font-mono whitespace-pre-wrap">
-              {memoryContent}
-            </div>
+            <textarea
+              value={memoryContent}
+              onChange={(e) => setMemoryContent(e.target.value)}
+              rows={16}
+              className="flex-1 overflow-y-auto my-4 p-4 rounded bg-alf-bg border border-alf-border text-xs text-alf-text font-mono leading-relaxed focus:outline-none focus:border-alf-accent resize-none"
+            />
 
-            <div className="flex justify-end pt-2 border-t border-alf-border">
+            {memoryFeedback && (
+              <div className="mb-2 text-xs text-alf-accent">{memoryFeedback}</div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-alf-border">
               <button
                 type="button"
                 onClick={() => setShowMemoryModal(false)}
-                className="px-4 py-1.5 text-xs rounded bg-alf-accent text-white font-medium hover:opacity-90"
+                className="px-3 py-1.5 text-xs rounded border border-alf-border text-alf-muted hover:text-alf-text"
               >
                 Fermer
+              </button>
+              <button
+                type="button"
+                disabled={savingMemory}
+                onClick={handleSaveMemory}
+                className="px-4 py-1.5 text-xs rounded bg-alf-accent text-white font-medium hover:opacity-90 disabled:opacity-50"
+              >
+                {savingMemory ? "Enregistrement..." : "Enregistrer"}
               </button>
             </div>
           </div>
@@ -406,7 +878,7 @@ export default function App() {
                 />
               </div>
 
-              <div className="pt-2 border-t border-alf-border">
+              <div className="pt-2 border-t border-alf-border space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-alf-muted">Mode actuel :</span>
                   <button
@@ -415,6 +887,56 @@ export default function App() {
                     className="px-2.5 py-1 rounded border border-alf-border text-alf-accent hover:border-alf-accent"
                   >
                     Basculer vers {isDemoMode ? "Mode Réel" : "Mode Démo ASUS"}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="text-alf-text font-medium">
+                      Lancement au démarrage de Windows
+                    </div>
+                    <div className="text-[11px] text-alf-muted">
+                      Lance Alf et sa veille réseaux quotidienne dès l'ouverture de session.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={autostartBusy || !autostartTargetExists}
+                    onClick={handleToggleAutostart}
+                    className={`px-2.5 py-1 rounded border text-xs shrink-0 transition-colors disabled:opacity-50 ${
+                      autostartEnabled
+                        ? "border-emerald-500/60 bg-emerald-950/40 text-emerald-300"
+                        : "border-alf-border text-alf-muted hover:text-alf-text"
+                    }`}
+                  >
+                    {autostartEnabled ? "Activé" : "Désactivé"}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-alf-border/60">
+                  <div>
+                    <div className="text-alf-text font-medium">
+                      Google Workspace (Drive, Sheets, Docs)
+                    </div>
+                    <div className="text-[11px] text-alf-muted">
+                      {googleConnected
+                        ? "Connecté via OAuth 2.0 (renouvellement auto)."
+                        : googleHasCreds
+                          ? "Credentials détectés : clique pour autoriser Alf."
+                          : "gdrive-credentials.json introuvable."}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={googleAuthBusy || !googleHasCreds}
+                    onClick={handleConnectGoogleWorkspace}
+                    className={`px-2.5 py-1 rounded border text-xs shrink-0 transition-colors disabled:opacity-50 ${
+                      googleConnected
+                        ? "border-emerald-500/60 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/40"
+                        : "border-blue-500/60 bg-blue-950/30 text-blue-300 hover:bg-blue-900/40"
+                    }`}
+                  >
+                    {googleConnected ? "Connecté ✓" : "🔗 Connecter"}
                   </button>
                 </div>
               </div>
@@ -457,8 +979,28 @@ export default function App() {
         </div>
 
         <div className="flex flex-col flex-1 overflow-hidden">
-          <div className="flex justify-center p-6 border-b border-alf-border">
-            <Avatar state={agentState} size={100} isSpeaking={isSpeaking} />
+          <div className="flex flex-col items-center gap-3 px-6 py-4 border-b border-alf-border">
+            <Avatar state={agentState} size={92} isSpeaking={isSpeaking} />
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {MODE_OPTIONS.map((m) => {
+                const isActive = activeMode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setActiveMode(m.id)}
+                    title={m.hint}
+                    className={`px-2.5 py-1 text-xs rounded-full border transition-colors ${
+                      isActive
+                        ? "border-alf-accent bg-alf-accent/20 text-alf-text font-medium"
+                        : "border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent/60"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <div className="flex-1 overflow-hidden">
             <ChatPanel
@@ -474,7 +1016,10 @@ export default function App() {
           <ActionPanel
             actions={allActions}
             pendingActions={allPendingActions}
+            executedPendingMap={executedPendingMap}
+            rejectedPendingIds={rejectedPendingIds}
             onExecutePending={handleExecutePending}
+            onRejectPending={handleRejectPending}
           />
         </div>
       </div>

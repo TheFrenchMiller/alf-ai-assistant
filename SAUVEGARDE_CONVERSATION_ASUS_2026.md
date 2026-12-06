@@ -1,6 +1,6 @@
 # Sauvegarde Complète de la Session - Concours ASUS & Alf v2.0.3
 
-Date : 10 novembre 2026 (Mise à jour : 11 novembre 2026 - Clonage Vocal Neuronal)
+Date : 10 novembre 2026 (Mise à jour : 11 novembre 2026 - Clonage Vocal Neuronal & Démarrage Autonome)
 Projet : Alf (Assistant Personnel Autonome pour The French Miller & WARM-TV)
 Auteur : Erwan Meunier
 
@@ -63,3 +63,21 @@ Expliquer : "Aujourd'hui ma machine tourne sur une vieille GTX 1050 2 Go avec un
 - **Optimisation de Latence (export-voice)** : conversion de l'échantillon audio `Alf.wav` en tenseurs pré-encodés `alf.safetensors` via `uvx pocket-tts export-voice --language french`. Cela supprime les 10 secondes de latence de ré-encodage à chaque requête.
 - **Correction API HTTP FastAPI (Erreur 400)** : suppression de l'injection du chemin de fichier local Windows dans `form.voice_url` au sein de `server/index.ts` (`POST /speak`), la voix étant déjà instanciée au démarrage via le drapeau `--default-voice`.
 - **Persistance et Résilience** : intégration permanente dans `server/index.ts` et `mcp-servers/.env` (`POCKET_TTS_VOICE`), avec maintien du double niveau de secours (voix du catalogue `estelle` et synthèse Windows native `window.speechSynthesis`).
+
+---
+
+## 5. Session du 11 novembre 2026 : Démarrage 100% Autonome de la Voix
+
+- **Problématique utilisateur** : nécessité de lancer manuellement `uvx pocket-tts serve` dans une fenêtre PowerShell séparée pour bénéficier de la voix clonée, et bascule involontaire sur la voix standard Windows lors du simple double-clic sur l'icône installée d'Alf. Erreur HTTP 400 Bad Request constatée lors d'appels à vide ou de mauvaises validations de paramètres.
+- **Diagnostic technique** :
+  1. Lors du lancement en sous-processus par `startPocketTts()` dans `server/index.ts`, l'argument `voiceArg` était entouré manuellement de guillemets et transmis avec `shell: true`.
+  2. Sous Windows, l'interprétation par `cmd.exe` découpait le chemin au niveau des espaces (`2026 - Web`), provoquant le plantage immédiat et silencieux du processus `uvx.exe`.
+  3. L'application constatait l'absence de réponse de Pocket TTS sur le port 8000 et basculait systématiquement sur le repli vocal Windows (`window.speechSynthesis`).
+- **Correctifs apportés dans `server/index.ts`** :
+  1. Passage de `shell: true` à `shell: false` pour l'appel de `uvx.exe`, confiant la gestion des espaces à l'API système `CreateProcessW` sans interférence de `cmd.exe`.
+  2. Normalisation du chemin absolu du fichier vocal avec les séparateurs Windows via `resolve(POCKET_TTS_VOICE)`.
+  3. Transmission directe du chemin normalisé dans les arguments sans ajout de guillemets manuels superflus.
+- **Validation du démarrage autonome** :
+  1. Fermeture des terminaux et processus résiduels sur les ports 8000 et 3001.
+  2. Exécution isolée du serveur (`npm run server`) : confirmation du démarrage automatique de Pocket TTS sans commande manuelle auxiliaire (`[PocketTTS] Lancement de la voix naturelle (...) via C:\Users\erwan\.local\bin\uvx.exe...` puis `[PocketTTS] Serveur de voix naturelle prêt.`).
+  3. L'application démarre désormais son propre serveur vocal neuronal en arrière-plan sans aucune action requise de l'utilisateur.

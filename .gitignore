@@ -40,3 +40,12 @@ src-tauri/gen/
 
 # Sidecar Tauri compilé (régénérable via bun build)
 src-tauri/binaries/
+
+# Données locales privées, bases SQLite & credentials OAuth
+*.db
+*.db-shm
+*.db-wal
+*credentials*.json
+*token*.json
+agency_billing_profile.json
+clients_config.json

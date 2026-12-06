@@ -32,6 +32,24 @@
       "args": ["../../mcp-servers/mcp-wordpress.js"],
       "domains": ["wordpress", "redaction"],
       "description": "WordPress WARM-TV : lister, lire, chercher, créer et modifier des articles"
+    },
+    "prospection": {
+      "command": "node",
+      "args": ["../../mcp-servers/mcp-prospection.js"],
+      "domains": ["prospection", "dossiers"],
+      "description": "Mini-CRM SQLite local, qualification web, brouillons IMAP Draft-First et suivi de dossiers clients"
+    },
+    "analytics": {
+      "command": "node",
+      "args": ["../../mcp-servers/mcp-analytics.js"],
+      "domains": ["reporting"],
+      "description": "Analytics multi-clients (Instagram, Facebook, TikTok, YouTube) via CSV/Vision et Dashboards HTML/PDF The French Miller"
+    },
+    "google-workspace": {
+      "command": "node",
+      "args": ["../../mcp-servers/mcp-google-workspace.js"],
+      "domains": ["google-workspace", "reporting"],
+      "description": "Google Workspace natif : Google Drive, Google Sheets (graphiques KPI) et Google Docs"
     }
   }
 }

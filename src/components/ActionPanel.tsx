@@ -7,22 +7,33 @@ import {
 interface ActionPanelProps {
   actions: Action[];
   pendingActions?: PendingAction[];
-  executedPendingIds?: Set<string>;
-  onExecutePending?: (pending: PendingAction) => void;
+  executedPendingMap?: Record<string, Action>;
+  rejectedPendingIds?: Set<string>;
+  onExecutePending?: (pending: PendingAction) => void | Promise<void>;
+  onRejectPending?: (pending: PendingAction) => void | Promise<void>;
 }
 
 export default function ActionPanel({
   actions,
   pendingActions = [],
-  executedPendingIds = new Set(),
+  executedPendingMap = {},
+  rejectedPendingIds = new Set(),
   onExecutePending = () => {},
+  onRejectPending,
 }: ActionPanelProps) {
+  // Évite d'afficher en doublon dans la liste "actions" les exécutions déjà représentées par leur carte pending
+  const linkedTimestamps = new Set(
+    Object.values(executedPendingMap).map((a) => a.timestamp)
+  );
+
   const allItems = [
-    ...actions.map((a) => ({
-      type: "action" as const,
-      data: a,
-      ts: a.timestamp,
-    })),
+    ...actions
+      .filter((a) => !linkedTimestamps.has(a.timestamp))
+      .map((a) => ({
+        type: "action" as const,
+        data: a,
+        ts: a.timestamp,
+      })),
     ...pendingActions.map((p) => ({
       type: "pending" as const,
       data: p,
@@ -60,21 +71,17 @@ export default function ActionPanel({
             );
           } else {
             const pending = item.data as PendingAction;
-            const isExecuted = executedPendingIds.has(pending.id);
-            const executedAction = isExecuted
-              ? actions.find(
-                  (a) =>
-                    a.toolName === pending.toolName &&
-                    a.timestamp > pending.createdAt
-                )
-              : undefined;
+            const executedAction = executedPendingMap[pending.id];
+            const isRejected = rejectedPendingIds.has(pending.id);
 
             return (
               <PendingActionDispatcher
                 key={`pending-${pending.id}`}
                 pending={pending}
                 executed={executedAction}
+                rejected={isRejected}
                 onValidate={onExecutePending}
+                onReject={onRejectPending}
               />
             );
           }

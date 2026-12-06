@@ -1,7 +1,130 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { ChatMessage } from "../types";
 import { useAudioRecorder } from "../hooks/useAudioRecorder";
-import { transcribeAudio } from "../api";
+import { openExternalUrl, transcribeAudio } from "../api";
+
+/**
+ * Rendu léger inline : **gras**, `code`, liens [texte](url) et URLs brutes cliquables.
+ */
+function renderInline(text: string): ReactNode[] {
+  const tokenRegex =
+    /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()]+[^\s<>().,;:!?])/g;
+  const parts = text.split(tokenRegex);
+
+  return parts.map((part, idx) => {
+    if (!part) return null;
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="px-1 py-0.5 text-xs rounded bg-alf-bg border border-alf-border font-mono"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    const mdLink = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (mdLink) {
+      return (
+        <a
+          key={idx}
+          href={mdLink[2]}
+          onClick={(e) => {
+            e.preventDefault();
+            openExternalUrl(mdLink[2]);
+          }}
+          className="underline text-alf-accent hover:opacity-80 break-all cursor-pointer"
+        >
+          {mdLink[1]}
+        </a>
+      );
+    }
+    if (/^https?:\/\//i.test(part)) {
+      return (
+        <a
+          key={idx}
+          href={part}
+          onClick={(e) => {
+            e.preventDefault();
+            openExternalUrl(part);
+          }}
+          className="underline text-alf-accent hover:opacity-80 break-all cursor-pointer"
+        >
+          {part}
+        </a>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+function FormattedMessage({ content }: { content: string }) {
+  const lines = content.split(/\r?\n/);
+
+  return (
+    <div className="text-sm leading-relaxed space-y-1.5 break-words">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) {
+          return <div key={idx} className="h-1.5" />;
+        }
+
+        if (line.startsWith("### ")) {
+          return (
+            <h4
+              key={idx}
+              className="pt-2 mt-2 border-t border-alf-border/60 text-sm font-semibold text-alf-accent"
+            >
+              {renderInline(line.slice(4))}
+            </h4>
+          );
+        }
+
+        if (line.startsWith("## ")) {
+          return (
+            <h3
+              key={idx}
+              className="pt-2 mt-2 text-base font-bold text-white"
+            >
+              {renderInline(line.slice(3))}
+            </h3>
+          );
+        }
+
+        if (/^[-*]\s+/.test(line)) {
+          return (
+            <div key={idx} className="flex gap-2 pl-2">
+              <span className="text-alf-accent select-none">•</span>
+              <span className="flex-1">{renderInline(line.replace(/^[-*]\s+/, ""))}</span>
+            </div>
+          );
+        }
+
+        const numMatch = line.match(/^(\d+\.)\s+(.*)$/);
+        if (numMatch) {
+          return (
+            <div key={idx} className="flex gap-2 pl-1 pt-1">
+              <span className="font-semibold text-alf-accent select-none">
+                {numMatch[1]}
+              </span>
+              <span className="flex-1">{renderInline(numMatch[2])}</span>
+            </div>
+          );
+        }
+
+        return <p key={idx}>{renderInline(line)}</p>;
+      })}
+    </div>
+  );
+}
 
 interface ChatPanelProps {
   messages: ChatMessage[];
@@ -191,18 +314,22 @@ export default function ChatPanel({
             }`}
           >
             <div
-              className={`max-w-[75%] rounded-lg px-4 py-2 ${
+              className={`${
                 msg.role === "user"
-                  ? "bg-alf-accent text-white"
-                  : "bg-alf-panel border border-alf-border text-alf-text"
-              }`}
+                  ? "max-w-[75%] bg-alf-accent text-white"
+                  : "max-w-[90%] bg-alf-panel border border-alf-border text-alf-text"
+              } rounded-lg px-4 py-2.5`}
             >
               <div className="text-xs opacity-60 mb-1">
                 {msg.role === "user" ? "Toi / You" : "Alf"} · {formatTime(msg.timestamp)}
               </div>
-              <div className="text-sm whitespace-pre-wrap break-words">
-                {msg.content}
-              </div>
+              {msg.role === "user" ? (
+                <div className="text-sm whitespace-pre-wrap break-words">
+                  {msg.content}
+                </div>
+              ) : (
+                <FormattedMessage content={msg.content} />
+              )}
               {msg.actions && msg.actions.length > 0 && (
                 <div className="mt-2 pt-2 border-t border-alf-border/50 text-xs opacity-70">
                   {msg.actions.length} action{msg.actions.length > 1 ? "s" : ""}{" "}

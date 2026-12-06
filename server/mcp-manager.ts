@@ -1,6 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, resolve } from "path";
 import type {
@@ -87,6 +87,12 @@ export class McpManager {
       resolve(__dirname, "mcp.config.json");
 
     console.log(`[MCP] Chargement de la config depuis : ${path}`);
+    if (!existsSync(path)) {
+      console.warn(
+        `[MCP] Fichier de config introuvable (${path}) — mode autonome / démo sans serveurs MCP locaux.`
+      );
+      return;
+    }
     const raw = readFileSync(path, "utf-8");
     const config: McpConfig = JSON.parse(raw);
 
