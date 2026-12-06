@@ -27,24 +27,36 @@
 - **Auto-Discovery & Full Offline MCP Tool Calling**: Automatically probes `http://localhost:11434` (`/api/tags`) and `/v1/models`, lists installed models, and executes Alf's complete MCP tool-calling loop and security sandbox **100% offline** with zero cloud API calls (with graceful fallback for lightweight models without function calling).
 - **Live GPU / VRAM / RAM Telemetry (`GET /system/hardware`)**: Detects NVIDIA GPUs via `nvidia-smi` (with Windows WMI fallback for AMD Radeon AI PRO / Intel Arc) and displays your exact hardware tier (*Mode Hybride*, *Mid Local AI*, *Full Local AI 12–16 GB*, *Ultra Local AI 24 GB+*) directly inside the UI.
 
-### 🛡️ Enterprise-Grade Security Sandbox & Human-in-the-Loop Control
-- **Prompt Injection Isolation (`server/security.ts`)**: All untrusted external sources (emails, web pages, CSV exports, PDFs, social signals) are sandboxed inside explicit data-only boundaries before reaching the model.
-- **Editable Approval Panels & Anti-Double-Execution Lock**: Every sensitive side-effect tool (`envoyer_email`, `ecrire_fichier`, WordPress publishing/uploads) pauses for human review & inline editing in the right-hand Action Panel, backed by a server-side idempotency lock.
-- **6 Specialized Cognitive Modes**: Modular on-disk system prompts (`Général`, `WARM-TV`, `Prospection`, `Suivi Dossiers`, `Reporting Client`, `Dev & Tech`) + smart rate-limit `retryDelay` resilience.
+### 🛡️ Enterprise-Grade Security Sandbox & Hardened Local Runtime (`11/11` Automated Security Tests)
+- **Prompt Injection Isolation (`server/security.ts`)**: All untrusted external sources (emails, web pages, CSV exports, PDFs, social signals) are sandboxed inside explicit data-only boundaries with tag-escape neutralization before reaching the model.
+- **Editable Approval Panels & Anti-Double-Execution Lock**: Every sensitive side-effect tool (`envoyer_email`, `ecrire_fichier`, WordPress publishing/uploads) pauses for human review & inline editing in the right-hand Action Panel, backed by a server-side idempotency lock (`resolvedPendingIds`).
+- **Hardened Localhost Runtime**: Backend bound strictly to **`127.0.0.1`**, strict **Tauri/localhost CORS whitelist** (blocks cross-site localhost CSRF), strict `http(s)` protocol validation on URL opening, and OS-level **`.env` / credentials / private-key read blocklist** inside `mcp-dev.js`.
+- **6 Specialized Cognitive Modes**: Modular on-disk system prompts (`Général`, `WARM-TV`, `Prospection`, `Suivi Dossiers`, `Reporting`, `Dev & Tech`) + smart rate-limit `retryDelay` resilience.
 
 ### 🏢 Unified Client Hub: Reporting, Semantic Profiles & Invoicing (`🏢 Clients & Reporting`)
 - **Zero-API-Key Multi-Network Analytics (`mcp-analytics`)**: Drops any Meta Business Suite multi-file CSV export (UTF-8/UTF-16LE daily time-series + per-post publications) or analytics screenshot (Gemini Vision) → consolidates Instagram, Facebook, TikTok & YouTube in **1 local call**, with automatic month-over-month follower carryover.
 - **All-in-One Monthly Delivery Pack**: Generates a self-contained **HTML/PDF SVG Dashboard**, auto-cleans monthly source CSVs, updates the client's **cumulative Master Google Sheet** (zero duplicate periods), and creates the monthly **`Bilan_Social_Media` Google Doc** with **embedded performance charts**.
 - **Per-Client Configuration & 1-Click A4 Invoicing**: Configure each client's semantic field (tone, keywords, avoid list), preferred communication channels, reusable content templates (1-click *"⚡ Utiliser avec Alf"*), and generate print-ready **A4 HTML/PDF monthly invoices** with an optional clickable **Stripe Payment Link** button and **Draft-First Thunderbird** billing email.
 
-### 🎯 Local SQLite CRM & Autonomous Social Radar (`🎯 Pipeline & Dossiers`)
-- **Zero-Cloud CRM (`node:sqlite`)**: Prospects, active dossiers, follow-up alerts, and 3-layer cross-session deduplication stored strictly on local disk.
-- **Autonomous Daily Social Radar**: Automatically scans target niches once per day on startup, qualifies opportunities, and surfaces live notification badges in the header.
+### 🎯 Local SQLite CRM, Inline Editing & Autonomous Social Radar (`🎯 Pipeline & Dossiers`)
+- **Zero-Cloud CRM (`node:sqlite`)**: Prospects, active dossiers, follow-up alerts, **full inline editing** (`✏️ Modifier` on every prospect & dossier), and 3-layer cross-session deduplication stored strictly on local disk.
+- **Autonomous Daily Social Radar**: Automatically scans target niches once per day on startup, qualifies opportunities, and surfaces live notification badges.
 - **Draft-First IMAP Outreach**: Prepares reviewable drafts directly in Thunderbird (with strict `OPT_OUT` blocklist protection) — never sends unsolicited emails automatically.
 
-### 🎙️ On-Device Neural Voice Cloning (`safetensors`) & Persistent Memory
-- **Zero-Latency Local Voice Cloning**: Pre-encoded custom voice tensor (`alf.safetensors` via `pocket-tts`), running locally on CPU/NPU with automatic FR/EN detection and native Windows/Edge Web Speech fallback.
-- **Persistent On-Disk Memory (`MEMOIRE_ALF.md`)**: Inspect and edit Alf's long-term memory directly from the `🧠 Mémoire` modal.
+### 🎙️ 6.79× Faster On-Device Neural Voice (8 Voices), Bilingual UI (`FR / EN`) & Active Memory
+- **Pipelined Local Pocket TTS (`6.79×` Faster)**: Sentence-by-sentence streaming with parallel pre-fetching cuts Time-To-First-Word from **`7,818 ms` down to `1,152 ms`** on CPU, with a built-in **8-voice catalog** (`javert`, `marius`, `estelle`, `alba`, `cosette`, `fantine`, `eponine`, `azelma` — `0` extra bytes in the `.exe`) plus an instant **`⚡ 0 ms` OS voice** mode.
+- **Studio 3-Column UI & Instant `FR / EN` Switcher**: Full-height 3-column layout with a Domain tool inspector dropdown, compact AI Personas & Workspaces on the left, large centered ALF Avatar above a maximized chat area, tactile Voice switch + collapsible Actions & MCP Servers on the right, and optional **Windows Startup toggle** inside `⚙ Paramètres IA`.
+- **Self-Updating Persistent Memory (`MEMOIRE_ALF.md`)**: Native built-in **`memoriser_note`** tool (works in both Cloud & Local AI modes) + 1-click dated note entry inside `🧠 Mémoire`, with portable `%APPDATA%\Alf\MEMOIRE_ALF.md` fallback on clean machines.
+
+### 📊 Verified QA Suite & Real Hardware Benchmarks (`BENCHMARK_REPORT.md`)
+- **Playwright E2E (`npm run test:e2e`)**: **`6/6` tests passing** across the full UI, `FR ↔ EN` toggle, Demo Reporting Dashboard, 4-tab Client Hub + Stripe invoice, inline CRM editing, Hardware/Local AI settings, and Persistent Memory.
+- **Automated Security Suite (`npm run test:security`)**: **`11/11` checks passing** (Human-in-the-Loop, tag-escape neutralization, zero-PII/zero-secret Git audit, strict CORS, protocol injection blocking, `127.0.0.1` binding, `.env` OS-level guard).
+- **Promptfoo LLM Evals (`npm run eval:promptfoo`)**: Ready-to-run security, tone separation, zero-hallucination, and bilingual evaluation config (`evals/promptfooconfig.yaml`).
+- **Measured Performance (`npm run bench:resources` on i5-7300HQ / GTX 1050 2 GB / 32 GB RAM)**:
+  - **Compiled Sidecar Cold Boot**: **`409 ms`**
+  - **Backend RAM Footprint**: **`52.1 MB`** idle → **`57.1 MB`** after 75 requests
+  - **API Median Latency (`p50`)**: **`0.8–1.4 ms`** across all core routes
+  - **Pocket TTS Time-To-First-Word**: **`1,152 ms`** vs `7,818 ms` blocking (**`6.79×` speedup**)
 
 ### ⚡ Verified Clean-PC Standalone ASUS Demo Mode (Zero API Key Required!)
 - **100% Portable Executable**: End-to-end verified on an isolated clean Windows environment (zero `.env`, zero `mcp.config.json`, zero local Drive folders — **8/8 endpoints passing**).

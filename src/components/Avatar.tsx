@@ -1,16 +1,22 @@
 import type { AgentState } from "../types";
+import { UI_TEXT, type UiLang } from "../i18n";
 
 interface AvatarProps {
   state: AgentState;
   size?: number;
   isSpeaking?: boolean;
+  compact?: boolean;
+  lang?: UiLang;
 }
 
 export default function Avatar({
   state,
   size = 120,
   isSpeaking = false,
+  compact = false,
+  lang = "fr",
 }: AvatarProps) {
+  const t = UI_TEXT[lang];
   // Si la voix est active, on force visuellement l'état "speaking"
   const effectiveState: AgentState = isSpeaking ? "speaking" : state;
 
@@ -21,25 +27,25 @@ export default function Avatar({
     idle: {
       color: "#7c5cff",
       glow: "rgba(124, 92, 255, 0.3)",
-      label: "Au repos",
+      label: t.avatarIdle,
       pulse: false,
     },
     thinking: {
       color: "#ffb84d",
       glow: "rgba(255, 184, 77, 0.5)",
-      label: "Réflexion...",
+      label: t.avatarThinking,
       pulse: true,
     },
     speaking: {
       color: "#4dffb8",
       glow: "rgba(77, 255, 184, 0.6)",
-      label: "Parle",
+      label: t.avatarSpeaking,
       pulse: true,
     },
     error: {
       color: "#ff4d6d",
       glow: "rgba(255, 77, 109, 0.5)",
-      label: "Erreur",
+      label: t.avatarError,
       pulse: false,
     },
   };
@@ -47,7 +53,13 @@ export default function Avatar({
   const config = stateConfig[effectiveState];
 
   return (
-    <div className="flex flex-col items-center gap-3">
+    <div
+      className={
+        compact
+          ? "flex items-center gap-2.5"
+          : "flex flex-col items-center gap-3"
+      }
+    >
       <div className="relative flex items-center justify-center">
         {/* Ondes sonores autour quand la voix est active */}
         {isSpeaking && (
@@ -115,7 +127,10 @@ export default function Avatar({
         </div>
       </div>
 
-      <div className="text-sm font-medium" style={{ color: config.color }}>
+      <div
+        className={compact ? "text-xs font-medium" : "text-sm font-medium"}
+        style={{ color: config.color }}
+      >
         {config.label}
       </div>
 

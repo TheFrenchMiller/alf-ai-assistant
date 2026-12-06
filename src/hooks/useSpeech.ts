@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { speakText } from "../api";
 
+export type VoiceEngine = "neural" | "instant";
+
 interface UseSpeechOptions {
   lang?: string;
   rate?: number;
   pitch?: number;
   volume?: number;
   voiceName?: string;
+  neuralVoice?: string;
+  engine?: VoiceEngine;
 }
 
 interface UseSpeechReturn {
@@ -18,8 +22,58 @@ interface UseSpeechReturn {
 }
 
 function detectLanguage(text: string): "en-US" | "fr-FR" {
-  const englishTokens = /\b(the|this|that|which|with|here|welcome|ready|analyzed|inspected|hardware|autonomous|review)\b/i;
+  const englishTokens =
+    /\b(the|this|that|which|with|here|welcome|ready|analyzed|inspected|hardware|autonomous|review)\b/i;
   return englishTokens.test(text) ? "en-US" : "fr-FR";
+}
+
+/**
+ * Découpe le texte en segments courts pour démarrer l'audio en ~1,5s au lieu de 8-15s :
+ * - 1er segment court (<= 110 car.) pour un démarrage quasi instantané
+ * - segments suivants par phrases (<= 190 car.), pré-chargés en parallèle pendant la lecture.
+ */
+function splitIntoSpeechChunks(rawText: string): string[] {
+  const cleaned = rawText.replace(/\s+/g, " ").trim();
+  if (!cleaned) return [];
+  if (cleaned.length <= 105) return [cleaned];
+
+  const rawSentences = cleaned
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const chunks: string[] = [];
+
+  for (const sentence of rawSentences) {
+    const maxLen = chunks.length === 0 ? 110 : 190;
+    if (sentence.length <= maxLen) {
+      // Fusionne une micro-phrase trop courte avec le segment suivant sauf le tout premier
+      if (chunks.length > 0 && chunks[chunks.length - 1].length + sentence.length < 150) {
+        chunks[chunks.length - 1] = `${chunks[chunks.length - 1]} ${sentence}`;
+      } else {
+        chunks.push(sentence);
+      }
+      continue;
+    }
+
+    // Phrase longue : coupe proprement sur virgule / deux-points / point-virgule
+    const clauses = sentence.split(/(?<=[,;:])\s+/);
+    let current = "";
+    for (const clause of clauses) {
+      const limit = chunks.length === 0 ? 110 : 190;
+      if (!current) {
+        current = clause;
+      } else if (current.length + 1 + clause.length <= limit) {
+        current = `${current} ${clause}`;
+      } else {
+        chunks.push(current);
+        current = clause;
+      }
+    }
+    if (current) chunks.push(current);
+  }
+
+  return chunks.filter((c) => c.length > 0);
 }
 
 export function useSpeech(options: UseSpeechOptions = {}): UseSpeechReturn {
@@ -28,16 +82,18 @@ export function useSpeech(options: UseSpeechOptions = {}): UseSpeechReturn {
     pitch = 1.0,
     volume = 1.0,
     voiceName,
+    neuralVoice,
+    engine = "neural",
   } = options;
 
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [availableVoices, setAvailableVoices] = useState<
-    SpeechSynthesisVoice[]
-  >([]);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
 
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const currentUrlRef = useRef<string | null>(null);
+  const playbackTokenRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   const browserSupported =
     typeof window !== "undefined" && "speechSynthesis" in window;
@@ -59,6 +115,11 @@ export function useSpeech(options: UseSpeechOptions = {}): UseSpeechReturn {
   }, [browserSupported]);
 
   const stop = useCallback(() => {
+    playbackTokenRef.current += 1;
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
+    }
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
@@ -95,12 +156,9 @@ export function useSpeech(options: UseSpeechOptions = {}): UseSpeechReturn {
         const selected = availableVoices.find((v) => v.name === voiceName);
         if (selected) utterance.voice = selected;
       } else {
-        // Filtrer les voix de la langue cible
         const matchingVoices = availableVoices.filter((v) =>
           v.lang.toLowerCase().startsWith(prefix)
         );
-
-        // Priorité aux voix haute fidélité (Natural, Online ou Neural)
         const premiumVoice = matchingVoices.find(
           (v) =>
             v.name.includes("Natural") ||
@@ -125,36 +183,84 @@ export function useSpeech(options: UseSpeechOptions = {}): UseSpeechReturn {
     [browserSupported, rate, pitch, volume, voiceName, availableVoices]
   );
 
-  const speakWithBackend = useCallback(
-    async (text: string) => {
-      const blob = await speakText(text);
+  const playAudioBlob = useCallback((blob: Blob, token: number): Promise<void> => {
+    return new Promise((resolve, reject) => {
+      if (playbackTokenRef.current !== token) {
+        resolve();
+        return;
+      }
       const url = URL.createObjectURL(blob);
       currentUrlRef.current = url;
-
       const audio = new Audio(url);
       audioRef.current = audio;
 
-      audio.onplay = () => setIsSpeaking(true);
-      audio.onended = () => {
-        setIsSpeaking(false);
-        if (currentUrlRef.current) {
-          URL.revokeObjectURL(currentUrlRef.current);
+      const cleanup = () => {
+        if (currentUrlRef.current === url) {
+          URL.revokeObjectURL(url);
           currentUrlRef.current = null;
         }
-        audioRef.current = null;
-      };
-      audio.onerror = () => {
-        setIsSpeaking(false);
-        if (currentUrlRef.current) {
-          URL.revokeObjectURL(currentUrlRef.current);
-          currentUrlRef.current = null;
+        if (audioRef.current === audio) {
+          audioRef.current = null;
         }
-        audioRef.current = null;
       };
 
-      await audio.play();
+      audio.onplay = () => {
+        if (playbackTokenRef.current === token) setIsSpeaking(true);
+      };
+      audio.onended = () => {
+        cleanup();
+        resolve();
+      };
+      audio.onerror = () => {
+        cleanup();
+        reject(new Error("Erreur lecture audio"));
+      };
+
+      audio.play().catch((err) => {
+        cleanup();
+        reject(err);
+      });
+    });
+  }, []);
+
+  /**
+   * Pipeline par phrases avec pré-chargement parallèle :
+   * la phrase N+1 est synthétisée pendant que la phrase N est lue.
+   */
+  const speakWithBackendPipelined = useCallback(
+    async (text: string, token: number) => {
+      const chunks = splitIntoSpeechChunks(text);
+      if (chunks.length === 0) return;
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      let nextBlobPromise: Promise<Blob> | null = speakText(
+        chunks[0],
+        controller.signal,
+        neuralVoice
+      );
+
+      for (let i = 0; i < chunks.length; i++) {
+        if (playbackTokenRef.current !== token) return;
+
+        const currentBlob = await nextBlobPromise!;
+        if (playbackTokenRef.current !== token) return;
+
+        // Pré-charge immédiatement le segment suivant pendant la lecture du segment courant
+        nextBlobPromise =
+          i + 1 < chunks.length
+            ? speakText(chunks[i + 1], controller.signal, neuralVoice)
+            : null;
+
+        await playAudioBlob(currentBlob, token);
+      }
+
+      if (playbackTokenRef.current === token) {
+        setIsSpeaking(false);
+      }
     },
-    []
+    [neuralVoice, playAudioBlob]
   );
 
   const speak = useCallback(
@@ -162,25 +268,28 @@ export function useSpeech(options: UseSpeechOptions = {}): UseSpeechReturn {
       if (!text) return;
 
       stop();
+      const token = playbackTokenRef.current;
 
       const lang = detectLanguage(text);
 
-      // Si le texte est en anglais, utiliser la voix premium anglaise du navigateur
-      if (lang === "en-US") {
+      // Mode Instantané (0 ms) ou texte en anglais -> voix naturelle système/navigateur
+      if (engine === "instant" || lang === "en-US") {
         speakWithBrowser(text);
         return;
       }
 
-      // En français, Pocket TTS est tenté en priorité
-      speakWithBackend(text).catch((err) => {
+      // Mode Neuronal Rapide -> Pocket TTS pipeliné par phrases avec repli navigateur
+      speakWithBackendPipelined(text, token).catch((err) => {
+        if (playbackTokenRef.current !== token) return;
+        if (err instanceof Error && err.name === "AbortError") return;
         console.warn(
           "[Speech] Pocket TTS indisponible, bascule navigateur :",
-          err.message
+          err instanceof Error ? err.message : String(err)
         );
         speakWithBrowser(text);
       });
     },
-    [speakWithBackend, speakWithBrowser, stop]
+    [engine, speakWithBackendPipelined, speakWithBrowser, stop]
   );
 
   useEffect(() => {

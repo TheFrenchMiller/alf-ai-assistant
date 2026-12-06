@@ -75,11 +75,18 @@ flowchart TB
 - **Zero-Cloud CRM (`node:sqlite`)**: Prospects, active dossiers, interaction history, and 3-layer cross-session deduplication stored strictly on disk.
 - **Autonomous Morning Social Radar**: Automatically scans configured niches once per day on startup, qualifies opportunities via LLM, and surfaces live badges in the UI without manual polling.
 
-### 4. 🎙️ On-Device Neural Voice Cloning & Persistent Memory
-- **Zero-Latency Local TTS (`safetensors`)**: Pre-encoded custom voice tensor via `pocket-tts`, running locally on CPU/NPU with automatic bilingual detection (FR/EN) and resilient OS Web Speech fallback.
-- **Persistent On-Disk Memory (`MEMOIRE_ALF.md`)**: Inspectable and editable directly from the `🧠 Mémoire` modal in the header.
+### 4. 🎙️ 6.79× Faster On-Device Neural Voice (8 Voices), FR/EN UI & Active Persistent Memory
+- **Pipelined Local Pocket TTS (`6.79×` Faster)**: Sentence-by-sentence streaming with parallel pre-fetching cuts Time-To-First-Word from **`7,818 ms` down to `1,152 ms`** on CPU, with **8 built-in voice models** + an instant **`⚡ 0 ms` OS voice** mode.
+- **Studio 3-Column UI & Instant `FR / EN` Switcher**: Full-height 3-column desktop workspace with Domain tool inspector dropdown, compact AI Personas & Workspaces on the left, large ALF Avatar above a maximized chat area, tactile Voice switch + collapsible Actions & MCP Servers on the right, and an optional **Windows Startup toggle**.
+- **Self-Updating Persistent Memory (`MEMOIRE_ALF.md`)**: Native built-in **`memoriser_note`** tool (works in both Cloud & Local AI modes) + 1-click dated note entry inside `🧠 Mémoire`.
 
-### 5. ⚡ Built-In Standalone **ASUS Demo Mode** (Zero API Key Required!)
+### 5. 🧪 Verified QA, Security & Hardware Benchmark Suite
+- **Playwright E2E (`npm run test:e2e`)**: **`6/6` tests passing** (full UI, `FR ↔ EN` switcher, Demo Reporting Dashboard, 4-tab Client Hub + Stripe invoice, inline CRM editing, Hardware/Local AI settings, Persistent Memory).
+- **Automated Security Suite (`npm run test:security`)**: **`11/11` checks passing** (Human-in-the-Loop, tag-escape neutralization, zero-PII/zero-secret Git audit, strict Tauri/localhost CORS, protocol injection blocking, `127.0.0.1` binding, `.env` OS-level guard in `mcp-dev.js`).
+- **Promptfoo LLM Evals (`npm run eval:promptfoo`)**: Prompt injection defense, secret protection, pro vs WARM-TV tone separation, zero-hallucination reporting, and bilingual verification (`evals/promptfooconfig.yaml`).
+- **Resource & Latency Benchmark (`npm run bench:resources` — see [`BENCHMARK_REPORT.md`](./BENCHMARK_REPORT.md))**: **`409 ms`** compiled sidecar cold boot · **`52.1 MB`** idle RAM (`57.1 MB` after 75 requests) · **`0.8–1.4 ms`** median API latency · **`6.79×`** Pocket TTS voice speedup.
+
+### 6. ⚡ Built-In Standalone **ASUS Demo Mode** (Zero API Key Required!)
 Judges and evaluators can explore **the entire Alf v2.1 interface in 30 seconds** without configuring any API keys, credentials, or local Drive folders:
 - Switch to **Mode Démo ASUS** (active automatically if no `GEMINI_API_KEY` is present).
 - Test **5 interactive scenarios** (Client Reporting Dashboard, WARM-TV WordPress Review, Press Email Triage, Architecture Audit) + explore live demo data inside **`🏢 Clients & Reporting`** (*Studio Nova* demo dashboard & A4 invoice preview) and **`🎯 Pipeline & Dossiers`** (CRM & Social Radar).
@@ -106,7 +113,7 @@ npm run dev          # Browser preview on http://localhost:1420
 npm run tauri dev    # Native Windows desktop window
 ```
 
-> **Switching to Live Mode**: Click `⚙ Clé API` in the top bar to enter a Google Gemini API key, connect Google Workspace via 1-click OAuth 2.0, and customize your studio/agency profile in **`🏢 Clients & Reporting`**.
+> **Switching to Live Mode or Local AI**: Click **`⚙ Paramètres`** at the bottom-left to enter a Google Gemini API key, switch 1-click to **Ollama / LM Studio / vLLM**, toggle **FR / EN**, or connect Google Workspace via OAuth 2.0.
 
 ---
 

@@ -5,6 +5,11 @@ import type { McpManager } from "./mcp-manager.js";
 import type { Action, AlfMode, ChatResponse, PendingAction } from "./types.js";
 import { buildSystemInstruction } from "./prompts/index.js";
 import {
+  MEMORY_TOOL_DEFINITION,
+  MEMORY_TOOL_NAME,
+  executeMemoryTool,
+} from "./memory.js";
+import {
   TOOLS_REQUIRING_VALIDATION,
   UNTRUSTED_CONTENT_TOOLS,
   wrapExternalContent,
@@ -258,7 +263,7 @@ export async function chatWithLocalLlm(params: {
 
   session.messages.push({ role: "user", content: params.prompt });
 
-  const allTools = params.mcp.getAllTools();
+  const allTools = [...params.mcp.getAllTools(), MEMORY_TOOL_DEFINITION];
   const openAiTools = allTools.map((t) => ({
     type: "function" as const,
     function: {
@@ -354,13 +359,19 @@ export async function chatWithLocalLlm(params: {
       }
 
       try {
-        const rawResult = await params.mcp.callTool(callName, callArgs);
+        const rawResult =
+          callName === MEMORY_TOOL_NAME
+            ? executeMemoryTool(callArgs)
+            : await params.mcp.callTool(callName, callArgs);
         if (UNTRUSTED_CONTENT_TOOLS.has(callName)) {
           externalSourcesSeen.push(callName);
         }
         actions.push({
           toolName: callName,
-          serverId: params.mcp.getTool(callName)?.serverId || "unknown",
+          serverId:
+            callName === MEMORY_TOOL_NAME
+              ? "memoire"
+              : params.mcp.getTool(callName)?.serverId || "unknown",
           args: callArgs,
           result: rawResult,
           timestamp: Date.now(),

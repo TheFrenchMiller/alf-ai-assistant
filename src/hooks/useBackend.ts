@@ -150,7 +150,9 @@ async function waitForBackend(timeoutMs: number): Promise<boolean> {
       const controller = new AbortController();
       const fetchTimeout = setTimeout(() => controller.abort(), 2000);
 
-      const res = await fetch("http://localhost:3001/status", {
+      const apiBase =
+        (import.meta.env.VITE_API_BASE as string | undefined) || "http://localhost:3001";
+      const res = await fetch(`${apiBase}/status`, {
         signal: controller.signal,
       });
       clearTimeout(fetchTimeout);

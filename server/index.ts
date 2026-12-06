@@ -25,6 +25,8 @@ import {
   getDemoCrmData,
   getDemoDashboardHtml,
   getDemoInvoiceHtml,
+  upsertDemoDossier,
+  upsertDemoProspect,
 } from "./asus-demo.js";
 import {
   chatWithLocalLlm,
@@ -32,6 +34,12 @@ import {
   probeLocalLlmServer,
   resetLocalSession,
 } from "./local-llm.js";
+import {
+  appendMemoryEntry,
+  loadPersistentMemory,
+  savePersistentMemory,
+  type MemoryCategory,
+} from "./memory.js";
 import type {
   ChatRequest,
   ChatResponse,
@@ -63,16 +71,15 @@ let llmProvider: "gemini" | "local" =
 let localLlmBaseUrl = process.env.LOCAL_LLM_URL || "http://localhost:11434";
 let localLlmModel = process.env.LOCAL_LLM_MODEL || "qwen2.5:14b";
 
-async function isPocketTtsAlive(): Promise<boolean> {
+async function isPocketTtsAlive(timeoutMs = 400): Promise<boolean> {
   const candidates = [
-    `http://localhost:${POCKET_TTS_PORT}`,
     `http://127.0.0.1:${POCKET_TTS_PORT}`,
-    `http://[::1]:${POCKET_TTS_PORT}`,
+    `http://localhost:${POCKET_TTS_PORT}`,
   ];
   for (const url of candidates) {
     try {
       const res = await fetch(url, {
-        signal: AbortSignal.timeout(1500),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (res.status < 500) {
         POCKET_TTS_URL = url;
@@ -85,26 +92,47 @@ async function isPocketTtsAlive(): Promise<boolean> {
   return false;
 }
 
+async function warmupPocketTts(): Promise<void> {
+  try {
+    const form = new FormData();
+    form.append("text", "Prêt.");
+    const res = await fetch(`${POCKET_TTS_URL}/tts`, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(15000),
+    });
+    if (res.ok) {
+      await res.arrayBuffer();
+      console.log("[PocketTTS] Pré-chauffe vocale terminée (modèle chaud en RAM).");
+    }
+  } catch {
+    // non bloquant
+  }
+}
+
 async function waitForPocketTts(timeoutMs = 90000): Promise<boolean> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    if (await isPocketTtsAlive()) return true;
+    if (await isPocketTtsAlive(400)) return true;
     await new Promise((r) => setTimeout(r, 500));
   }
   return false;
 }
 
 async function startPocketTts(): Promise<void> {
-  if (await isPocketTtsAlive()) {
+  if (await isPocketTtsAlive(400)) {
     console.log("[PocketTTS] Serveur déjà en cours, réutilisation de la voix naturelle.");
     pocketTtsAvailable = true;
+    warmupPocketTts().catch(() => {});
     return;
   }
 
   const defaultUvx = "C:\\Users\\erwan\\.local\\bin\\uvx.exe";
   const uvxExecutable = existsSync(defaultUvx) ? defaultUvx : "uvx";
+  const resolvedVoice =
+    existsSync(POCKET_TTS_VOICE) ? resolve(POCKET_TTS_VOICE) : POCKET_TTS_VOICE;
 
-  console.log(`[PocketTTS] Lancement de uvx pocket-tts serve avec la voix ${POCKET_TTS_VOICE}...`);
+  console.log(`[PocketTTS] Lancement de uvx pocket-tts serve avec la voix ${resolvedVoice}...`);
 
   try {
     pocketTtsProcess = spawn(
@@ -115,11 +143,12 @@ async function startPocketTts(): Promise<void> {
         "--language",
         POCKET_TTS_LANG,
         "--default-voice",
-        POCKET_TTS_VOICE,
+        resolvedVoice,
       ],
       {
         stdio: ["ignore", "pipe", "pipe"],
-        shell: true,
+        shell: false,
+        windowsHide: true,
       }
     );
 
@@ -148,6 +177,7 @@ async function startPocketTts(): Promise<void> {
     if (ready) {
       console.log("[PocketTTS] Serveur de voix naturelle prêt.");
       pocketTtsAvailable = true;
+      warmupPocketTts().catch(() => {});
     } else {
       console.warn("[PocketTTS] Délai d'attente dépassé, voix navigateur active.");
       pocketTtsAvailable = false;
@@ -357,8 +387,8 @@ function generateDemoResponse(prompt: string, conversationId = "demo-conv"): Cha
     ];
 
     const response = isEn
-      ? "I analyzed the architecture of the alf-2.0.3 codebase. The system now incorporates persistent on-disk memory via MEMOIRE_ALF.md, loaded into the system context on startup. Combined with modular React 19 UI and on-device NPU/RTX acceleration, the agent learns continuously across sessions without external cloud storage dependencies."
-      : "J'ai analysé l'architecture du projet alf-2.0.3. Le système intègre désormais une mémoire persistante sur disque via le carnet MEMOIRE_ALF.md, injectée au démarrage dans le contexte cognitif de l'agent. Couplée à l'accélération matérielle ASUS NPU et RTX, cette mémoire permet un apprentissage continu d'une session à l'autre sans aucune dépendance cloud externe.";
+      ? "I analyzed the architecture of Alf 2.1.1. The system incorporates an active on-disk persistent memory via MEMOIRE_ALF.md with a built-in memoriser_note tool, a 1-click Cloud ↔ Local AI switch (Ollama / LM Studio / vLLM), real-time GPU/VRAM telemetry, and 6.79× faster local Pocket TTS speech synthesis across 8 voices."
+      : "J'ai analysé l'architecture d'Alf 2.1.1. Le système intègre une mémoire persistante active sur disque via MEMOIRE_ALF.md (avec outil intégré memoriser_note), un switch 1-clic Cloud ↔ IA Locale (Ollama / LM Studio / vLLM), un diagnostic GPU/VRAM en direct et une synthèse vocale Pocket TTS pipelinée 6,79× plus rapide avec 8 voix locales.";
 
     return {
       conversationId,
@@ -398,7 +428,32 @@ async function main() {
   startPocketTts().catch(() => {});
 
   const app = express();
-  app.use(cors());
+  // CORS strict : autorise uniquement l'UI desktop Tauri et localhost (bloque les attaques CSRF cross-origin depuis un site externe)
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        try {
+          const u = new URL(origin);
+          const allowedHost =
+            u.hostname === "localhost" ||
+            u.hostname === "127.0.0.1" ||
+            u.hostname === "[::1]" ||
+            u.hostname === "tauri.localhost";
+          const allowedProto =
+            u.protocol === "http:" ||
+            u.protocol === "https:" ||
+            u.protocol === "tauri:";
+          callback(null, allowedHost && allowedProto);
+        } catch {
+          callback(null, false);
+        }
+      },
+    })
+  );
   app.use(express.json({ limit: "5mb" }));
 
   // --- GET /status : état des serveurs MCP & mode d'inférence ---
@@ -502,9 +557,7 @@ async function main() {
   // --- GET /memory : lire la mémoire persistante locale ---
   app.get("/memory", (_req, res) => {
     try {
-      const memoryPath = resolve(process.cwd(), "MEMOIRE_ALF.md");
-      const content = existsSync(memoryPath) ? readFileSync(memoryPath, "utf-8") : "";
-      res.json({ memory: content });
+      res.json({ memory: loadPersistentMemory() });
     } catch {
       res.status(500).json({ error: "Erreur lecture mémoire" });
     }
@@ -523,12 +576,39 @@ async function main() {
       return;
     }
     try {
-      const memoryPath = resolve(process.cwd(), "MEMOIRE_ALF.md");
-      writeFileSync(memoryPath, memory, "utf-8");
+      savePersistentMemory(memory);
       orchestrator?.resetAllConversations();
       res.json({ ok: true });
     } catch {
       res.status(500).json({ error: "Erreur écriture mémoire" });
+    }
+  });
+
+  // --- POST /memory/append : ajouter rapidement une entrée datée ---
+  app.post("/memory/append", (req, res) => {
+    const { note, categorie } = (req.body || {}) as {
+      note?: string;
+      categorie?: MemoryCategory;
+    };
+    if (!note || typeof note !== "string" || !note.trim()) {
+      res.status(400).json({ error: "Note vide" });
+      return;
+    }
+    try {
+      const cat: MemoryCategory =
+        categorie === "directives" ||
+        categorie === "ecosysteme" ||
+        categorie === "jalons" ||
+        categorie === "journal"
+          ? categorie
+          : "journal";
+      const result = appendMemoryEntry(note, cat);
+      orchestrator?.resetAllConversations();
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : "Erreur ajout mémoire",
+      });
     }
   });
 
@@ -612,11 +692,13 @@ async function main() {
   });
 
   app.post("/crm/prospect", async (req, res) => {
+    const payload = (req.body as Record<string, unknown>) || {};
+    if (forceDemoMode || !orchestrator) {
+      res.json(upsertDemoProspect(payload));
+      return;
+    }
     try {
-      const raw = await mcp.callTool(
-        "upsert_prospect",
-        (req.body as Record<string, unknown>) || {}
-      );
+      const raw = await mcp.callTool("upsert_prospect", payload);
       try {
         res.json(JSON.parse(raw));
       } catch {
@@ -630,11 +712,13 @@ async function main() {
   });
 
   app.post("/crm/dossier", async (req, res) => {
+    const payload = (req.body as Record<string, unknown>) || {};
+    if (forceDemoMode || !orchestrator) {
+      res.json(upsertDemoDossier(payload));
+      return;
+    }
     try {
-      const raw = await mcp.callTool(
-        "upsert_dossier",
-        (req.body as Record<string, unknown>) || {}
-      );
+      const raw = await mcp.callTool("upsert_dossier", payload);
       try {
         res.json(JSON.parse(raw));
       } catch {
@@ -1064,7 +1148,13 @@ async function main() {
     try {
       const folder = String(req.query.folder || "").replace(/[<>:"/\\|?*]/g, "").trim();
       const file = String(req.query.file || "").replace(/[<>:"/\\|?*]/g, "").trim();
-      if (!folder || !file || !file.endsWith(".html")) {
+      if (
+        !folder ||
+        !file ||
+        folder.includes("..") ||
+        file.includes("..") ||
+        !file.endsWith(".html")
+      ) {
         res.status(400).send("Paramètres facture invalides.");
         return;
       }
@@ -1371,8 +1461,7 @@ async function main() {
 
     if (llmProvider === "local") {
       try {
-        const memPath = resolve(process.cwd(), "MEMOIRE_ALF.md");
-        const memText = existsSync(memPath) ? readFileSync(memPath, "utf-8") : "";
+        const memText = loadPersistentMemory();
         const result = await chatWithLocalLlm({
           prompt: body.prompt,
           conversationId: body.conversationId,
@@ -1536,16 +1625,16 @@ async function main() {
 
   // --- POST /speak : synthèse vocale via Pocket TTS ---
   app.post("/speak", async (req, res) => {
-    const { text } = req.body as { text?: string };
+    const { text, voice } = req.body as { text?: string; voice?: string };
 
     if (!text || typeof text !== "string") {
       res.status(400).json({ error: "text manquant ou invalide" });
       return;
     }
 
-    // Si le statut local indiquait indisponible, on tente un check dynamique au cas où le serveur a démarré
+    // Check ultra-rapide (250ms) pour éviter tout délai si Pocket TTS est arrêté
     if (!pocketTtsAvailable) {
-      pocketTtsAvailable = await isPocketTtsAlive();
+      pocketTtsAvailable = await isPocketTtsAlive(250);
     }
 
     if (!pocketTtsAvailable) {
@@ -1557,17 +1646,37 @@ async function main() {
     }
 
     try {
-      console.log(`[PocketTTS /speak] Synthese en cours avec la voix : ${POCKET_TTS_VOICE} sur ${POCKET_TTS_URL}`);
+      const requestedVoice = typeof voice === "string" ? voice.trim() : "";
+      const effectiveVoice =
+        requestedVoice && requestedVoice !== "default"
+          ? requestedVoice
+          : POCKET_TTS_VOICE;
+
+      console.log(
+        `[PocketTTS /speak] Synthese en cours avec la voix : ${effectiveVoice} sur ${POCKET_TTS_URL}`
+      );
       const form = new FormData();
       form.append("text", text);
 
-      // Si voix du catalogue (comme estelle) ou URL distante
+      const CATALOG_VOICES = new Set([
+        "estelle",
+        "javert",
+        "alba",
+        "marius",
+        "cosette",
+        "fantine",
+        "eponine",
+        "azelma",
+      ]);
+
+      // Voix du catalogue Pocket TTS ou URL distante (si défaut local .safetensors, le serveur utilise --default-voice)
       if (
-        POCKET_TTS_VOICE.startsWith("http://") ||
-        POCKET_TTS_VOICE.startsWith("https://") ||
-        POCKET_TTS_VOICE.startsWith("hf://")
+        CATALOG_VOICES.has(effectiveVoice.toLowerCase()) ||
+        effectiveVoice.startsWith("http://") ||
+        effectiveVoice.startsWith("https://") ||
+        effectiveVoice.startsWith("hf://")
       ) {
-        form.append("voice_url", POCKET_TTS_VOICE);
+        form.append("voice_url", effectiveVoice);
       }
 
       const ttsRes = await fetch(`${POCKET_TTS_URL}/tts`, {
@@ -1599,8 +1708,8 @@ async function main() {
     }
   });
 
-  // --- Démarrage du serveur ---
-  const server = app.listen(PORT, () => {
+  // --- Démarrage du serveur (boucle locale 127.0.0.1 uniquement : jamais exposé sur le réseau LAN/Wi-Fi) ---
+  const server = app.listen(PORT, "127.0.0.1", () => {
     console.log(`[Orchestrateur] API disponible sur http://localhost:${PORT}`);
     console.log(`[Orchestrateur] ${mcp.getAllTools().length} outil(s) chargé(s)`);
     console.log("[Orchestrateur] Mémoire persistante inter-sessions Alf active.");

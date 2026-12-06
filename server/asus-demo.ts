@@ -244,94 +244,219 @@ export function getDemoInvoiceHtml(): string {
 </html>`;
 }
 
+const demoNowIso = new Date().toISOString();
+
+const demoProspectsStore: Array<Record<string, unknown>> = [
+  {
+    id: 101,
+    name: "Sonic Horizon Festival (Démo)",
+    company: "Sonic Horizon Productions",
+    segment: "musique",
+    city: "Lyon",
+    website: "https://sonichorizon.demo",
+    email: "contact@sonichorizon.demo",
+    phone: "",
+    score: 91,
+    status: "REPLIED",
+    recommended_offer: "Pack Vidéo & Reporting Festival",
+    angle_notes: "Campagne Ulule active — réponse reçue demandant un créneau visio.",
+    followup_count: 1,
+    last_contact_at: demoNowIso,
+    next_followup_at: "2026-12-08",
+    updated_at: demoNowIso,
+  },
+  {
+    id: 102,
+    name: "Brasserie Artisanale du Nord (Démo)",
+    company: "Brasserie du Nord",
+    segment: "tpe_artisan",
+    city: "Lille",
+    website: "https://brasserienord.demo",
+    email: "bonjour@brasserienord.demo",
+    phone: "",
+    score: 82,
+    status: "DRAFTED",
+    recommended_offer: "Audit Social Media + Identité",
+    angle_notes: "Brouillon IMAP Draft-First prêt dans Thunderbird.",
+    followup_count: 0,
+    last_contact_at: null,
+    next_followup_at: "2026-12-09",
+    updated_at: demoNowIso,
+  },
+];
+
+const demoDossiersStore: Array<Record<string, unknown>> = [
+  {
+    id: 201,
+    prospect_id: 101,
+    client_name: "Studio Nova (Démo)",
+    title: "Accompagnement CM & Dashboards Mensuels",
+    offer_type: "Community Management",
+    status: "EN_COURS",
+    amount_eur: 450,
+    deadline: "2026-12-10",
+    local_folder: "DEMO://STUDIO_NOVA_DEMO",
+    next_action: "Livrer bilan Novembre + Facture #111",
+    next_action_at: "2026-12-07",
+    priority: "haute",
+    notes: "Client actif mode démo ASUS.",
+    updated_at: demoNowIso,
+  },
+];
+
+export function upsertDemoProspect(input: Record<string, unknown>) {
+  const nowIso = new Date().toISOString();
+  const id = input.id !== undefined ? Number(input.id) : null;
+  if (id) {
+    const existing = demoProspectsStore.find((p) => Number(p.id) === id);
+    if (existing) {
+      Object.assign(existing, {
+        ...input,
+        id,
+        updated_at: nowIso,
+      });
+      return { action: "updated", prospect: existing };
+    }
+  }
+  const nextId =
+    demoProspectsStore.reduce((m, p) => Math.max(m, Number(p.id) || 0), 100) + 1;
+  const created = {
+    id: nextId,
+    name: String(input.name || "Prospect Démo"),
+    company: input.company ?? null,
+    email: input.email ?? null,
+    phone: input.phone ?? null,
+    website: input.website ?? null,
+    city: input.city ?? null,
+    segment: input.segment || "tpe_artisan",
+    status: input.status || "NEW",
+    angle_notes: input.angle_notes ?? null,
+    followup_count: 0,
+    updated_at: nowIso,
+  };
+  demoProspectsStore.unshift(created);
+  return { action: "created", prospect: created };
+}
+
+export function upsertDemoDossier(input: Record<string, unknown>) {
+  const nowIso = new Date().toISOString();
+  const id = input.id !== undefined ? Number(input.id) : null;
+  if (id) {
+    const existing = demoDossiersStore.find((d) => Number(d.id) === id);
+    if (existing) {
+      Object.assign(existing, {
+        ...input,
+        id,
+        amount_eur:
+          input.amount_eur === undefined
+            ? existing.amount_eur
+            : input.amount_eur === null || input.amount_eur === ""
+              ? null
+              : Number(input.amount_eur),
+        updated_at: nowIso,
+      });
+      return { action: "updated", dossier: existing };
+    }
+  }
+  const nextId =
+    demoDossiersStore.reduce((m, d) => Math.max(m, Number(d.id) || 0), 200) + 1;
+  const created = {
+    id: nextId,
+    client_name: String(input.client_name || "Client Démo"),
+    title: String(input.title || "Nouveau dossier"),
+    status: input.status || "DECOUVERTE",
+    amount_eur:
+      input.amount_eur !== undefined && input.amount_eur !== "" && input.amount_eur !== null
+        ? Number(input.amount_eur)
+        : null,
+    deadline: input.deadline ?? null,
+    next_action: input.next_action ?? null,
+    priority: input.priority || "normale",
+    notes: input.notes ?? null,
+    updated_at: nowIso,
+  };
+  demoDossiersStore.unshift(created);
+  return { action: "created", dossier: created };
+}
+
 export function getDemoCrmData() {
+  const nowIso = new Date().toISOString();
+  const prospects = demoProspectsStore;
+  const dossiers = demoDossiersStore;
+  const replied = prospects.filter((p) => p.status === "REPLIED");
+  const drafted = prospects.filter((p) => p.status === "DRAFTED");
+
   return {
     overview: {
-      counts: {
-        prospects_total: 14,
-        prospects_qualified: 6,
-        prospects_contacted: 5,
-        dossiers_active: 3,
-        relances_dues: 2,
-        signals_new: 3,
+      date: nowIso.slice(0, 10),
+      replied_prospects: replied,
+      due_followups: replied.map((p) => ({
+        ...p,
+        reason: "Réponse à traiter sous 24h",
+      })),
+      drafts_waiting_in_thunderbird: drafted,
+      priority_or_due_dossiers: dossiers.filter((d) => d.status !== "CLOS"),
+      stats: {
+        prospects_by_status: [
+          { status: "REPLIED", count: replied.length },
+          { status: "DRAFTED", count: drafted.length },
+        ],
+        dossiers_by_status: [{ status: "EN_COURS", count: dossiers.length }],
       },
-      relances: [
-        {
-          id: 1,
-          title: "Refonte identité + Reporting Social Media — Studio Nova",
-          client_name: "Studio Nova (Démo)",
-          stage: "PROPOSAL_SENT",
-          amount_eur: 1850,
-          next_action: "Relance visio validation devis",
-          next_action_date: "2026-12-08",
-        },
-      ],
     },
-    prospects: [
-      {
-        id: 101,
-        company_name: "Sonic Horizon Festival (Démo)",
-        segment: "Festival / Musique",
-        city: "Lyon",
-        score: 88,
-        status: "QUALIFIED",
-        website: "https://sonichorizon.demo",
-        notes: "Campagne Ulule en cours — besoin identifié en Reels & identité visuelle.",
-      },
-      {
-        id: 102,
-        company_name: "Brasserie Artisanale du Nord (Démo)",
-        segment: "Artisanat / Local",
-        city: "Lille",
-        score: 79,
-        status: "CONTACTED",
-        website: "https://brasserienord.demo",
-        notes: "Brouillon IMAP préparé via Draft-First.",
-      },
-    ],
-    dossiers: [
-      {
-        id: 201,
-        title: "Accompagnement CM & Dashboards — Studio Nova",
-        client_name: "Studio Nova (Démo)",
-        stage: "ACTIVE",
-        amount_eur: 450,
-        next_action: "Livrer bilan Novembre + Facture #111",
-        next_action_date: "2026-12-07",
-      },
-    ],
+    prospects,
+    dossiers,
     radarStatus: {
       is_running: false,
       ran_today: true,
-      new_signals_count: 3,
+      new_signals_count: 2,
       last_run: {
         id: 99,
-        status: "DONE",
-        new_signals: 3,
+        trigger: "startup",
+        started_at: nowIso,
+        finished_at: nowIso,
+        radars_scanned: 4,
+        raw_signals: 18,
+        new_signals: 2,
         new_prospects: 2,
-        finished_at: new Date().toISOString(),
+        status: "DONE",
+        summary: "2 opportunités qualifiées détectées localement.",
       },
     },
     radarSignals: [
       {
         id: 301,
-        title: "Sonic Horizon lance son édition 2027 et cherche un partenaire contenu vidéo",
+        radar_id: "radar-musique",
         platform: "instagram",
-        segment: "Musique / Culture",
-        score: 91,
-        status: "NEW",
+        segment: "musique",
+        region: "France",
+        title: "Sonic Horizon lance son édition 2027 et cherche un partenaire contenu vidéo",
         url: "https://instagram.com",
-        summary: "Signal détecté automatiquement par le Radar Matinal local : fort besoin en Reels et reporting sponsors.",
+        snippet: "Signal détecté automatiquement par le Radar Matinal local : fort besoin en Reels et reporting sponsors.",
+        detected_handle: "@sonichorizon",
+        prospect_id: 101,
+        prospect_name: "Sonic Horizon Festival (Démo)",
+        status: "NEW",
+        signal_reason: "Appel à prestataires vidéo & social media détecté.",
+        recommended_offer: "Pack Vidéo + Reporting",
+        angle_suggestion: "Proposer un audit gratuit + exemple de Dashboard SVG.",
+        discovered_at: nowIso,
       },
       {
         id: 302,
-        title: "Collectif Indie Press — lancement campagne financement participatif",
+        radar_id: "radar-crowdfunding",
         platform: "ulule",
-        segment: "Crowdfunding",
-        score: 84,
-        status: "NEW",
+        segment: "tpe_artisan",
+        region: "Île-de-France",
+        title: "Collectif Indie Press — lancement campagne financement participatif",
         url: "https://fr.ulule.com",
-        summary: "Nouvelle campagne active sans stratégie vidéo courte identifiée.",
+        snippet: "Nouvelle campagne active sans stratégie vidéo courte identifiée.",
+        detected_handle: "indiepress",
+        status: "NEW",
+        signal_reason: "Campagne crowdfunding active avec visuels perfectibles.",
+        recommended_offer: "Boost Vidéo Reels",
+        angle_suggestion: "Approche directe courte avec 2 idées de Reels.",
+        discovered_at: nowIso,
       },
     ],
   };

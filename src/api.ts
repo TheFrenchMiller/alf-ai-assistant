@@ -8,7 +8,8 @@ import type {
   SocialSignalRecord,
 } from "./types";
 
-const API_BASE = "http://localhost:3001";
+const API_BASE =
+  (import.meta.env.VITE_API_BASE as string | undefined) || "http://localhost:3001";
 
 // --- Types (miroir de server/types.ts) ---
 
@@ -90,6 +91,19 @@ export async function saveMemory(memory: string): Promise<{ ok: boolean }> {
     body: JSON.stringify({ memory }),
   });
   if (!res.ok) throw new Error(`Erreur sauvegarde mémoire: ${res.status}`);
+  return res.json();
+}
+
+export async function appendMemoryNote(
+  note: string,
+  categorie: "journal" | "directives" | "ecosysteme" | "jalons" = "journal"
+): Promise<{ ok: boolean; duplicate: boolean; entry: string; memory: string }> {
+  const res = await fetch(`${API_BASE}/memory/append`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ note, categorie }),
+  });
+  if (!res.ok) throw new Error(`Erreur ajout mémoire: ${res.status}`);
   return res.json();
 }
 
@@ -202,11 +216,16 @@ export async function rejectAction(
   return res.json();
 }
 
-export async function speakText(text: string): Promise<Blob> {
+export async function speakText(
+  text: string,
+  signal?: AbortSignal,
+  voice?: string
+): Promise<Blob> {
   const res = await fetch(`${API_BASE}/speak`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, ...(voice ? { voice } : {}) }),
+    signal,
   });
 
   if (!res.ok) {

@@ -15,6 +15,7 @@ import {
   toggleDemoMode,
   getMemory,
   saveMemory,
+  appendMemoryNote,
   getRadarStatus,
   getAutostartStatus,
   setAutostartEnabled,
@@ -37,16 +38,21 @@ import type {
   Action,
 } from "./types";
 
-const MODE_OPTIONS: { id: AlfMode; label: string; hint: string }[] = [
-  { id: "general", label: "Général", hint: "Polyvalent" },
-  { id: "warmtv", label: "WARM-TV", hint: "Plume rock/metal & WP" },
-  { id: "prospection", label: "Prospection", hint: "B2B The French Miller" },
-  { id: "dossiers", label: "Suivi Dossiers", hint: "Clients, devis & relances" },
-  { id: "reporting", label: "Reporting", hint: "Datas réseaux & Dashboards TFM" },
-  { id: "dev", label: "Dev & Tech", hint: "Code & architecture" },
+const NEURAL_VOICES = [
+  { id: "default", label: "Par défaut (.env / voix clonée locale)" },
+  { id: "javert", label: "Javert (Masculine posée)" },
+  { id: "marius", label: "Marius (Masculine dynamique)" },
+  { id: "estelle", label: "Estelle (Féminine douce)" },
+  { id: "alba", label: "Alba (Féminine claire)" },
+  { id: "cosette", label: "Cosette (Féminine naturelle)" },
+  { id: "fantine", label: "Fantine (Féminine chaleureuse)" },
+  { id: "eponine", label: "Éponine (Féminine expressive)" },
+  { id: "azelma", label: "Azelma (Féminine vive)" },
 ];
-import { useSpeech } from "./hooks/useSpeech";
+
+import { useSpeech, type VoiceEngine } from "./hooks/useSpeech";
 import { useBackend } from "./hooks/useBackend";
+import { UI_TEXT, type UiLang } from "./i18n";
 
 function cleanForSpeech(text: string): string {
   const isLongStructured =
@@ -102,6 +108,44 @@ export default function App() {
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [uiLang, setUiLang] = useState<UiLang>(() => {
+    try {
+      const saved = localStorage.getItem("alf_ui_lang");
+      return saved === "en" ? "en" : "fr";
+    } catch {
+      return "fr";
+    }
+  });
+  function handleChangeLang(next: UiLang) {
+    setUiLang(next);
+    try {
+      localStorage.setItem("alf_ui_lang", next);
+    } catch {
+      // ignore
+    }
+  }
+  const [voiceEngine, setVoiceEngine] = useState<VoiceEngine>(() => {
+    try {
+      const saved = localStorage.getItem("alf_voice_engine");
+      return saved === "instant" ? "instant" : "neural";
+    } catch {
+      return "neural";
+    }
+  });
+  const [neuralVoice, setNeuralVoice] = useState<string>(() => {
+    try {
+      return localStorage.getItem("alf_neural_voice") || "default";
+    } catch {
+      return "default";
+    }
+  });
+  const [browserVoiceName, setBrowserVoiceName] = useState<string>(() => {
+    try {
+      return localStorage.getItem("alf_browser_voice") || "";
+    } catch {
+      return "";
+    }
+  });
 
   // Mode démo et configuration clé API
   const [isDemoMode, setIsDemoMode] = useState(false);
@@ -110,6 +154,7 @@ export default function App() {
   const [showMemoryModal, setShowMemoryModal] = useState(false);
   const [showCrmPanel, setShowCrmPanel] = useState(false);
   const [showReportingPanel, setShowReportingPanel] = useState(false);
+  const [actionsExpanded, setActionsExpanded] = useState(false);
   const [pendingCsvBadge, setPendingCsvBadge] = useState(0);
   const [notifications, setNotifications] = useState<AlfNotification[]>([]);
   const [newSignalsBadge, setNewSignalsBadge] = useState(0);
@@ -122,6 +167,10 @@ export default function App() {
   const [memoryContent, setMemoryContent] = useState<string>("");
   const [memoryFeedback, setMemoryFeedback] = useState<string | null>(null);
   const [savingMemory, setSavingMemory] = useState(false);
+  const [quickMemoryNote, setQuickMemoryNote] = useState("");
+  const [quickMemoryCat, setQuickMemoryCat] = useState<
+    "journal" | "directives" | "ecosysteme" | "jalons"
+  >("journal");
   const [keyInput, setKeyInput] = useState("");
   const [configFeedback, setConfigFeedback] = useState<string | null>(null);
   const [hardwareInfo, setHardwareInfo] = useState<HardwareTelemetry | null>(null);
@@ -134,10 +183,19 @@ export default function App() {
 
   const { status: backendStatus, error: backendError } = useBackend();
 
-  const { isSupported: voiceSupported, isSpeaking, speak, stop } = useSpeech({
-    lang: "fr-FR",
+  const {
+    isSupported: voiceSupported,
+    isSpeaking,
+    speak,
+    stop,
+    availableVoices,
+  } = useSpeech({
+    lang: uiLang === "en" ? "en-US" : "fr-FR",
     rate: 1.0,
     pitch: 1.0,
+    engine: voiceEngine,
+    neuralVoice,
+    voiceName: browserVoiceName || undefined,
   });
 
   async function refreshServerState() {
@@ -262,6 +320,30 @@ export default function App() {
     } catch (err) {
       setMemoryFeedback(
         err instanceof Error ? err.message : "Erreur lors de la sauvegarde."
+      );
+    } finally {
+      setSavingMemory(false);
+    }
+  }
+
+  async function handleQuickAppendMemory(e: React.FormEvent) {
+    e.preventDefault();
+    if (!quickMemoryNote.trim()) return;
+    setSavingMemory(true);
+    setMemoryFeedback(null);
+    try {
+      const res = await appendMemoryNote(quickMemoryNote.trim(), quickMemoryCat);
+      setMemoryContent(res.memory);
+      setQuickMemoryNote("");
+      setMemoryFeedback(
+        res.duplicate
+          ? "Cette note figure déjà dans la mémoire."
+          : `Entrée datée ajoutée : ${res.entry}`
+      );
+      setTimeout(() => setMemoryFeedback(null), 3500);
+    } catch (err) {
+      setMemoryFeedback(
+        err instanceof Error ? err.message : "Erreur lors de l'ajout."
       );
     } finally {
       setSavingMemory(false);
@@ -640,6 +722,33 @@ export default function App() {
     }
   }
 
+  function handleOpenSettings() {
+    setShowConfigModal(true);
+    getHardwareTelemetry(true)
+      .then((hw) => setHardwareInfo(hw))
+      .catch(() => {});
+    getLlmConfig(localBaseUrl)
+      .then((cfg) => {
+        setLlmProvider(cfg.provider);
+        setLocalBaseUrl(cfg.localBaseUrl);
+        setLocalModel(cfg.localModel);
+        setLocalProbe(cfg.probe);
+      })
+      .catch(() => {});
+    getGoogleWorkspaceStatus()
+      .then((res) => {
+        setGoogleConnected(res.connected);
+        setGoogleHasCreds(res.hasCredentials);
+      })
+      .catch(() => {});
+    getAutostartStatus()
+      .then((res) => {
+        setAutostartState(res.enabled);
+        setAutostartTargetExists(res.targetExists);
+      })
+      .catch(() => {});
+  }
+
   async function handleToggleDemo() {
     const nextMode = !isDemoMode;
     setIsDemoMode(nextMode);
@@ -693,130 +802,20 @@ export default function App() {
     );
   }
 
+  const hardwareBadge =
+    llmProvider === "local" && !isDemoMode
+      ? `🖥️ Local AI · ${localModel}`
+      : hardwareInfo?.gpuName
+        ? `ASUS AI Ready · ${hardwareInfo.vramGb ? `${hardwareInfo.vramGb} Go VRAM` : "Edge"}`
+        : "ASUS AI Ready · NPU & GPU RTX";
+
+  const voiceEngineLabel =
+    voiceEngine === "instant"
+      ? UI_TEXT[uiLang].voiceOsLabel
+      : `Pocket TTS · ${neuralVoice}`;
+
   return (
     <div className="flex flex-col h-screen bg-alf-bg text-alf-text">
-      <header className="flex items-center justify-between px-6 py-3 border-b border-alf-border bg-alf-panel">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold text-alf-text">Alf 2.1.1</h1>
-            <span className="text-[10px] px-2 py-0.5 rounded font-mono bg-blue-500/10 text-blue-400 border border-blue-500/30">
-              {llmProvider === "local" && !isDemoMode
-                ? `🖥️ Local AI · ${localModel}`
-                : hardwareInfo?.gpuName
-                  ? `ASUS AI Ready · ${hardwareInfo.vramGb ? `${hardwareInfo.vramGb} Go VRAM` : "Edge"}`
-                  : "ASUS AI Ready · NPU & GPU RTX"}
-            </span>
-          </div>
-          <p className="text-xs text-alf-muted">
-            {isDemoMode
-              ? "Démonstrateur autonome pour ASUS avec mémoire persistante"
-              : "Assistant personnel autonome pour The French Miller & WARM-TV"}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleToggleDemo}
-            className={`text-xs px-2.5 py-1 rounded-full border transition-all ${
-              isDemoMode
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
-                : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
-            }`}
-            title="Cliquer pour basculer entre Mode Réel et Mode Démo ASUS"
-          >
-            {isDemoMode ? "Mode Démo ASUS" : "Écosystème Réel Actif"}
-          </button>
-
-          <button
-            onClick={() => setShowReportingPanel(true)}
-            className="text-xs px-2.5 py-1 rounded-md border border-purple-500/60 bg-purple-950/40 text-purple-200 hover:bg-purple-900/50 transition-colors flex items-center gap-1.5"
-            title="Clients, reporting mensuel, champ sémantique, templates et facturation"
-          >
-            <span>🏢 Clients & Reporting</span>
-            {pendingCsvBadge > 0 && (
-              <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-amber-500 text-black">
-                {pendingCsvBadge}
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={() => setShowCrmPanel(true)}
-            className="text-xs px-2.5 py-1 rounded-md border border-emerald-600/50 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-900/40 transition-colors flex items-center gap-1.5"
-            title="Ouvrir le Pipeline Prospection, Veille Réseaux & Suivi de Dossiers"
-          >
-            <span>🎯 Pipeline & Dossiers</span>
-            {newSignalsBadge > 0 && (
-              <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-purple-500 text-white">
-                {newSignalsBadge}
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={handleOpenMemory}
-            className="text-xs px-2.5 py-1 rounded-md border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent transition-colors"
-            title="Consulter la mémoire persistante inter-sessions"
-          >
-            🧠 Mémoire
-          </button>
-
-          <button
-            onClick={() => {
-              setShowConfigModal(true);
-              getHardwareTelemetry(true)
-                .then((hw) => setHardwareInfo(hw))
-                .catch(() => {});
-              getLlmConfig(localBaseUrl)
-                .then((cfg) => {
-                  setLlmProvider(cfg.provider);
-                  setLocalBaseUrl(cfg.localBaseUrl);
-                  setLocalModel(cfg.localModel);
-                  setLocalProbe(cfg.probe);
-                })
-                .catch(() => {});
-              getGoogleWorkspaceStatus()
-                .then((res) => {
-                  setGoogleConnected(res.connected);
-                  setGoogleHasCreds(res.hasCredentials);
-                })
-                .catch(() => {});
-              getAutostartStatus()
-                .then((res) => {
-                  setAutostartState(res.enabled);
-                  setAutostartTargetExists(res.targetExists);
-                })
-                .catch(() => {});
-            }}
-            className="text-xs px-2.5 py-1 rounded-md border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent transition-colors"
-            title="Paramètres IA (Local Ollama / Gemini), Hardware GPU & Google Workspace"
-          >
-            ⚙ Paramètres IA
-          </button>
-
-          {voiceSupported && (
-            <button
-              onClick={() => {
-                if (voiceEnabled) stop();
-                setVoiceEnabled(!voiceEnabled);
-              }}
-              className={`text-xs px-3 py-1 rounded-md border transition-colors ${
-                voiceEnabled
-                  ? "border-alf-accent text-alf-accent hover:bg-alf-accent/10"
-                  : "border-alf-border text-alf-muted hover:bg-alf-border"
-              }`}
-            >
-              {voiceEnabled ? "🔊 Voix ON" : "🔇 Voix OFF"}
-            </button>
-          )}
-
-          <div className="text-xs text-alf-muted">
-            {serverStatus.filter((s) => s.connected).length}/
-            {serverStatus.length} serveur
-            {serverStatus.length > 1 ? "s" : ""} MCP
-          </div>
-        </div>
-      </header>
 
       {error && (
         <div className="px-6 py-2 text-sm text-red-300 border-b border-red-800 bg-red-950/40">
@@ -911,11 +910,47 @@ export default function App() {
               </button>
             </div>
 
+            <form
+              onSubmit={handleQuickAppendMemory}
+              className="mt-3 flex flex-wrap items-center gap-2"
+            >
+              <select
+                value={quickMemoryCat}
+                onChange={(e) =>
+                  setQuickMemoryCat(
+                    e.target.value as "journal" | "directives" | "ecosysteme" | "jalons"
+                  )
+                }
+                aria-label="Rubrique mémoire"
+                className="px-2 py-1.5 text-xs rounded bg-alf-bg border border-alf-border text-alf-text"
+              >
+                <option value="journal">📅 Journal</option>
+                <option value="directives">📋 Directive</option>
+                <option value="ecosysteme">🔌 Écosystème</option>
+                <option value="jalons">🚀 Jalon</option>
+              </select>
+              <input
+                type="text"
+                value={quickMemoryNote}
+                onChange={(e) => setQuickMemoryNote(e.target.value)}
+                placeholder="Ajouter une entrée datée (ou dites à Alf « Retiens que… » dans le chat)..."
+                aria-label="Nouvelle note mémoire"
+                className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs rounded bg-alf-bg border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
+              />
+              <button
+                type="submit"
+                disabled={savingMemory || !quickMemoryNote.trim()}
+                className="px-3 py-1.5 text-xs rounded bg-emerald-600 text-white font-medium hover:bg-emerald-500 disabled:opacity-50"
+              >
+                ➕ Mémoriser
+              </button>
+            </form>
+
             <textarea
               value={memoryContent}
               onChange={(e) => setMemoryContent(e.target.value)}
-              rows={16}
-              className="flex-1 overflow-y-auto my-4 p-4 rounded bg-alf-bg border border-alf-border text-xs text-alf-text font-mono leading-relaxed focus:outline-none focus:border-alf-accent resize-none"
+              rows={15}
+              className="flex-1 overflow-y-auto my-3 p-4 rounded bg-alf-bg border border-alf-border text-xs text-alf-text font-mono leading-relaxed focus:outline-none focus:border-alf-accent resize-none"
             />
 
             {memoryFeedback && (
@@ -1095,6 +1130,41 @@ export default function App() {
               </div>
 
               <div className="pt-2 border-t border-alf-border space-y-2.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="text-alf-text font-medium">
+                      🌐 {UI_TEXT[uiLang].langSettingTitle}
+                    </div>
+                    <div className="text-[11px] text-alf-muted">
+                      {UI_TEXT[uiLang].langSettingSub}
+                    </div>
+                  </div>
+                  <div className="flex gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleChangeLang("fr")}
+                      className={`px-2.5 py-1 rounded border text-[11px] ${
+                        uiLang === "fr"
+                          ? "border-alf-accent bg-alf-accent/20 text-alf-text font-semibold"
+                          : "border-alf-border text-alf-muted hover:text-alf-text"
+                      }`}
+                    >
+                      🇫🇷 Français
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleChangeLang("en")}
+                      className={`px-2.5 py-1 rounded border text-[11px] ${
+                        uiLang === "en"
+                          ? "border-alf-accent bg-alf-accent/20 text-alf-text font-semibold"
+                          : "border-alf-border text-alf-muted hover:text-alf-text"
+                      }`}
+                    >
+                      🇬🇧 English
+                    </button>
+                  </div>
+                </div>
+
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-alf-muted">Mode actuel :</span>
                   <button
@@ -1103,6 +1173,95 @@ export default function App() {
                     className="px-2.5 py-1 rounded border border-alf-border text-alf-accent hover:border-alf-accent"
                   >
                     Basculer vers {isDemoMode ? "Mode Réel" : "Mode Démo ASUS"}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="text-alf-text font-medium">
+                      Moteur vocal d'Alf
+                    </div>
+                    <div className="text-[11px] text-alf-muted">
+                      Neuronal = Pocket TTS pipeliné (~1,5s) · Instantané = Voix Windows (0 ms).
+                    </div>
+                  </div>
+                  <div className="flex gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVoiceEngine("neural");
+                        try { localStorage.setItem("alf_voice_engine", "neural"); } catch {}
+                      }}
+                      className={`px-2 py-1 rounded border text-[11px] ${
+                        voiceEngine === "neural"
+                          ? "border-purple-500 bg-purple-900/50 text-purple-100 font-semibold"
+                          : "border-alf-border text-alf-muted"
+                      }`}
+                    >
+                      🎙️ Neuronal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVoiceEngine("instant");
+                        try { localStorage.setItem("alf_voice_engine", "instant"); } catch {}
+                      }}
+                      className={`px-2 py-1 rounded border text-[11px] ${
+                        voiceEngine === "instant"
+                          ? "border-amber-500 bg-amber-900/40 text-amber-200 font-semibold"
+                          : "border-alf-border text-alf-muted"
+                      }`}
+                    >
+                      ⚡ 0 ms
+                    </button>
+                  </div>
+                </div>
+
+                {/* Sélecteur de modèle de voix (0 octet embarqué) */}
+                <div className="flex items-center gap-1.5 text-xs">
+                  {voiceEngine === "neural" ? (
+                    <select
+                      value={neuralVoice}
+                      onChange={(e) => {
+                        setNeuralVoice(e.target.value);
+                        try { localStorage.setItem("alf_neural_voice", e.target.value); } catch {}
+                      }}
+                      className="flex-1 px-2.5 py-1.5 text-xs rounded bg-alf-bg border border-alf-border text-alf-text"
+                    >
+                      {NEURAL_VOICES.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          🎙️ {v.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <select
+                      value={browserVoiceName}
+                      onChange={(e) => {
+                        setBrowserVoiceName(e.target.value);
+                        try { localStorage.setItem("alf_browser_voice", e.target.value); } catch {}
+                      }}
+                      className="flex-1 px-2.5 py-1.5 text-xs rounded bg-alf-bg border border-alf-border text-alf-text"
+                    >
+                      <option value="">⚡ Auto (meilleure voix Windows Natural)</option>
+                      {availableVoices
+                        .filter((v) => /^(fr|en)/i.test(v.lang))
+                        .map((v) => (
+                          <option key={`${v.name}-${v.lang}`} value={v.name}>
+                            {v.name} ({v.lang})
+                          </option>
+                        ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speak("Salut ! Voici un aperçu de ma voix dans Alf.")
+                    }
+                    className="px-2.5 py-1.5 rounded border border-alf-border text-alf-text hover:border-alf-accent shrink-0"
+                    title="Écouter un aperçu de la voix sélectionnée"
+                  >
+                    ▶ Tester
                   </button>
                 </div>
 
@@ -1185,38 +1344,30 @@ export default function App() {
       )}
 
       <div className="flex flex-1 overflow-hidden">
-        <div className="flex-shrink-0 w-56">
+        <div className="flex-shrink-0 w-60">
           <Sidebar
             tools={tools}
             activeDomain={activeDomain}
             onDomainChange={setActiveDomain}
-            serverStatus={serverStatus}
+            activeMode={activeMode}
+            onModeChange={setActiveMode}
+            isDemoMode={isDemoMode}
+            onToggleDemo={handleToggleDemo}
+            onOpenReporting={() => setShowReportingPanel(true)}
+            pendingCsvBadge={pendingCsvBadge}
+            onOpenCrm={() => setShowCrmPanel(true)}
+            newSignalsBadge={newSignalsBadge}
+            onOpenMemory={handleOpenMemory}
+            onOpenSettings={handleOpenSettings}
+            hardwareBadge={hardwareBadge}
+            lang={uiLang}
+            onLangChange={handleChangeLang}
           />
         </div>
 
-        <div className="flex flex-col flex-1 overflow-hidden">
-          <div className="flex flex-col items-center gap-3 px-6 py-4 border-b border-alf-border">
-            <Avatar state={agentState} size={92} isSpeaking={isSpeaking} />
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
-              {MODE_OPTIONS.map((m) => {
-                const isActive = activeMode === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setActiveMode(m.id)}
-                    title={m.hint}
-                    className={`px-2.5 py-1 text-xs rounded-full border transition-colors ${
-                      isActive
-                        ? "border-alf-accent bg-alf-accent/20 text-alf-text font-medium"
-                        : "border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent/60"
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                );
-              })}
-            </div>
+        <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
+          <div className="flex flex-col items-center justify-center px-4 py-3.5 border-b border-alf-border bg-alf-panel/25">
+            <Avatar state={agentState} size={92} isSpeaking={isSpeaking} lang={uiLang} />
           </div>
           <div className="flex-1 overflow-hidden">
             <ChatPanel
@@ -1224,11 +1375,16 @@ export default function App() {
               onSend={handleSend}
               disabled={agentState === "thinking"}
               isDemoMode={isDemoMode}
+              lang={uiLang}
             />
           </div>
         </div>
 
-        <div className="flex-shrink-0 w-80">
+        <div
+          className={`flex-shrink-0 transition-all duration-200 ${
+            actionsExpanded ? "w-80" : "w-56"
+          }`}
+        >
           <ActionPanel
             actions={allActions}
             pendingActions={allPendingActions}
@@ -1236,6 +1392,17 @@ export default function App() {
             rejectedPendingIds={rejectedPendingIds}
             onExecutePending={handleExecutePending}
             onRejectPending={handleRejectPending}
+            serverStatus={serverStatus}
+            expanded={actionsExpanded}
+            onToggleExpanded={() => setActionsExpanded((v) => !v)}
+            voiceSupported={voiceSupported}
+            voiceEnabled={voiceEnabled}
+            voiceEngineLabel={voiceEngineLabel}
+            lang={uiLang}
+            onToggleVoice={() => {
+              if (voiceEnabled) stop();
+              setVoiceEnabled(!voiceEnabled);
+            }}
           />
         </div>
       </div>

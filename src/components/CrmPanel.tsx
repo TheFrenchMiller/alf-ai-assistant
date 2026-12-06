@@ -78,6 +78,29 @@ export default function CrmPanel({
   const [dNextAction, setDNextAction] = useState("");
   const [dPriority, setDPriority] = useState<"basse" | "normale" | "haute" | "urgente">("normale");
 
+  // Édition inline d'un prospect existant
+  const [editingProspectId, setEditingProspectId] = useState<number | null>(null);
+  const [epName, setEpName] = useState("");
+  const [epCompany, setEpCompany] = useState("");
+  const [epEmail, setEpEmail] = useState("");
+  const [epPhone, setEpPhone] = useState("");
+  const [epWebsite, setEpWebsite] = useState("");
+  const [epCity, setEpCity] = useState("");
+  const [epSegment, setEpSegment] = useState<"tpe_artisan" | "musique" | "autre">("tpe_artisan");
+  const [epNotes, setEpNotes] = useState("");
+  const [savingProspect, setSavingProspect] = useState(false);
+
+  // Édition inline d'un dossier existant
+  const [editingDossierId, setEditingDossierId] = useState<number | null>(null);
+  const [edClient, setEdClient] = useState("");
+  const [edTitle, setEdTitle] = useState("");
+  const [edAmount, setEdAmount] = useState("");
+  const [edDeadline, setEdDeadline] = useState("");
+  const [edNextAction, setEdNextAction] = useState("");
+  const [edPriority, setEdPriority] = useState<"basse" | "normale" | "haute" | "urgente">("normale");
+  const [edNotes, setEdNotes] = useState("");
+  const [savingDossier, setSavingDossier] = useState(false);
+
   async function loadOverview() {
     setLoading(true);
     setErr(null);
@@ -217,6 +240,82 @@ export default function CrmPanel({
       await loadOverview();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  function startEditProspect(p: ProspectRecord) {
+    setEditingProspectId(p.id);
+    setEpName(p.name || "");
+    setEpCompany(p.company || "");
+    setEpEmail(p.email || "");
+    setEpPhone(p.phone || "");
+    setEpWebsite(p.website || "");
+    setEpCity(p.city || "");
+    setEpSegment(p.segment || "tpe_artisan");
+    setEpNotes(p.angle_notes || "");
+  }
+
+  async function handleSaveEditProspect(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingProspectId || !epName.trim()) return;
+    setSavingProspect(true);
+    setErr(null);
+    try {
+      await upsertCrmProspect({
+        id: editingProspectId,
+        name: epName.trim(),
+        company: epCompany.trim(),
+        email: epEmail.trim(),
+        phone: epPhone.trim(),
+        website: epWebsite.trim(),
+        city: epCity.trim(),
+        segment: epSegment,
+        angle_notes: epNotes.trim(),
+      });
+      setEditingProspectId(null);
+      onNotify("Prospect mis à jour", "Modifications enregistrées dans pipeline.db.", "success");
+      await loadOverview();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingProspect(false);
+    }
+  }
+
+  function startEditDossier(d: DossierRecord) {
+    setEditingDossierId(d.id);
+    setEdClient(d.client_name || "");
+    setEdTitle(d.title || "");
+    setEdAmount(d.amount_eur !== null && d.amount_eur !== undefined ? String(d.amount_eur) : "");
+    setEdDeadline(d.deadline ? d.deadline.slice(0, 10) : "");
+    setEdNextAction(d.next_action || "");
+    setEdPriority(d.priority || "normale");
+    setEdNotes(d.notes || "");
+  }
+
+  async function handleSaveEditDossier(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingDossierId || !edClient.trim() || !edTitle.trim()) return;
+    setSavingDossier(true);
+    setErr(null);
+    try {
+      await upsertCrmDossier({
+        id: editingDossierId,
+        client_name: edClient.trim(),
+        title: edTitle.trim(),
+        amount_eur: edAmount.trim() === "" ? "" : Number(edAmount),
+        deadline: edDeadline.trim(),
+        next_action: edNextAction.trim(),
+        priority: edPriority,
+        notes: edNotes.trim(),
+      });
+      setEditingDossierId(null);
+      onNotify("Dossier mis à jour", "Modifications enregistrées dans pipeline.db.", "success");
+      await loadOverview();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingDossier(false);
     }
   }
 
@@ -460,19 +559,32 @@ export default function CrmPanel({
                             {d.deadline ? ` · Échéance ${d.deadline}` : ""}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onAskAlf(
-                              `Fais-moi le point complet sur le dossier #${d.id} (${d.client_name} - ${d.title}).`,
-                              "dossiers"
-                            );
-                          }}
-                          className="px-2 py-1 text-[11px] rounded bg-blue-700/40 text-blue-200 hover:bg-blue-700/60"
-                        >
-                          Point 360°
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTab("dossiers");
+                              startEditDossier(d);
+                            }}
+                            title="Modifier le nom, le titre ou les notes du dossier"
+                            className="px-2 py-1 text-[11px] rounded border border-alf-border text-alf-muted hover:text-alf-text"
+                          >
+                            ✏️
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onAskAlf(
+                                `Fais-moi le point complet sur le dossier #${d.id} (${d.client_name} - ${d.title}).`,
+                                "dossiers"
+                              );
+                            }}
+                            className="px-2 py-1 text-[11px] rounded bg-blue-700/40 text-blue-200 hover:bg-blue-700/60"
+                          >
+                            Point 360°
+                          </button>
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -686,67 +798,169 @@ export default function CrmPanel({
                   {filteredProspects.map((p) => (
                     <div
                       key={p.id}
-                      className="p-3 rounded-lg border border-alf-border bg-alf-bg/60 flex flex-wrap items-center justify-between gap-3 text-xs"
+                      className="p-3 rounded-lg border border-alf-border bg-alf-bg/60 text-xs space-y-2"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="font-medium text-alf-text">
-                          {p.name}
-                          {p.company && (
-                            <span className="text-alf-muted font-normal"> · {p.company}</span>
-                          )}
-                          <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-alf-panel border border-alf-border text-alf-muted">
-                            {p.segment}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-alf-muted mt-0.5">
-                          {p.email || "(pas d'email)"}
-                          {p.website ? ` · ${p.website}` : ""}
-                        </div>
-                        {p.angle_notes && (
-                          <div className="text-[11px] text-alf-text/75 mt-1 line-clamp-2">
-                            {p.angle_notes}
+                      {editingProspectId === p.id ? (
+                        <form onSubmit={handleSaveEditProspect} className="space-y-2">
+                          <div className="text-[11px] font-semibold text-alf-accent">
+                            ✏️ Modifier le prospect #{p.id}
                           </div>
-                        )}
-                      </div>
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                            <input
+                              required
+                              value={epName}
+                              onChange={(e) => setEpName(e.target.value)}
+                              placeholder="Nom du contact *"
+                              aria-label="Nom du prospect"
+                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                            />
+                            <input
+                              value={epCompany}
+                              onChange={(e) => setEpCompany(e.target.value)}
+                              placeholder="Entreprise / Groupe"
+                              aria-label="Entreprise du prospect"
+                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                            />
+                            <input
+                              value={epEmail}
+                              onChange={(e) => setEpEmail(e.target.value)}
+                              placeholder="Email"
+                              aria-label="Email du prospect"
+                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                            />
+                            <input
+                              value={epPhone}
+                              onChange={(e) => setEpPhone(e.target.value)}
+                              placeholder="Téléphone"
+                              aria-label="Téléphone du prospect"
+                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                            />
+                            <input
+                              value={epWebsite}
+                              onChange={(e) => setEpWebsite(e.target.value)}
+                              placeholder="Site web (https://...)"
+                              aria-label="Site web du prospect"
+                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                            />
+                            <div className="flex gap-2">
+                              <input
+                                value={epCity}
+                                onChange={(e) => setEpCity(e.target.value)}
+                                placeholder="Ville"
+                                aria-label="Ville du prospect"
+                                className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                              />
+                              <select
+                                value={epSegment}
+                                onChange={(e) =>
+                                  setEpSegment(e.target.value as "tpe_artisan" | "musique" | "autre")
+                                }
+                                aria-label="Segment du prospect"
+                                className="px-2 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                              >
+                                <option value="tpe_artisan">TPE / Artisan</option>
+                                <option value="musique">Musique</option>
+                                <option value="autre">Autre</option>
+                              </select>
+                            </div>
+                          </div>
+                          <textarea
+                            rows={2}
+                            value={epNotes}
+                            onChange={(e) => setEpNotes(e.target.value)}
+                            placeholder="Notes / angle de prospection..."
+                            aria-label="Notes du prospect"
+                            className="w-full px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                          />
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingProspectId(null)}
+                              className="px-3 py-1 text-[11px] rounded border border-alf-border text-alf-muted hover:text-alf-text"
+                            >
+                              Annuler
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={savingProspect}
+                              className="px-3 py-1 text-[11px] rounded bg-emerald-600 text-white font-medium hover:bg-emerald-500 disabled:opacity-50"
+                            >
+                              {savingProspect ? "Enregistrement..." : "💾 Enregistrer"}
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-medium text-alf-text">
+                              {p.name}
+                              {p.company && (
+                                <span className="text-alf-muted font-normal"> · {p.company}</span>
+                              )}
+                              <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-alf-panel border border-alf-border text-alf-muted">
+                                {p.segment}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-alf-muted mt-0.5">
+                              {p.email || "(pas d'email)"}
+                              {p.city ? ` · ${p.city}` : ""}
+                              {p.website ? ` · ${p.website}` : ""}
+                            </div>
+                            {p.angle_notes && (
+                              <div className="text-[11px] text-alf-text/75 mt-1 line-clamp-2">
+                                {p.angle_notes}
+                              </div>
+                            )}
+                          </div>
 
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={p.status}
-                          onChange={(e) =>
-                            handleProspectStatusChange(
-                              p.id,
-                              e.target.value as ProspectRecord["status"]
-                            )
-                          }
-                          className="px-2 py-1 text-[11px] rounded bg-alf-panel border border-alf-border text-alf-text"
-                        >
-                          {PROSPECT_STATUSES.map((st) => (
-                            <option key={st} value={st}>
-                              {st}
-                            </option>
-                          ))}
-                        </select>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => startEditProspect(p)}
+                              title="Modifier ce prospect (nom, entreprise, email, notes...)"
+                              className="px-2 py-1 text-[11px] rounded border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent/60"
+                            >
+                              ✏️ Modifier
+                            </button>
+                            <select
+                              value={p.status}
+                              onChange={(e) =>
+                                handleProspectStatusChange(
+                                  p.id,
+                                  e.target.value as ProspectRecord["status"]
+                                )
+                              }
+                              className="px-2 py-1 text-[11px] rounded bg-alf-panel border border-alf-border text-alf-text"
+                            >
+                              {PROSPECT_STATUSES.map((st) => (
+                                <option key={st} value={st}>
+                                  {st}
+                                </option>
+                              ))}
+                            </select>
 
-                        {p.status !== "OPT_OUT" && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onClose();
-                              onAskAlf(
-                                `Charge mon contexte de prospection (${p.segment}), ${
-                                  p.website ? `analyse ${p.website} si besoin, ` : ""
-                                }puis crée un brouillon IMAP personnalisé pour ${p.name} (${
-                                  p.email || "email à trouver"
-                                }, ${p.company || ""}).`,
-                                "prospection"
-                              );
-                            }}
-                            className="px-2.5 py-1 text-[11px] rounded border border-alf-accent/50 text-alf-accent hover:bg-alf-accent/10"
-                          >
-                            Brouillon
-                          </button>
-                        )}
-                      </div>
+                            {p.status !== "OPT_OUT" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onClose();
+                                  onAskAlf(
+                                    `Charge mon contexte de prospection (${p.segment}), ${
+                                      p.website ? `analyse ${p.website} si besoin, ` : ""
+                                    }puis crée un brouillon IMAP personnalisé pour ${p.name} (${
+                                      p.email || "email à trouver"
+                                    }, ${p.company || ""}).`,
+                                    "prospection"
+                                  );
+                                }}
+                                className="px-2.5 py-1 text-[11px] rounded border border-alf-accent/50 text-alf-accent hover:bg-alf-accent/10"
+                              >
+                                Brouillon
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -836,55 +1050,157 @@ export default function CrmPanel({
                   {(data?.dossiers || []).map((d) => (
                     <div
                       key={d.id}
-                      className="p-3 rounded-lg border border-alf-border bg-alf-bg/60 flex flex-wrap items-center justify-between gap-3 text-xs"
+                      className="p-3 rounded-lg border border-alf-border bg-alf-bg/60 text-xs space-y-2"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="font-medium text-alf-text">
-                          #{d.id} · {d.client_name} — {d.title}
-                          {d.amount_eur ? (
-                            <span className="ml-2 text-emerald-300 font-mono">
-                              {d.amount_eur} € HT
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="text-[11px] text-alf-muted mt-0.5">
-                          Priorité : {d.priority}
-                          {d.deadline ? ` · Échéance : ${d.deadline}` : ""}
-                          {d.next_action ? ` · Suivant : ${d.next_action}` : ""}
-                        </div>
-                      </div>
+                      {editingDossierId === d.id ? (
+                        <form onSubmit={handleSaveEditDossier} className="space-y-2">
+                          <div className="text-[11px] font-semibold text-alf-accent">
+                            ✏️ Modifier le dossier #{d.id}
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                            <input
+                              required
+                              value={edClient}
+                              onChange={(e) => setEdClient(e.target.value)}
+                              placeholder="Client / Entreprise *"
+                              aria-label="Nom du client"
+                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                            />
+                            <input
+                              required
+                              value={edTitle}
+                              onChange={(e) => setEdTitle(e.target.value)}
+                              placeholder="Intitulé du dossier *"
+                              aria-label="Intitulé du dossier"
+                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                            />
+                            <input
+                              type="number"
+                              value={edAmount}
+                              onChange={(e) => setEdAmount(e.target.value)}
+                              placeholder="Montant HT (€)"
+                              aria-label="Montant HT"
+                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                            />
+                            <input
+                              type="date"
+                              value={edDeadline}
+                              onChange={(e) => setEdDeadline(e.target.value)}
+                              aria-label="Échéance"
+                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                            />
+                            <input
+                              value={edNextAction}
+                              onChange={(e) => setEdNextAction(e.target.value)}
+                              placeholder="Prochaine action"
+                              aria-label="Prochaine action"
+                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                            />
+                            <select
+                              value={edPriority}
+                              onChange={(e) =>
+                                setEdPriority(
+                                  e.target.value as "basse" | "normale" | "haute" | "urgente"
+                                )
+                              }
+                              aria-label="Priorité"
+                              className="px-2 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                            >
+                              <option value="basse">Priorité : Basse</option>
+                              <option value="normale">Priorité : Normale</option>
+                              <option value="haute">Priorité : Haute</option>
+                              <option value="urgente">Priorité : Urgente</option>
+                            </select>
+                          </div>
+                          <textarea
+                            rows={2}
+                            value={edNotes}
+                            onChange={(e) => setEdNotes(e.target.value)}
+                            placeholder="Notes du dossier..."
+                            aria-label="Notes du dossier"
+                            className="w-full px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                          />
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingDossierId(null)}
+                              className="px-3 py-1 text-[11px] rounded border border-alf-border text-alf-muted hover:text-alf-text"
+                            >
+                              Annuler
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={savingDossier}
+                              className="px-3 py-1 text-[11px] rounded bg-emerald-600 text-white font-medium hover:bg-emerald-500 disabled:opacity-50"
+                            >
+                              {savingDossier ? "Enregistrement..." : "💾 Enregistrer"}
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-medium text-alf-text">
+                              #{d.id} · {d.client_name} — {d.title}
+                              {d.amount_eur ? (
+                                <span className="ml-2 text-emerald-300 font-mono">
+                                  {d.amount_eur} € HT
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="text-[11px] text-alf-muted mt-0.5">
+                              Priorité : {d.priority}
+                              {d.deadline ? ` · Échéance : ${d.deadline}` : ""}
+                              {d.next_action ? ` · Suivant : ${d.next_action}` : ""}
+                            </div>
+                            {d.notes && (
+                              <div className="text-[11px] text-alf-text/75 mt-1 line-clamp-2">
+                                {d.notes}
+                              </div>
+                            )}
+                          </div>
 
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={d.status}
-                          onChange={(e) =>
-                            handleDossierStatusChange(
-                              d.id,
-                              e.target.value as DossierRecord["status"]
-                            )
-                          }
-                          className="px-2 py-1 text-[11px] rounded bg-alf-panel border border-alf-border text-alf-text"
-                        >
-                          {DOSSIER_STATUSES.map((st) => (
-                            <option key={st} value={st}>
-                              {st}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onAskAlf(
-                              `Fais-moi un point complet 360° sur le dossier #${d.id} (${d.client_name} - ${d.title}) et propose la prochaine action.`,
-                              "dossiers"
-                            );
-                          }}
-                          className="px-2.5 py-1 text-[11px] rounded border border-alf-accent/50 text-alf-accent hover:bg-alf-accent/10"
-                        >
-                          Point 360°
-                        </button>
-                      </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => startEditDossier(d)}
+                              title="Modifier ce dossier (client, titre, montant, échéance, notes...)"
+                              className="px-2 py-1 text-[11px] rounded border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent/60"
+                            >
+                              ✏️ Modifier
+                            </button>
+                            <select
+                              value={d.status}
+                              onChange={(e) =>
+                                handleDossierStatusChange(
+                                  d.id,
+                                  e.target.value as DossierRecord["status"]
+                                )
+                              }
+                              className="px-2 py-1 text-[11px] rounded bg-alf-panel border border-alf-border text-alf-text"
+                            >
+                              {DOSSIER_STATUSES.map((st) => (
+                                <option key={st} value={st}>
+                                  {st}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onAskAlf(
+                                  `Fais-moi un point complet 360° sur le dossier #${d.id} (${d.client_name} - ${d.title}) et propose la prochaine action.`,
+                                  "dossiers"
+                                );
+                              }}
+                              className="px-2.5 py-1 text-[11px] rounded border border-alf-accent/50 text-alf-accent hover:bg-alf-accent/10"
+                            >
+                              Point 360°
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

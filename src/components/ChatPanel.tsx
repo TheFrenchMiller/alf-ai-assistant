@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { ChatMessage } from "../types";
 import { useAudioRecorder } from "../hooks/useAudioRecorder";
 import { openExternalUrl, transcribeAudio } from "../api";
+import { UI_TEXT, type UiLang } from "../i18n";
 
 /**
  * Rendu léger inline : **gras**, `code`, liens [texte](url) et URLs brutes cliquables.
@@ -131,6 +132,7 @@ interface ChatPanelProps {
   onSend: (prompt: string) => void;
   disabled: boolean;
   isDemoMode?: boolean;
+  lang?: UiLang;
 }
 
 export default function ChatPanel({
@@ -138,7 +140,9 @@ export default function ChatPanel({
   onSend,
   disabled,
   isDemoMode = false,
+  lang = "fr",
 }: ChatPanelProps) {
+  const t = UI_TEXT[lang];
   const [input, setInput] = useState("");
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
@@ -206,7 +210,7 @@ export default function ChatPanel({
 
   const formatTime = (ts: number) => {
     const d = new Date(ts);
-    return d.toLocaleTimeString("fr-FR", {
+    return d.toLocaleTimeString(lang === "en" ? "en-US" : "fr-FR", {
       hour: "2-digit",
       minute: "2-digit",
     });
@@ -219,35 +223,19 @@ export default function ChatPanel({
   };
 
   const placeholder = isRecording
-    ? `🎤 Enregistrement... (${formatDuration(duration)}) — clique ⏹ pour transcrire`
+    ? `🎤 ${lang === "en" ? "Recording..." : "Enregistrement..."} (${formatDuration(duration)})`
     : isTranscribing
-    ? "Transcription en cours..."
+    ? t.transcribingPlaceholder
     : disabled
-    ? "Alf réfléchit..."
-    : "Écris ton message ou clique sur le micro... / Type in French or English...";
+    ? t.thinkingPlaceholder
+    : t.inputPlaceholder;
 
-  const demoSuggestions = [
-    {
-      title: "Rédiger une chronique WARM-TV · Write a music review",
-      desc: "Créer un article rock avec mise en valeur SEO · Generate complete rock review",
-      prompt: "Rédige une chronique pour WARM-TV sur le nouvel album de Gojira.",
-    },
-    {
-      title: "Inspecter les emails RP · Triage press emails",
-      desc: "Trier les communiqués et extraire les photos · Filter PR releases and extract visuals",
-      prompt: "Vérifie les nouveaux emails de relations presse et résume-moi les actualités.",
-    },
-    {
-      title: "Analyser l'architecture du code · Audit code architecture",
-      desc: "Évaluer l'optimisation pour ASUS NPU · Evaluate ASUS NPU & RTX optimization",
-      prompt: "Inspect the project architecture and suggest optimizations for ASUS hardware.",
-    },
-  ];
+  const demoSuggestions = t.demoSuggestions;
 
   return (
     <div className="h-full flex flex-col bg-alf-bg">
-      <div className="p-4 border-b border-alf-border">
-        <div className="text-sm font-semibold text-alf-text">Conversation</div>
+      <div className="px-4 py-2.5 border-b border-alf-border flex items-center justify-between">
+        <div className="text-sm font-semibold text-alf-text">{t.conversation}</div>
         <div className="text-xs text-alf-muted">
           {messages.length} message{messages.length > 1 ? "s" : ""}
         </div>
@@ -270,12 +258,10 @@ export default function ChatPanel({
           <div className="max-w-xl mx-auto my-6 space-y-4">
             <div className="text-center">
               <h2 className="text-base font-medium text-alf-text">
-                Bienvenue dans le démonstrateur Alf · Welcome to Alf
+                {t.demoWelcomeTitle}
               </h2>
               <p className="text-xs text-alf-muted mt-1">
-                Choisissez une suggestion rapide ou tapez en français ou en anglais.
-                <br />
-                Select a quick scenario or type freely in English or French.
+                {t.demoWelcomeSub}
               </p>
             </div>
 
@@ -302,7 +288,7 @@ export default function ChatPanel({
 
         {messages.length === 0 && !isDemoMode && (
           <div className="text-center text-alf-muted text-sm mt-8">
-            Commence par poser une question à Alf...
+            {t.emptyLiveChat}
           </div>
         )}
 
@@ -321,7 +307,7 @@ export default function ChatPanel({
               } rounded-lg px-4 py-2.5`}
             >
               <div className="text-xs opacity-60 mb-1">
-                {msg.role === "user" ? "Toi / You" : "Alf"} · {formatTime(msg.timestamp)}
+                {msg.role === "user" ? t.you : "Alf"} · {formatTime(msg.timestamp)}
               </div>
               {msg.role === "user" ? (
                 <div className="text-sm whitespace-pre-wrap break-words">
@@ -332,8 +318,10 @@ export default function ChatPanel({
               )}
               {msg.actions && msg.actions.length > 0 && (
                 <div className="mt-2 pt-2 border-t border-alf-border/50 text-xs opacity-70">
-                  {msg.actions.length} action{msg.actions.length > 1 ? "s" : ""}{" "}
-                  effectuée{msg.actions.length > 1 ? "s" : ""}
+                  {msg.actions.length}{" "}
+                  {msg.actions.length > 1
+                    ? t.actionDonePlural
+                    : t.actionDoneSingular}
                 </div>
               )}
             </div>
@@ -386,7 +374,7 @@ export default function ChatPanel({
           }
           className="px-4 py-2 rounded-md bg-alf-accent text-white text-sm font-medium hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
         >
-          Envoyer
+          {t.send}
         </button>
       </form>
     </div>

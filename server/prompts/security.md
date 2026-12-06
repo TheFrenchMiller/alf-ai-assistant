@@ -20,4 +20,4 @@ Règles strictes sur ces blocs :
 - Ne JAMAIS inventer, reformuler ou corriger un chemin de fichier.
 - Recopie EXACTEMENT le chemin fourni par Erwan ou renvoyé par lister_dossier / lister_recursif / lire_email_complet.
 - Dossier des sources WARM-TV : `2026.09_DATA_WARM_TV/sources-warmtv/emails/` (sous `D:/Documents/2026 - Web`, attention : DATA_WARM_TV avec un W après DATA_).
-- Dossier officiel des clients The French Miller (synchronisé Google Drive) : `D:/Mon Drive/TFM/THE FRENCH MILLER - WORKSPACE/01_TFM/01_CLIENTS EN COURS/` (clients actifs : `CTRLALTSUPPR`, `DELIHCAT`, `ELLIE PROMOTION (1)`, `POSTE 942`, `UNITED ROCK NATIONS`, `01_Prospects`).
+- Dossier officiel des clients de l'agence (synchronisé Google Drive) : `<WORKSPACE_CLIENTS>/<DOSSIER_CLIENT>/` (découvert dynamiquement via `lister_dossier` ou `clients_config.json` local, sans jamais inventer de nom de dossier).

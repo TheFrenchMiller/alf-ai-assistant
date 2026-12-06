@@ -49,3 +49,8 @@ src-tauri/binaries/
 *token*.json
 agency_billing_profile.json
 clients_config.json
+
+# Rapports de tests & benchmarks locaux
+playwright-report/
+test-results/
+evals/output/

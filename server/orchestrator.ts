@@ -1,9 +1,13 @@
 import { GoogleGenAI, FunctionCallingConfigMode } from "@google/genai";
 import { randomUUID } from "crypto";
-import { existsSync, readFileSync } from "fs";
-import { resolve } from "path";
 import { McpManager } from "./mcp-manager.js";
 import { buildSystemInstruction } from "./prompts/index.js";
+import {
+  MEMORY_TOOL_DEFINITION,
+  MEMORY_TOOL_NAME,
+  executeMemoryTool,
+  loadPersistentMemory,
+} from "./memory.js";
 import {
   TOOLS_REQUIRING_VALIDATION,
   UNTRUSTED_CONTENT_TOOLS,
@@ -17,18 +21,6 @@ import type {
   PendingAction,
   ToolDefinition,
 } from "./types.js";
-
-function loadPersistentMemory(): string {
-  try {
-    const memoryPath = resolve(process.cwd(), "MEMOIRE_ALF.md");
-    if (existsSync(memoryPath)) {
-      return readFileSync(memoryPath, "utf-8");
-    }
-  } catch {
-    // ignore
-  }
-  return "";
-}
 
 function isRetryableGeminiError(message: string): boolean {
   const lower = message.toLowerCase();
@@ -153,7 +145,10 @@ export class Orchestrator {
       parameters: Record<string, unknown>;
     }>;
   } {
-    const tools: ToolDefinition[] = this.mcp.getAllTools();
+    const tools: ToolDefinition[] = [
+      ...this.mcp.getAllTools(),
+      MEMORY_TOOL_DEFINITION,
+    ];
     return {
       functionDeclarations: tools.map((tool) => ({
         name: tool.name,
@@ -306,7 +301,10 @@ export class Orchestrator {
           }
 
           try {
-            const rawResult = await this.mcp.callTool(callName, callArgs);
+            const rawResult =
+              callName === MEMORY_TOOL_NAME
+                ? executeMemoryTool(callArgs)
+                : await this.mcp.callTool(callName, callArgs);
 
             if (UNTRUSTED_CONTENT_TOOLS.has(callName)) {
               externalSourcesSeen.push(callName);
@@ -315,7 +313,10 @@ export class Orchestrator {
             // On conserve le résultat brut pour le rendu UI
             actions.push({
               toolName: callName,
-              serverId: this.mcp.getTool(callName)?.serverId || "unknown",
+              serverId:
+                callName === MEMORY_TOOL_NAME
+                  ? "memoire"
+                  : this.mcp.getTool(callName)?.serverId || "unknown",
               args: callArgs,
               result: rawResult,
               timestamp: Date.now(),

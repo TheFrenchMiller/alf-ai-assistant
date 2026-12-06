@@ -9,7 +9,11 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "server": "tsx server/index.ts",
-    "server:watch": "tsx watch server/index.ts"
+    "server:watch": "tsx watch server/index.ts",
+    "test:e2e": "playwright test",
+    "test:security": "node tests/security.test.mjs",
+    "eval:promptfoo": "npx promptfoo@latest eval -c evals/promptfooconfig.yaml",
+    "bench:resources": "node scripts/benchmark-resources.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.23.0",
@@ -25,6 +29,7 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tauri-apps/cli": "^2",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
