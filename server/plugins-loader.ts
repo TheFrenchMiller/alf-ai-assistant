@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "fs";
 import os from "os";
 import { join, resolve } from "path";
 import type { McpServerConfig } from "./types.js";
@@ -86,11 +86,12 @@ export function loadInstalledPlugins(customDir?: string): LoadedPluginsBundle {
       const mcpEntry = typeof raw.mcp_entry === "string" ? raw.mcp_entry.trim() : "";
       if (!id || !mcpEntry) continue;
 
-      const resolvedEntry = resolve(pluginDir, mcpEntry);
-      if (!existsSync(resolvedEntry)) {
-        console.warn(`[Plugins] Entrée MCP introuvable pour ${id}: ${resolvedEntry}`);
+      const rawEntry = resolve(pluginDir, mcpEntry);
+      if (!existsSync(rawEntry)) {
+        console.warn(`[Plugins] Entrée MCP introuvable pour ${id}: ${rawEntry}`);
         continue;
       }
+      const resolvedEntry = realpathSync(rawEntry);
 
       const sec = (raw.security && typeof raw.security === "object"
         ? raw.security

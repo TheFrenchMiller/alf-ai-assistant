@@ -611,7 +611,7 @@ async function main() {
 
   // --- Plugins externes auto-chargés (D1 / D3) ---
   app.get("/plugins", (_req, res) => {
-    res.json({ plugins: mcpManager.getLoadedPlugins() });
+    res.json({ plugins: mcp.getLoadedPlugins() });
   });
 
   // --- Persistance SQLite des conversations (D6) ---

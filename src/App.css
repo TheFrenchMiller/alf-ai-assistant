@@ -23,3 +23,37 @@ html, body, #root {
 ::-webkit-scrollbar-thumb:hover {
   background: #7c5cff;
 }
+
+/* Mode clair natif (Alf Core gratuit — sans filter invert) */
+html[data-theme="light"],
+html[data-theme="light"] body,
+html[data-theme="light"] #root {
+  background-color: #f4f6fa;
+  color: #111827;
+}
+html[data-theme="light"] .bg-alf-bg,
+html[data-theme="light"] .bg-alf-bg\/40,
+html[data-theme="light"] .bg-alf-bg\/50,
+html[data-theme="light"] .bg-alf-bg\/60,
+html[data-theme="light"] .bg-alf-bg\/70 {
+  background-color: #eef1f7 !important;
+}
+html[data-theme="light"] .bg-alf-panel,
+html[data-theme="light"] .bg-alf-panel\/80 {
+  background-color: #ffffff !important;
+}
+html[data-theme="light"] .text-alf-text {
+  color: #111827 !important;
+}
+html[data-theme="light"] .text-alf-muted,
+html[data-theme="light"] .text-alf-muted\/80,
+html[data-theme="light"] .text-alf-muted\/75 {
+  color: #4b5563 !important;
+}
+html[data-theme="light"] .border-alf-border,
+html[data-theme="light"] .border-alf-border\/50,
+html[data-theme="light"] .border-alf-border\/60,
+html[data-theme="light"] .border-alf-border\/70,
+html[data-theme="light"] .border-alf-border\/80 {
+  border-color: #d1d5db !important;
+}

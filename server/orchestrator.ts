@@ -32,7 +32,12 @@ function isRetryableGeminiError(message: string): boolean {
     lower.includes("high demand") ||
     lower.includes("resource_exhausted") ||
     lower.includes("rate limit") ||
-    lower.includes("timeout")
+    lower.includes("timeout") ||
+    lower.includes("fetch failed") ||
+    lower.includes("econnreset") ||
+    lower.includes("etimedout") ||
+    lower.includes("socket hang up") ||
+    lower.includes("network")
   );
 }
 

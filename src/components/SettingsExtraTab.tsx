@@ -103,11 +103,7 @@ export function SettingsExtraTab({
       localStorage.setItem("alf_theme_mode", mode);
     } catch {}
     document.documentElement.dataset.theme = mode;
-    if (mode === "light") {
-      document.documentElement.style.filter = "invert(0.92) hue-rotate(180deg)";
-    } else {
-      document.documentElement.style.filter = "";
-    }
+    document.documentElement.style.filter = "";
   }
 
   async function handleTestSite(id: string) {
