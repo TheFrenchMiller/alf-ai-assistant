@@ -22,8 +22,8 @@ export const ALF_MODES: Record<AlfMode, ModeDefinition> = {
   },
   warmtv: {
     id: "warmtv",
-    label: "WARM-TV",
-    description: "Rédaction rock/metal, RP musicales et WordPress/Yoast",
+    label: "Rédaction & Média",
+    description: "Rédaction éditoriale, RP culturelles et WordPress/Yoast",
     modules: ["core.md", "security.md", "warmtv.md"],
   },
   prospection: {
@@ -83,21 +83,75 @@ function loadPromptModule(filename: string): string {
   }
 }
 
+export interface CustomPersona {
+  id: string;
+  label: string;
+  description: string;
+  systemPrompt: string;
+  createdAt?: number;
+}
+
+const CUSTOM_PERSONAS = new Map<string, CustomPersona>();
+
+export function registerCustomPersona(persona: CustomPersona): void {
+  if (!persona.id || !persona.label) return;
+  CUSTOM_PERSONAS.set(persona.id, persona);
+}
+
+export function removeCustomPersona(id: string): boolean {
+  return CUSTOM_PERSONAS.delete(id);
+}
+
+export function listAllModes(): Array<{
+  id: string;
+  label: string;
+  description: string;
+  custom: boolean;
+}> {
+  const builtIn = Object.values(ALF_MODES).map((m) => ({
+    id: m.id,
+    label: m.label,
+    description: m.description,
+    custom: false,
+  }));
+  const custom = Array.from(CUSTOM_PERSONAS.values()).map((p) => ({
+    id: p.id,
+    label: p.label,
+    description: p.description,
+    custom: true,
+  }));
+  return [...builtIn, ...custom];
+}
+
 export function isValidMode(value: unknown): value is AlfMode {
-  return typeof value === "string" && value in ALF_MODES;
+  return (
+    typeof value === "string" &&
+    (value in ALF_MODES || CUSTOM_PERSONAS.has(value))
+  );
 }
 
 export function buildSystemInstruction(
   mode: AlfMode = "general",
   persistentMemory?: string
 ): string {
+  const customPersona = CUSTOM_PERSONAS.get(mode);
   const def = ALF_MODES[mode] || ALF_MODES.general;
   const sections: string[] = [];
 
-  for (const mod of def.modules) {
-    const content = loadPromptModule(mod);
-    if (content) {
-      sections.push(content);
+  if (customPersona) {
+    const coreContent = loadPromptModule("core.md");
+    const secContent = loadPromptModule("security.md");
+    if (coreContent) sections.push(coreContent);
+    if (secContent) sections.push(secContent);
+    sections.push(
+      `## PERSONA PERSONNALISÉ : ${customPersona.label}\n${customPersona.systemPrompt.trim()}`
+    );
+  } else {
+    for (const mod of def.modules) {
+      const content = loadPromptModule(mod);
+      if (content) {
+        sections.push(content);
+      }
     }
   }
 

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { Domain } from "../types";
 import type { ToolDefinition } from "../api";
 import {
@@ -68,6 +69,61 @@ export default function Sidebar({
   const t = UI_TEXT[lang];
   const domainLabels = DOMAIN_LABELS_I18N[lang];
   const domainSummaries = DOMAIN_SUMMARIES_I18N[lang];
+  const [customPersonas, setCustomPersonas] = useState<Array<{ id: string; label: string; description: string }>>([]);
+  const [showNewPersona, setShowNewPersona] = useState(false);
+  const [newPersonaLabel, setNewPersonaLabel] = useState("");
+  const [newPersonaPrompt, setNewPersonaPrompt] = useState("");
+
+  useEffect(() => {
+    fetch("http://127.0.0.1:3001/personas")
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d.modes)) {
+          setCustomPersonas(d.modes.filter((m: { custom?: boolean }) => m.custom));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  async function handleDeletePersona(id: string) {
+    try {
+      const res = await fetch(`http://127.0.0.1:3001/personas/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.modes)) {
+        setCustomPersonas(data.modes.filter((m: { custom?: boolean }) => m.custom));
+        if (activeMode === id) onModeChange("general" as AlfMode);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleCreatePersona(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newPersonaLabel.trim() || !newPersonaPrompt.trim()) return;
+    try {
+      const res = await fetch("http://127.0.0.1:3001/personas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          label: newPersonaLabel.trim(),
+          systemPrompt: newPersonaPrompt.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.modes)) {
+        setCustomPersonas(data.modes.filter((m: { custom?: boolean }) => m.custom));
+        if (data.persona?.id) onModeChange(data.persona.id as AlfMode);
+        setNewPersonaLabel("");
+        setNewPersonaPrompt("");
+        setShowNewPersona(false);
+      }
+    } catch {
+      // ignore
+    }
+  }
 
   // Regroupe les outils par domaine
   const domains = new Map<Domain, ToolDefinition[]>();
@@ -214,10 +270,43 @@ export default function Sidebar({
       {/* 2. Mode / Persona IA en premier, puis les 2 hubs métier */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         <div className="space-y-2.5">
-          <div className="px-0.5 text-[10px] uppercase tracking-widest text-amber-400/90 font-semibold flex items-center gap-1.5">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400" />
-            {lang === "en" ? "AI Persona" : "Mode / Persona IA"}
+          <div className="px-0.5 flex items-center justify-between gap-2">
+            <div className="text-[10px] uppercase tracking-widest text-amber-400/90 font-semibold flex items-center gap-1.5">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400" />
+              {lang === "en" ? "AI Persona" : "Mode / Persona IA"}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowNewPersona((v) => !v)}
+              className="text-[10px] px-1.5 py-0.5 rounded border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent"
+            >
+              {showNewPersona ? "×" : "+ Créer"}
+            </button>
           </div>
+          {showNewPersona && (
+            <form onSubmit={handleCreatePersona} className="p-2 rounded border border-alf-border bg-alf-bg/70 space-y-1.5">
+              <input
+                type="text"
+                value={newPersonaLabel}
+                onChange={(e) => setNewPersonaLabel(e.target.value)}
+                placeholder="Nom du persona"
+                className="w-full px-2 py-1 text-[11px] rounded bg-alf-panel border border-alf-border text-alf-text"
+              />
+              <textarea
+                value={newPersonaPrompt}
+                onChange={(e) => setNewPersonaPrompt(e.target.value)}
+                placeholder="Ton, règles et rôle..."
+                rows={2}
+                className="w-full px-2 py-1 text-[11px] rounded bg-alf-panel border border-alf-border text-alf-text resize-none"
+              />
+              <button
+                type="submit"
+                className="w-full py-1 text-[11px] rounded bg-alf-accent text-white font-medium hover:opacity-90"
+              >
+                Enregistrer le persona
+              </button>
+            </form>
+          )}
           <div className="grid grid-cols-2 gap-1">
             {MODE_OPTIONS_I18N[lang].map((m) => {
               const isActive = activeMode === m.id;
@@ -235,6 +324,37 @@ export default function Sidebar({
                 >
                   {m.label}
                 </button>
+              );
+            })}
+            {customPersonas.map((p) => {
+              const isActive = activeMode === p.id;
+              return (
+                <div
+                  key={p.id}
+                  className={`flex items-center rounded border transition-colors ${
+                    isActive
+                      ? "border-emerald-400 bg-emerald-500/20 text-alf-text font-semibold"
+                      : "border-alf-border/80 bg-alf-bg/40 text-alf-muted hover:text-alf-text hover:border-emerald-400/50"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onModeChange(p.id as AlfMode)}
+                    title={p.description}
+                    className="flex-1 min-w-0 px-2 py-1.5 text-[11px] text-left truncate"
+                  >
+                    {p.label}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePersona(p.id)}
+                    title="Supprimer ce persona"
+                    aria-label={`Supprimer ${p.label}`}
+                    className="px-1.5 py-1.5 text-[11px] text-alf-muted hover:text-rose-400 shrink-0"
+                  >
+                    ×
+                  </button>
+                </div>
               );
             })}
           </div>

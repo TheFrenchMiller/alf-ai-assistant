@@ -43,6 +43,19 @@ import {
   savePersistentMemory,
   type MemoryCategory,
 } from "./memory.js";
+import {
+  deleteCustomPersona,
+  getModesWithCustomPersonas,
+  loadAndRegisterCustomPersonas,
+  upsertCustomPersona,
+} from "./personas.js";
+import {
+  deleteStoredConversation,
+  getStoredConversation,
+  listStoredConversations,
+  recordConversationTurn,
+} from "./conversations-db.js";
+import os from "os";
 import type {
   ChatRequest,
   ChatResponse,
@@ -566,9 +579,420 @@ async function main() {
     }
   });
 
-  // --- GET /modes : liste des modes/personas disponibles ---
+  // Recharge les personas personnalisés enregistrés localement
+  loadAndRegisterCustomPersonas();
+
+  // --- GET /modes : liste des modes/personas disponibles (natifs + personnalisés) ---
   app.get("/modes", (_req, res) => {
-    res.json({ modes: Object.values(ALF_MODES) });
+    res.json({ modes: getModesWithCustomPersonas() });
+  });
+
+  // --- Personas personnalisés (D2) ---
+  app.get("/personas", (_req, res) => {
+    res.json({ modes: getModesWithCustomPersonas() });
+  });
+
+  app.post("/personas", (req, res) => {
+    try {
+      const created = upsertCustomPersona(req.body || {});
+      res.json({ ok: true, persona: created, modes: getModesWithCustomPersonas() });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.delete("/personas/:id", (req, res) => {
+    const deleted = deleteCustomPersona(req.params.id);
+    res.json({ ok: deleted, modes: getModesWithCustomPersonas() });
+  });
+
+  // --- Plugins externes auto-chargés (D1 / D3) ---
+  app.get("/plugins", (_req, res) => {
+    res.json({ plugins: mcpManager.getLoadedPlugins() });
+  });
+
+  // --- Persistance SQLite des conversations (D6) ---
+  app.get("/conversations", (req, res) => {
+    try {
+      const limit = Number(req.query.limit) || 50;
+      res.json({ conversations: listStoredConversations(limit) });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.get("/conversations/:id", (req, res) => {
+    try {
+      const conv = getStoredConversation(req.params.id);
+      if (!conv) {
+        res.status(404).json({ error: "Conversation introuvable" });
+        return;
+      }
+      res.json({ conversation: conv });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.delete("/conversations/:id", (req, res) => {
+    try {
+      const ok = deleteStoredConversation(req.params.id);
+      res.json({ ok });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  // --- Multi-sites WordPress Phase A (D3) ---
+  const sitesConfigPath = resolve(
+    process.env.ALF_SITES_CONFIG_PATH ||
+      join(process.env.APPDATA || join(os.homedir(), "AppData", "Roaming"), "Alf", "data", "sites.json")
+  );
+
+  app.get("/settings/sites", (_req, res) => {
+    try {
+      if (!existsSync(sitesConfigPath)) {
+        res.json({ sites: [] });
+        return;
+      }
+      const parsed = JSON.parse(readFileSync(sitesConfigPath, "utf-8"));
+      const rawSites = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.sites) ? parsed.sites : [];
+      const sanitized = rawSites.map((s: Record<string, unknown>) => ({
+        id: s.id,
+        name: s.name,
+        type: s.type || "wordpress",
+        url: s.url,
+        username: s.username || "",
+        has_token: Boolean(s.app_password || s.token),
+      }));
+      res.json({ sites: sanitized });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.post("/settings/sites", (req, res) => {
+    try {
+      const body = req.body as {
+        id?: string;
+        name?: string;
+        type?: string;
+        url?: string;
+        username?: string;
+        app_password?: string;
+      };
+      const urlStr = String(body.url || "").trim();
+      if (!/^https?:\/\//i.test(urlStr)) {
+        res.status(400).json({ error: "URL invalide (http:// ou https:// requis)." });
+        return;
+      }
+      const existingRaw = existsSync(sitesConfigPath)
+        ? JSON.parse(readFileSync(sitesConfigPath, "utf-8"))
+        : [];
+      const existingSites = Array.isArray(existingRaw)
+        ? existingRaw
+        : Array.isArray(existingRaw?.sites)
+          ? existingRaw.sites
+          : [];
+      const id =
+        String(body.id || "").trim() ||
+        `site-${Date.now().toString(36)}`;
+      const entry = {
+        id,
+        name: String(body.name || urlStr).trim(),
+        type: String(body.type || "wordpress").trim(),
+        url: urlStr,
+        username: String(body.username || "").trim(),
+        app_password: String(body.app_password || "").trim(),
+        updatedAt: new Date().toISOString(),
+      };
+      const next = [...existingSites.filter((s: { id?: string }) => s.id !== id), entry];
+      mkdirSync(dirname(sitesConfigPath), { recursive: true });
+      writeFileSync(sitesConfigPath, JSON.stringify({ sites: next }, null, 2) + "\n", "utf-8");
+      res.json({
+        ok: true,
+        site: {
+          id: entry.id,
+          name: entry.name,
+          type: entry.type,
+          url: entry.url,
+          username: entry.username,
+          has_token: Boolean(entry.app_password),
+        },
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.post("/settings/sites/test", async (req, res) => {
+    try {
+      const { id } = req.body as { id?: string };
+      if (!existsSync(sitesConfigPath)) {
+        res.status(404).json({ ok: false, error: "Aucun site configuré." });
+        return;
+      }
+      const parsed = JSON.parse(readFileSync(sitesConfigPath, "utf-8"));
+      const rawSites = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.sites) ? parsed.sites : [];
+      const site = rawSites.find((s: { id?: string }) => s.id === id);
+      if (!site || !site.url) {
+        res.status(404).json({ ok: false, error: "Site introuvable." });
+        return;
+      }
+      const base = String(site.url).replace(/\/+$/, "");
+      const hasAuth = Boolean(site.username && site.app_password);
+      const endpoint = hasAuth
+        ? `${base}/wp-json/wp/v2/users/me`
+        : `${base}/wp-json`;
+      const headers: Record<string, string> = {};
+      if (hasAuth) {
+        headers.Authorization = `Basic ${Buffer.from(`${site.username}:${site.app_password}`).toString("base64")}`;
+      }
+      const response = await fetch(endpoint, {
+        headers,
+        signal: AbortSignal.timeout(5000),
+      });
+      res.json({
+        ok: response.ok,
+        status: response.status,
+        authenticated: hasAuth && response.ok,
+        message: response.ok
+          ? hasAuth
+            ? "Connexion WordPress authentifiée réussie."
+            : "API REST WordPress accessible (ajoutez un mot de passe d'application pour créer des brouillons)."
+          : `Réponse HTTP ${response.status} sur ${endpoint}`,
+      });
+    } catch (err) {
+      res.json({
+        ok: false,
+        message: `Échec de connexion : ${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
+  });
+
+  // --- Comptes messagerie IMAP/SMTP locaux (secrets masqués sur GET) ---
+  const mailAccountsPath = resolve(
+    process.env.ALF_MAIL_ACCOUNTS_PATH ||
+      join(process.env.APPDATA || join(os.homedir(), "AppData", "Roaming"), "Alf", "data", "mail-accounts.json")
+  );
+
+  function readMailAccounts(): Array<Record<string, unknown>> {
+    if (!existsSync(mailAccountsPath)) return [];
+    const parsed = JSON.parse(readFileSync(mailAccountsPath, "utf-8"));
+    return Array.isArray(parsed) ? parsed : Array.isArray(parsed?.accounts) ? parsed.accounts : [];
+  }
+
+  app.get("/settings/mail", (_req, res) => {
+    try {
+      const accounts = readMailAccounts().map((a) => ({
+        id: a.id,
+        label: a.label,
+        email: a.email,
+        imap_host: a.imap_host,
+        imap_port: a.imap_port,
+        smtp_host: a.smtp_host,
+        smtp_port: a.smtp_port,
+        tls: a.tls !== false,
+        has_password: Boolean(a.password),
+      }));
+      res.json({ accounts });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/settings/mail", (req, res) => {
+    try {
+      const body = req.body as {
+        id?: string;
+        label?: string;
+        email?: string;
+        imap_host?: string;
+        imap_port?: number;
+        smtp_host?: string;
+        smtp_port?: number;
+        password?: string;
+        tls?: boolean;
+      };
+      const email = String(body.email || "").trim();
+      if (!email || !email.includes("@")) {
+        res.status(400).json({ error: "Adresse email invalide." });
+        return;
+      }
+      const imapHost = String(body.imap_host || "").trim();
+      const smtpHost = String(body.smtp_host || "").trim();
+      if (!imapHost || !smtpHost) {
+        res.status(400).json({ error: "Serveurs IMAP et SMTP requis." });
+        return;
+      }
+      const id = String(body.id || "").trim() || `mail-${Date.now().toString(36)}`;
+      const existing = readMailAccounts();
+      const prev = existing.find((a) => a.id === id);
+      const entry = {
+        id,
+        label: String(body.label || email).trim(),
+        email,
+        imap_host: imapHost,
+        imap_port: Number(body.imap_port) || 993,
+        smtp_host: smtpHost,
+        smtp_port: Number(body.smtp_port) || 465,
+        tls: body.tls !== false,
+        password: body.password ? String(body.password) : String(prev?.password || ""),
+        updatedAt: new Date().toISOString(),
+      };
+      const next = [...existing.filter((a) => a.id !== id), entry];
+      mkdirSync(dirname(mailAccountsPath), { recursive: true });
+      writeFileSync(mailAccountsPath, JSON.stringify({ accounts: next }, null, 2) + "\n", "utf-8");
+      res.json({
+        ok: true,
+        account: {
+          id: entry.id,
+          label: entry.label,
+          email: entry.email,
+          imap_host: entry.imap_host,
+          imap_port: entry.imap_port,
+          smtp_host: entry.smtp_host,
+          smtp_port: entry.smtp_port,
+          tls: entry.tls,
+          has_password: Boolean(entry.password),
+        },
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.delete("/settings/mail/:id", (req, res) => {
+    try {
+      const existing = readMailAccounts();
+      const next = existing.filter((a) => a.id !== req.params.id);
+      mkdirSync(dirname(mailAccountsPath), { recursive: true });
+      writeFileSync(mailAccountsPath, JSON.stringify({ accounts: next }, null, 2) + "\n", "utf-8");
+      res.json({ ok: next.length !== existing.length });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // --- Serveurs MCP tiers ajoutés par l'utilisateur (garde-fou anti-empiètement Packs Pro) ---
+  const userMcpPath = resolve(
+    process.env.ALF_USER_MCP_PATH ||
+      join(process.env.APPDATA || join(os.homedir(), "AppData", "Roaming"), "Alf", "data", "user-mcp.json")
+  );
+  const RESERVED_PRO_IDS = new Set([
+    "pack-agence",
+    "pack-media-rp",
+    "pack-prospection-tpe",
+    "mcp-eval-pro",
+    "pack-association",
+    "email",
+    "instagram",
+    "dev",
+    "websearch",
+    "wordpress",
+    "prospection",
+    "analytics",
+    "google-workspace",
+  ]);
+
+  function readUserMcp(): Array<Record<string, unknown>> {
+    if (!existsSync(userMcpPath)) return [];
+    const parsed = JSON.parse(readFileSync(userMcpPath, "utf-8"));
+    return Array.isArray(parsed) ? parsed : Array.isArray(parsed?.servers) ? parsed.servers : [];
+  }
+
+  app.get("/settings/mcp-extensions", (_req, res) => {
+    try {
+      res.json({ servers: readUserMcp() });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/settings/mcp-extensions", (req, res) => {
+    try {
+      const body = req.body as {
+        id?: string;
+        command?: string;
+        args?: string | string[];
+        description?: string;
+        require_validation?: boolean;
+      };
+      const rawId = String(body.id || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]/g, "")
+        .trim();
+      const command = String(body.command || "").trim();
+      const argsList = Array.isArray(body.args)
+        ? body.args.map((x) => String(x).trim()).filter(Boolean)
+        : String(body.args || "")
+            .split(/\s+/)
+            .map((x) => x.trim())
+            .filter(Boolean);
+
+      if (!rawId || !command) {
+        res.status(400).json({ error: "ID et commande du serveur MCP requis." });
+        return;
+      }
+      if (RESERVED_PRO_IDS.has(rawId) || rawId.startsWith("alf-pro-")) {
+        res.status(403).json({
+          error: `L'identifiant "${rawId}" est réservé à Alf Core ou aux Packs Pro. Choisissez un autre nom pour votre extension tierce.`,
+        });
+        return;
+      }
+      const joinedArgs = argsList.join(" ").toLowerCase();
+      if (
+        joinedArgs.includes("01_alf_pro\\packages\\pack-") ||
+        joinedArgs.includes("01_alf_pro/packages/pack-")
+      ) {
+        res.status(403).json({
+          error: "Les Packs Alf Pro s'installent via leur licence Ed25519 dans %APPDATA%\\Alf\\plugins\\, pas comme MCP tiers.",
+        });
+        return;
+      }
+
+      const entry = {
+        id: rawId,
+        command,
+        args: argsList,
+        description: String(body.description || `Extension MCP ${rawId}`).trim(),
+        require_validation: body.require_validation !== false,
+        group: "extension",
+        updatedAt: new Date().toISOString(),
+      };
+      const existing = readUserMcp();
+      const next = [...existing.filter((s) => s.id !== rawId), entry];
+      mkdirSync(dirname(userMcpPath), { recursive: true });
+      writeFileSync(userMcpPath, JSON.stringify({ servers: next }, null, 2) + "\n", "utf-8");
+      res.json({ ok: true, server: entry });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.delete("/settings/mcp-extensions/:id", (req, res) => {
+    try {
+      const existing = readUserMcp();
+      const next = existing.filter((s) => s.id !== req.params.id);
+      mkdirSync(dirname(userMcpPath), { recursive: true });
+      writeFileSync(userMcpPath, JSON.stringify({ servers: next }, null, 2) + "\n", "utf-8");
+      res.json({ ok: next.length !== existing.length });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   // --- POST /memory : mettre à jour la mémoire persistante ---
@@ -1500,6 +1924,14 @@ async function main() {
         body.conversationId,
         mode
       );
+      if (result.conversationId && !result.error) {
+        recordConversationTurn({
+          conversationId: result.conversationId,
+          userPrompt: body.prompt,
+          assistantReply: result.response,
+          mode,
+        });
+      }
       res.json(result);
     } catch (error) {
       const message =

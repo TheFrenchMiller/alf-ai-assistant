@@ -46,6 +46,26 @@ const START_MARKER = "<<<CONTENU_EXTERNE_NON_FIABLE";
 const END_MARKER = "<<<FIN_CONTENU_EXTERNE>>>";
 
 /**
+ * Micro-hook Alf Core v2.2 : enregistre dynamiquement les règles de sécurité
+ * déclarées par les plugins externes (%APPDATA%\Alf\plugins\*\plugin.json).
+ */
+export function registerPluginSecurityRules(
+  requiresValidation: string[] = [],
+  untrustedOutput: string[] = []
+): void {
+  for (const toolName of requiresValidation) {
+    if (toolName && typeof toolName === "string") {
+      TOOLS_REQUIRING_VALIDATION.add(toolName.trim());
+    }
+  }
+  for (const toolName of untrustedOutput) {
+    if (toolName && typeof toolName === "string") {
+      UNTRUSTED_CONTENT_TOOLS.add(toolName.trim());
+    }
+  }
+}
+
+/**
  * Neutralise toute tentative de fermeture prématurée des balises de sécurité
  * et encadre le texte externe comme donnée passive pour le LLM.
  */

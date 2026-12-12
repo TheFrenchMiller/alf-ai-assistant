@@ -3,6 +3,8 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { existsSync, readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, resolve } from "path";
+import { loadInstalledPlugins, type LoadedPluginManifest, type PluginGroup } from "./plugins-loader.js";
+import { registerPluginSecurityRules } from "./security.js";
 import type {
   McpConfig,
   McpServerConfig,
@@ -16,6 +18,7 @@ const __dirname = dirname(__filename);
 interface ManagedServer {
   id: string;
   config: McpServerConfig;
+  group: PluginGroup;
   client: Client | null;
   connected: boolean;
   tools: ToolDefinition[];
@@ -75,6 +78,7 @@ function getCleanEnv(): Record<string, string> {
 export class McpManager {
   private servers: Map<string, ManagedServer> = new Map();
   private toolsIndex: Map<string, ToolDefinition> = new Map();
+  private pluginManifests: LoadedPluginManifest[] = [];
 
   constructor(configPath?: string) {
     // Résolution du chemin de config :
@@ -87,24 +91,59 @@ export class McpManager {
       resolve(__dirname, "mcp.config.json");
 
     console.log(`[MCP] Chargement de la config depuis : ${path}`);
-    if (!existsSync(path)) {
+    if (existsSync(path)) {
+      const raw = readFileSync(path, "utf-8");
+      const config: McpConfig = JSON.parse(raw);
+
+      for (const [id, serverConfig] of Object.entries(config.servers)) {
+        const lower = id.toLowerCase();
+        const group: PluginGroup = lower.startsWith("pack-association")
+          ? "community"
+          : lower.startsWith("pack-") || lower.startsWith("mcp-eval-pro")
+            ? "pro"
+            : "core";
+        this.servers.set(id, {
+          id,
+          config: resolveServerConfig(serverConfig),
+          group,
+          client: null,
+          connected: false,
+          tools: [],
+        });
+      }
+    } else {
       console.warn(
         `[MCP] Fichier de config introuvable (${path}) — mode autonome / démo sans serveurs MCP locaux.`
       );
-      return;
     }
-    const raw = readFileSync(path, "utf-8");
-    const config: McpConfig = JSON.parse(raw);
 
-    for (const [id, serverConfig] of Object.entries(config.servers)) {
-      this.servers.set(id, {
-        id,
-        config: resolveServerConfig(serverConfig),
-        client: null,
-        connected: false,
-        tools: [],
-      });
+    // Micro-hook Alf Core v2.2 : découverte automatique des plugins externes (%APPDATA%\Alf\plugins)
+    const pluginsBundle = loadInstalledPlugins();
+    this.pluginManifests = pluginsBundle.manifests;
+    if (pluginsBundle.manifests.length > 0) {
+      registerPluginSecurityRules(
+        pluginsBundle.requiresValidation,
+        pluginsBundle.untrustedOutput
+      );
+      for (const [id, serverConfig] of Object.entries(pluginsBundle.mcpServers)) {
+        if (this.servers.has(id)) continue;
+        this.servers.set(id, {
+          id,
+          config: resolveServerConfig(serverConfig),
+          group: serverConfig.group,
+          client: null,
+          connected: false,
+          tools: [],
+        });
+      }
+      console.log(
+        `[Plugins] ${pluginsBundle.manifests.length} plugin(s) auto-chargé(s) depuis ${pluginsBundle.pluginsDir}`
+      );
     }
+  }
+
+  getLoadedPlugins(): LoadedPluginManifest[] {
+    return this.pluginManifests;
   }
 
   async connectAll(): Promise<void> {
@@ -233,6 +272,7 @@ const result = await server.client.callTool(
       id: s.id,
       connected: s.connected,
       toolCount: s.tools.length,
+      group: s.group,
       error: s.error,
     }));
   }

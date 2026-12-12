@@ -13,7 +13,12 @@ interface ActionPanelProps {
   rejectedPendingIds?: Set<string>;
   onExecutePending?: (pending: PendingAction) => void | Promise<void>;
   onRejectPending?: (pending: PendingAction) => void | Promise<void>;
-  serverStatus: { id: string; connected: boolean; toolCount: number }[];
+  serverStatus: {
+    id: string;
+    connected: boolean;
+    toolCount: number;
+    group?: "core" | "pro" | "community" | "extension";
+  }[];
   expanded: boolean;
   onToggleExpanded: () => void;
   voiceSupported: boolean;
@@ -41,6 +46,11 @@ export default function ActionPanel({
 }: ActionPanelProps) {
   const t = UI_TEXT[lang];
   const [mcpOpen, setMcpOpen] = useState(true);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    core: true,
+    pro: true,
+    extensions: true,
+  });
 
   // Évite d'afficher en doublon dans la liste "actions" les exécutions déjà représentées par leur carte pending
   const linkedTimestamps = new Set(
@@ -238,29 +248,63 @@ export default function ActionPanel({
         </button>
 
         {mcpOpen && (
-          <div className="px-3.5 pb-3 space-y-1 max-h-48 overflow-y-auto">
+          <div className="px-3.5 pb-3 space-y-2 max-h-56 overflow-y-auto">
             {serverStatus.length === 0 ? (
               <div className="text-[11px] text-alf-muted italic">
                 {t.mcpAutonomous}
               </div>
             ) : (
-              serverStatus.map((s) => (
-                <div
-                  key={s.id}
-                  className="flex items-center gap-2 text-xs text-alf-muted"
-                >
-                  <span
-                    className="inline-block w-2 h-2 rounded-full shrink-0"
-                    style={{
-                      background: s.connected ? "#4dffb8" : "#ff4d6d",
-                    }}
-                  />
-                  <span className="capitalize truncate">{s.id}</span>
-                  <span className="ml-auto text-[11px] opacity-60 font-mono">
-                    {s.toolCount}
-                  </span>
-                </div>
-              ))
+              (() => {
+                const classify = (s: { id: string; group?: string }) => {
+                  if (s.group === "pro" || s.id.startsWith("pack-agence") || s.id.startsWith("pack-media") || s.id.startsWith("pack-prospection") || s.id === "mcp-eval-pro") return "pro";
+                  if (s.group === "community" || s.group === "extension" || s.id === "pack-association") return "extensions";
+                  return "core";
+                };
+                const groups: Array<{ key: "core" | "pro" | "extensions"; label: string }> = [
+                  { key: "core", label: "Core" },
+                  { key: "pro", label: "Packs Pro" },
+                  { key: "extensions", label: lang === "en" ? "Community & Ext." : "Communauté & Ext." },
+                ];
+                return groups.map(({ key, label }) => {
+                  const items = serverStatus.filter((s) => classify(s) === key);
+                  if (items.length === 0) return null;
+                  const isOpen = openGroups[key] !== false;
+                  return (
+                    <div key={key} className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenGroups((prev) => ({ ...prev, [key]: !isOpen }))
+                        }
+                        className="w-full flex items-center justify-between text-[10px] uppercase tracking-wider text-alf-muted/80 hover:text-alf-text"
+                      >
+                        <span>
+                          {isOpen ? "▾" : "▸"} {label}
+                        </span>
+                        <span className="font-mono">{items.length}</span>
+                      </button>
+                      {isOpen &&
+                        items.map((s) => (
+                          <div
+                            key={s.id}
+                            className="flex items-center gap-2 pl-2 text-xs text-alf-muted"
+                          >
+                            <span
+                              className="inline-block w-2 h-2 rounded-full shrink-0"
+                              style={{
+                                background: s.connected ? "#4dffb8" : "#ff4d6d",
+                              }}
+                            />
+                            <span className="capitalize truncate">{s.id}</span>
+                            <span className="ml-auto text-[11px] opacity-60 font-mono">
+                              {s.toolCount}
+                            </span>
+                          </div>
+                        ))}
+                    </div>
+                  );
+                });
+              })()
             )}
           </div>
         )}

@@ -5,6 +5,12 @@ import ChatPanel from "./components/ChatPanel";
 import ActionPanel from "./components/ActionPanel";
 import CrmPanel from "./components/CrmPanel";
 import ReportingPanel from "./components/ReportingPanel";
+import MemoryModal from "./components/MemoryModal";
+import {
+  SETTINGS_TABS,
+  SettingsExtraTab,
+  type SettingsTab,
+} from "./components/SettingsExtraTab";
 import {
   getStatus,
   getTools,
@@ -152,6 +158,7 @@ export default function App() {
   const [hasApiKey, setHasApiKey] = useState(true);
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showMemoryModal, setShowMemoryModal] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("ia");
   const [showCrmPanel, setShowCrmPanel] = useState(false);
   const [showReportingPanel, setShowReportingPanel] = useState(false);
   const [actionsExpanded, setActionsExpanded] = useState(false);
@@ -889,93 +896,22 @@ export default function App() {
         />
       )}
 
-      {/* Modal Mémoire persistante */}
+      {/* Modal Mémoire persistante (4 onglets distincts — D2) */}
       {showMemoryModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-2xl max-h-[80vh] flex flex-col p-6 rounded-lg bg-alf-panel border border-alf-border shadow-xl">
-            <div className="flex items-center justify-between pb-3 border-b border-alf-border">
-              <div>
-                <h3 className="text-base font-semibold text-alf-text">
-                  Mémoire Persistante d'Alf (Long-Term Memory)
-                </h3>
-                <p className="text-xs text-alf-muted">
-                  Connaissances et apprentissages sauvegardés localement sur disque entre les sessions.
-                </p>
-              </div>
-              <button
-                onClick={() => setShowMemoryModal(false)}
-                className="text-alf-muted hover:text-alf-text text-sm px-2 py-1"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleQuickAppendMemory}
-              className="mt-3 flex flex-wrap items-center gap-2"
-            >
-              <select
-                value={quickMemoryCat}
-                onChange={(e) =>
-                  setQuickMemoryCat(
-                    e.target.value as "journal" | "directives" | "ecosysteme" | "jalons"
-                  )
-                }
-                aria-label="Rubrique mémoire"
-                className="px-2 py-1.5 text-xs rounded bg-alf-bg border border-alf-border text-alf-text"
-              >
-                <option value="journal">📅 Journal</option>
-                <option value="directives">📋 Directive</option>
-                <option value="ecosysteme">🔌 Écosystème</option>
-                <option value="jalons">🚀 Jalon</option>
-              </select>
-              <input
-                type="text"
-                value={quickMemoryNote}
-                onChange={(e) => setQuickMemoryNote(e.target.value)}
-                placeholder="Ajouter une entrée datée (ou dites à Alf « Retiens que… » dans le chat)..."
-                aria-label="Nouvelle note mémoire"
-                className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs rounded bg-alf-bg border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
-              />
-              <button
-                type="submit"
-                disabled={savingMemory || !quickMemoryNote.trim()}
-                className="px-3 py-1.5 text-xs rounded bg-emerald-600 text-white font-medium hover:bg-emerald-500 disabled:opacity-50"
-              >
-                ➕ Mémoriser
-              </button>
-            </form>
-
-            <textarea
-              value={memoryContent}
-              onChange={(e) => setMemoryContent(e.target.value)}
-              rows={15}
-              className="flex-1 overflow-y-auto my-3 p-4 rounded bg-alf-bg border border-alf-border text-xs text-alf-text font-mono leading-relaxed focus:outline-none focus:border-alf-accent resize-none"
-            />
-
-            {memoryFeedback && (
-              <div className="mb-2 text-xs text-alf-accent">{memoryFeedback}</div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-alf-border">
-              <button
-                type="button"
-                onClick={() => setShowMemoryModal(false)}
-                className="px-3 py-1.5 text-xs rounded border border-alf-border text-alf-muted hover:text-alf-text"
-              >
-                Fermer
-              </button>
-              <button
-                type="button"
-                disabled={savingMemory}
-                onClick={handleSaveMemory}
-                className="px-4 py-1.5 text-xs rounded bg-alf-accent text-white font-medium hover:opacity-90 disabled:opacity-50"
-              >
-                {savingMemory ? "Enregistrement..." : "Enregistrer"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <MemoryModal
+          memoryContent={memoryContent}
+          onChangeMemory={setMemoryContent}
+          quickMemoryCat={quickMemoryCat}
+          onChangeQuickCat={setQuickMemoryCat}
+          quickMemoryNote={quickMemoryNote}
+          onChangeQuickNote={setQuickMemoryNote}
+          onQuickAppend={handleQuickAppendMemory}
+          onSave={handleSaveMemory}
+          onClose={() => setShowMemoryModal(false)}
+          saving={savingMemory}
+          feedback={memoryFeedback || ""}
+          serverStatus={serverStatus}
+        />
       )}
 
       {/* Modal de configuration IA, Hardware Local & Intégrations */}
@@ -984,15 +920,41 @@ export default function App() {
           <div className="w-full max-w-lg max-h-[88vh] overflow-y-auto p-6 rounded-xl bg-alf-panel border border-alf-border shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-alf-text">
-                ⚙ Paramètres IA, Hardware Local &amp; Connexions
+                ⚙ Centre de Paramètres (6 onglets)
               </h3>
               <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-400/30">
-                Alf 2.1.1
+                Alf 2.2
               </span>
             </div>
 
-            {/* Carte Télémétrie Hardware Live */}
-            {hardwareInfo && (
+            {/* Barre de 6 onglets (D3) */}
+            <div className="flex flex-wrap gap-1 border-b border-alf-border pb-2">
+              {SETTINGS_TABS.map((tItem) => (
+                <button
+                  key={tItem.id}
+                  type="button"
+                  onClick={() => setSettingsTab(tItem.id)}
+                  className={`px-2 py-1 text-[11px] rounded transition-colors ${
+                    settingsTab === tItem.id
+                      ? "bg-alf-accent text-white font-medium"
+                      : "bg-alf-bg border border-alf-border text-alf-muted hover:text-alf-text"
+                  }`}
+                >
+                  {tItem.label}
+                </button>
+              ))}
+            </div>
+
+            {settingsTab !== "ia" && (
+              <SettingsExtraTab
+                tab={settingsTab}
+                lang={uiLang}
+                onLangChange={handleChangeLang}
+              />
+            )}
+
+            {/* Carte Télémétrie Hardware Live (onglet IA & Voix uniquement) */}
+            {settingsTab === "ia" && hardwareInfo && (
               <div className="p-3 rounded-lg border border-blue-500/30 bg-blue-950/20 space-y-1.5 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-blue-200">
@@ -1025,7 +987,8 @@ export default function App() {
               </div>
             )}
 
-            {/* Switch Moteur IA Hybride : Local Ollama/vLLM vs Gemini Cloud */}
+            {/* Switch Moteur IA Hybride (onglet IA & Voix uniquement) */}
+            {settingsTab === "ia" && (
             <div className="p-3.5 rounded-lg border border-alf-border bg-alf-bg/60 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-alf-text">
@@ -1114,7 +1077,9 @@ export default function App() {
                 </div>
               </div>
             </div>
+            )}
 
+            {settingsTab === "ia" && (
             <form onSubmit={handleSaveKey} className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-alf-muted mb-1">
@@ -1130,41 +1095,6 @@ export default function App() {
               </div>
 
               <div className="pt-2 border-t border-alf-border space-y-2.5">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <div>
-                    <div className="text-alf-text font-medium">
-                      🌐 {UI_TEXT[uiLang].langSettingTitle}
-                    </div>
-                    <div className="text-[11px] text-alf-muted">
-                      {UI_TEXT[uiLang].langSettingSub}
-                    </div>
-                  </div>
-                  <div className="flex gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleChangeLang("fr")}
-                      className={`px-2.5 py-1 rounded border text-[11px] ${
-                        uiLang === "fr"
-                          ? "border-alf-accent bg-alf-accent/20 text-alf-text font-semibold"
-                          : "border-alf-border text-alf-muted hover:text-alf-text"
-                      }`}
-                    >
-                      🇫🇷 Français
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleChangeLang("en")}
-                      className={`px-2.5 py-1 rounded border text-[11px] ${
-                        uiLang === "en"
-                          ? "border-alf-accent bg-alf-accent/20 text-alf-text font-semibold"
-                          : "border-alf-border text-alf-muted hover:text-alf-text"
-                      }`}
-                    >
-                      🇬🇧 English
-                    </button>
-                  </div>
-                </div>
-
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-alf-muted">Mode actuel :</span>
                   <button
@@ -1265,55 +1195,6 @@ export default function App() {
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <div>
-                    <div className="text-alf-text font-medium">
-                      Lancement au démarrage de Windows
-                    </div>
-                    <div className="text-[11px] text-alf-muted">
-                      Lance Alf et sa veille réseaux quotidienne dès l'ouverture de session.
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={autostartBusy || !autostartTargetExists}
-                    onClick={handleToggleAutostart}
-                    className={`px-2.5 py-1 rounded border text-xs shrink-0 transition-colors disabled:opacity-50 ${
-                      autostartEnabled
-                        ? "border-emerald-500/60 bg-emerald-950/40 text-emerald-300"
-                        : "border-alf-border text-alf-muted hover:text-alf-text"
-                    }`}
-                  >
-                    {autostartEnabled ? "Activé" : "Désactivé"}
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-alf-border/60">
-                  <div>
-                    <div className="text-alf-text font-medium">
-                      Google Workspace (Drive, Sheets, Docs)
-                    </div>
-                    <div className="text-[11px] text-alf-muted">
-                      {googleConnected
-                        ? "Connecté via OAuth 2.0 (renouvellement auto)."
-                        : googleHasCreds
-                          ? "Credentials détectés : clique pour autoriser Alf."
-                          : "gdrive-credentials.json introuvable."}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={googleAuthBusy || !googleHasCreds}
-                    onClick={handleConnectGoogleWorkspace}
-                    className={`px-2.5 py-1 rounded border text-xs shrink-0 transition-colors disabled:opacity-50 ${
-                      googleConnected
-                        ? "border-emerald-500/60 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/40"
-                        : "border-blue-500/60 bg-blue-950/30 text-blue-300 hover:bg-blue-900/40"
-                    }`}
-                  >
-                    {googleConnected ? "Connecté ✓" : "🔗 Connecter"}
-                  </button>
-                </div>
               </div>
 
               {configFeedback && (
@@ -1339,6 +1220,76 @@ export default function App() {
                 </button>
               </div>
             </form>
+            )}
+
+            {settingsTab === "apparence" && (
+              <div className="p-3 rounded-lg border border-alf-border bg-alf-bg/60 flex items-center justify-between gap-2 text-xs">
+                <div>
+                  <div className="text-alf-text font-medium">
+                    Lancement au démarrage de Windows
+                  </div>
+                  <div className="text-[11px] text-alf-muted">
+                    Lance Alf et sa veille réseaux quotidienne dès l'ouverture de session.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={autostartBusy || !autostartTargetExists}
+                  onClick={handleToggleAutostart}
+                  className={`px-2.5 py-1 rounded border text-xs shrink-0 transition-colors disabled:opacity-50 ${
+                    autostartEnabled
+                      ? "border-emerald-500/60 bg-emerald-950/40 text-emerald-300"
+                      : "border-alf-border text-alf-muted hover:text-alf-text"
+                  }`}
+                >
+                  {autostartEnabled ? "Activé" : "Désactivé"}
+                </button>
+              </div>
+            )}
+
+            {settingsTab === "messagerie" && (
+              <div className="p-3 rounded-lg border border-alf-border bg-alf-bg/60 flex items-center justify-between gap-2 text-xs">
+                <div>
+                  <div className="text-alf-text font-medium">
+                    Google Workspace (Drive, Sheets, Docs)
+                  </div>
+                  <div className="text-[11px] text-alf-muted">
+                    {googleConnected
+                      ? "Connecté via OAuth 2.0 (renouvellement auto)."
+                      : googleHasCreds
+                        ? "Credentials détectés : clique pour autoriser Alf."
+                        : "gdrive-credentials.json introuvable."}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={googleAuthBusy || !googleHasCreds}
+                  onClick={handleConnectGoogleWorkspace}
+                  className={`px-2.5 py-1 rounded border text-xs shrink-0 transition-colors disabled:opacity-50 ${
+                    googleConnected
+                      ? "border-emerald-500/60 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/40"
+                      : "border-blue-500/60 bg-blue-950/30 text-blue-300 hover:bg-blue-900/40"
+                  }`}
+                >
+                  {googleConnected ? "Connecté ✓" : "🔗 Connecter"}
+                </button>
+              </div>
+            )}
+
+            {settingsTab !== "ia" && (
+              <div className="flex justify-end pt-2 border-t border-alf-border">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowConfigModal(false);
+                    setConfigFeedback(null);
+                  }}
+                  className="px-3 py-1.5 text-xs rounded border border-alf-border text-alf-muted hover:text-alf-text"
+                >
+                  Fermer
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

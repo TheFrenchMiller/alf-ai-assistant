@@ -1,12 +1,6 @@
 // Types partagés entre le serveur Express et l'interface React
 
-export type AlfMode =
-  | "general"
-  | "warmtv"
-  | "prospection"
-  | "dossiers"
-  | "reporting"
-  | "dev";
+export type AlfMode = string;
 
 export interface McpServerConfig {
   command: string;
@@ -81,6 +75,7 @@ export interface ServerStatus {
   id: string;
   connected: boolean;
   toolCount: number;
+  group?: "core" | "pro" | "community" | "extension";
   error?: string;
 }
 
