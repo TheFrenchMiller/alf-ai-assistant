@@ -144,7 +144,7 @@ export default function Sidebar({
       <div className="px-4 py-3.5 border-b border-alf-border space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-lg font-bold tracking-tight text-alf-text leading-none">
-            Alf 2.1.1
+            Alf 2.2.0
           </h1>
           {/* Switch rapide FR / EN */}
           <div

@@ -1,16 +1,17 @@
-# ⚡ Alf 2.1.1 — Local-First Autonomous AI Agent & Agency Operating System
+# ⚡ Alf 2.2.0 — Local-First Autonomous AI Agent & Extensible MCP Desktop Platform
 
-![Version](https://img.shields.io/badge/version-2.1.1-712882.svg?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-2.2.0-712882.svg?style=for-the-badge)
 ![Challenge](https://img.shields.io/badge/ASUS-Agent%20Computer%20Challenge-f59e0b.svg?style=for-the-badge)
 ![Stack](https://img.shields.io/badge/Tauri%20v2%20%7C%20Rust%20%7C%20React%2019-24C8D8.svg?style=for-the-badge)
-![Protocol](https://img.shields.io/badge/MCP-8%20Servers%20%C2%B7%2065%2B%20Tools-22C55E.svg?style=for-the-badge)
+![Protocol](https://img.shields.io/badge/MCP-8%20Core%20Servers%20%2B%20Auto%20Plugins-22C55E.svg?style=for-the-badge)
 ![Hardware](https://img.shields.io/badge/Edge%20AI-ASUS%20RTX%20%26%20NPU%20Ready-DC2626.svg?style=for-the-badge)
 ![QA](https://img.shields.io/badge/Tests-6%2F6%20Playwright%20%C2%B7%2011%2F11%20Security-10B981.svg?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=for-the-badge)
 
-> **Alf 2.1.1** is a **local-first, multimodal, voice-enabled autonomous desktop AI agent** (**8 MCP servers · 65+ tools · 6 AI personas · Bilingual FR/EN Studio UI**) built in real-world production for **The French Miller** (digital studio) and **WARM-TV** (rock/metal webzine), and engineered for **100% on-device offline AI inference** on **ASUS RTX / NPU** hardware.
+> **Alf 2.2.0** is a **local-first, extensible, multimodal, voice-enabled autonomous desktop AI agent** (**8 Core MCP servers · auto-loaded external plugin architecture · custom AI personas · native light/dark mode · Bilingual FR/EN Studio UI**) engineered for **100% on-device offline AI inference**.
 >
-> 👉 **[Download Windows x64 Standalone Installer (`Alf_2.1.1_x64-setup.exe`)](https://github.com/TheFrenchMiller/alf-ai-assistant/releases/tag/v2.1.1)** — launches out of the box in **ASUS Demo Mode** with **zero API key required**!
+> 🌐 **Official page & Pro Packs:** https://alf.thefrenchmiller.com  
+> 👉 **[Download Windows x64 Standalone Installer](https://github.com/TheFrenchMiller/alf-ai-assistant/releases)** — launches out of the box in **Demo Mode** with **zero API key required**!
 
 ---
 
@@ -72,7 +73,16 @@ flowchart TB
 
 ---
 
-## ✨ Key Features (v2.1.1)
+## ✨ Key Features (v2.2.0)
+
+### 🆕 What's New in v2.2.0
+- **Zero-Fork Plugin Micro-Hooks (`server/plugins-loader.ts`)**: Automatically discovers external MCP plugins in `%APPDATA%\Alf\plugins\*\plugin.json` (with NTFS junction `realpathSync` support) and dynamically registers `requiresValidation` and `untrustedOutput` security rules.
+- **Collapsible MCP Server Groups (`ActionPanel.tsx`)**: Organizes Core, Pro Packs, and Community & Extension servers into clean collapsible groups with vertical scrolling.
+- **4-Tab Persistent Memory Modal (`MemoryModal.tsx`)**: Separates *Identity & Voice*, *Directives & Rules*, *Ecosystem* (live MCP summary), and *Journal & Milestones*, plus optional full Markdown editing.
+- **Custom AI Personas (`server/personas.ts`)**: Create and delete local AI personas (`POST/DELETE /personas`) that layer on top of persistent memory, with generic built-in *Editorial & Media* labeling.
+- **6-Tab Settings Center (`SettingsExtraTab.tsx`)**: Cleanly isolated tabs (*AI & Voice*, *Profile & License*, *Appearance* with native **Light / Dark mode**, *Websites* multi-site WordPress with connection test, *Mail & Drive* local IMAP/SMTP config, and *Extensions & MCP* with anti-overlap guards for third-party MCP servers).
+- **SQLite Conversation Persistence (`server/conversations-db.ts`)**: Automatically stores threads using built-in `node:sqlite` (`0` extra dependency).
+- **Resilient Network Retry (`server/orchestrator.ts`)**: Automatic retry on transient `fetch failed`, `ECONNRESET`, `ETIMEDOUT`, and socket hang-up errors.
 
 ### 0. 🖥️ Hybrid Cloud ↔ 100% Local AI Engine & Live Hardware Telemetry
 - **Live GPU / VRAM / RAM Diagnostics (`GET /system/hardware`)**: Automatically detects NVIDIA (`nvidia-smi`) or AMD/Intel (`WMI`) GPUs, reports exact VRAM, and recommends the optimal local quantization/model tier directly in **`⚙ Paramètres`**.
