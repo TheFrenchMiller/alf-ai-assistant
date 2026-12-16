@@ -1,10 +1,9 @@
 # ⚡ Alf 2.2.1 — Local-First Autonomous AI Agent & Extensible MCP Desktop Platform
 
 ![Version](https://img.shields.io/badge/version-2.2.1-712882.svg?style=for-the-badge)
-![Challenge](https://img.shields.io/badge/ASUS-Agent%20Computer%20Challenge-f59e0b.svg?style=for-the-badge)
 ![Stack](https://img.shields.io/badge/Tauri%20v2%20%7C%20Rust%20%7C%20React%2019-24C8D8.svg?style=for-the-badge)
 ![Protocol](https://img.shields.io/badge/MCP-8%20Core%20Servers%20%2B%20Auto%20Plugins-22C55E.svg?style=for-the-badge)
-![Hardware](https://img.shields.io/badge/Edge%20AI-ASUS%20RTX%20%26%20NPU%20Ready-DC2626.svg?style=for-the-badge)
+![Hardware](https://img.shields.io/badge/Edge%20AI-Local%20GPU%20%26%20Colab%20Ready-DC2626.svg?style=for-the-badge)
 ![QA](https://img.shields.io/badge/Tests-6%2F6%20Playwright%20%C2%B7%2011%2F11%20Security-10B981.svg?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=for-the-badge)
 
@@ -28,7 +27,7 @@
 <p align="center">
   <img width="517" height="531" alt="Alf 2.1.1 Local AI, GPU Telemetry & Voice Settings" src="https://github.com/user-attachments/assets/e05ef537-9478-4211-9201-840db901eff8" />
   <br />
-  <em>Alf 2.1.1 — 3-Column Studio UI, Client Reporting Hub, Local AI / GPU Telemetry &amp; ASUS Demo Mode</em>
+  <em>Alf 2.1.1 — 3-Column Studio UI, Client Reporting Hub, Local AI / GPU Telemetry &amp; Built-in Demo Mode</em>
 </p>
 
 ---
@@ -50,7 +49,7 @@ flowchart TB
     ORCH["Orchestrator (Express 127.0.0.1 · TypeScript)<br/>6 Specialized Modes · Self-Updating Memory (memoriser_note) · Multi-Tool Loop"]
     SEC["Hardened Security Layer (11/11 Tests)<br/>Prompt Injection Sandbox · Human-in-the-Loop · Strict CORS · .env OS Guard"]
     VOICE["6.79x Faster Local Neural Voice<br/>Pipelined Pocket TTS · 8 Voices + safetensors Cloning · 0ms OS Mode"]
-    LLM["Hybrid Inference Layer<br/>1-Click Cloud Gemini <-> Local AI (Ollama / LM Studio / vLLM / ASUS RTX & NPU)"]
+    LLM["Hybrid Inference Layer<br/>1-Click Cloud Gemini <-> Local AI (Ollama / LM Studio / vLLM / Local GPU & Colab)"]
 
     MCP1["📧 mcp-email<br/>IMAP/SMTP · Press Kits"]
     MCP2["📊 mcp-analytics<br/>Zero-API CSV/Vision · SVG Dashboards"]
@@ -134,9 +133,9 @@ flowchart TB
   - **API Median Latency (`p50`)**: **`0.8–1.4 ms`** across all core routes
   - **Pocket TTS Time-To-First-Word**: **`1,152 ms`** vs `7,818 ms` blocking (**`6.79×` speedup**)
 
-### 7. ⚡ Built-In Standalone **ASUS Demo Mode** (Zero API Key Required!)
+### 7. ⚡ Built-In Standalone **Demo Mode** (Zero API Key Required!)
 Judges and evaluators can explore **the entire Alf v2.1.1 desktop experience in 30 seconds** without configuring any API keys, credentials, or local Drive folders:
-- Launches automatically in **Mode Démo ASUS** if no `GEMINI_API_KEY` is present (verified from `C:\Windows\Temp` with zero config).
+- Launches automatically in **Mode Démo** if no `GEMINI_API_KEY` is present (verified from `C:\Windows\Temp` with zero config).
 - Test guided scenarios in French or English (`FR | EN` top-left), open **`🏢 Clients & Reporting`** (*Studio Nova* demo SVG dashboard & A4 Stripe invoice), or explore **`🎯 Pipeline & Dossiers`** (editable demo CRM & Social Radar).
 
 ---
@@ -145,14 +144,14 @@ Judges and evaluators can explore **the entire Alf v2.1.1 desktop experience in 
 
 ### Option A — Instant Windows Installer (Recommended for Evaluators)
 1. Download **[`Alf_2.1.1_x64-setup.exe`](https://github.com/TheFrenchMiller/alf-ai-assistant/releases/tag/v2.1.1)** from GitHub Releases.
-2. Install & launch **Alf** — **ASUS Demo Mode** starts automatically with zero setup.
+2. Install & launch **Alf** — **Demo Mode** starts automatically with zero setup.
 
 ### Option B — Run & Verify from Source
 ```bash
 # 1. Install dependencies (Node.js 22+ / tested on Node.js 26)
 npm install
 
-# 2. Start the backend orchestrator (auto-enables ASUS Demo Mode if no API key is set)
+# 2. Start the backend orchestrator (auto-enables Demo Mode if no API key is set)
 npm run server
 
 # 3. In a second terminal, launch the UI (browser or native Tauri desktop app)
@@ -170,24 +169,24 @@ npm run eval:promptfoo  # Promptfoo LLM security & reliability evaluations
 
 ---
 
-## 🖥️ Hardware Alignment & Local AI Roadmap (ASUS Agent Computer Challenge)
+## 🖥️ Hardware Alignment & Local AI Roadmap
 
 Today, Alf's entire **tool execution layer, SQLite CRM/analytics databases, HTML/PDF dashboards, invoicing engine, and pipelined neural voice (`Pocket TTS`)** already run **100% locally** — while LLM reasoning currently falls back to cloud APIs due to a legacy **2 GB GTX 1050** VRAM ceiling.
 
-| Target ASUS Hardware | Local Workload Unlocked in Alf | Quantified Benefit |
+| Target Hardware / Offload | Local Workload Unlocked in Alf | Quantified Benefit |
 | :--- | :--- | :--- |
-| **ASUS PRIME GeForce RTX 5080 (16 GB GDDR7)** *(Developer)* | **Qwen 2.5 14B / Llama 3.1 8B + Pixtral / Qwen-VL** via `Ollama` / `vLLM` (TensorRT) + local `safetensors` TTS | 100% offline tool calling & multimodal vision, zero cloud API cost, full embargo privacy on press kits & client data |
-| **ASUS TURBO Radeon AI PRO R9700 (32 GB)** *(Advanced)* | **32B–70B quantized reasoning + concurrent Vision + Voice + multi-agent pipelines** locally | Zero latency on 65+ MCP tool orchestrations, simultaneous social-radar + reporting + code audit agents on-device |
+| **16 GB+ Dedicated GPU (NVIDIA RTX / AMD Radeon)** *(Local)* | **Qwen 2.5 14B / Llama 3.1 8B + Pixtral / Qwen-VL** via `Ollama` / `vLLM` (TensorRT) + local `safetensors` TTS | 100% offline tool calling & multimodal vision, zero cloud API cost, full embargo privacy on press kits & client data |
+| **24–32 GB GPU (Workstation / Google Colab L4 Offload)** *(Advanced)* | **32B–70B quantized reasoning + concurrent Vision + Voice + multi-agent pipelines** locally | Zero latency on 65+ MCP tool orchestrations, simultaneous social-radar + reporting + code audit agents on-device |
 
 - **Open-Core Community Vision**: Alf Core is licensed under **Apache 2.0** so freelancers, creatives, and agencies can clone, self-host, and adapt Alf to their own folders, branding, and workflows (see [`.env.example`](./.env.example)).
 
 ---
 
-## 🔒 Privacy & Contest Compliance
+## 🔒 Privacy & Security Compliance
 
 - Verified by `npm run test:security` (`11/11` passing): zero hardcoded secrets, API keys, credentials, or third-party personal data in the repository.
 - All user-specific profiles (`agency_billing_profile.json`, `clients_config.json`, SQLite `.db`, OAuth tokens, `.env`) are strictly gitignored and stored locally.
-- **Reproducible in 60 seconds** on any Windows machine via built-in **ASUS Demo Mode**.
+- **Reproducible in 60 seconds** on any Windows machine via built-in **Demo Mode**.
 
 ---
 
