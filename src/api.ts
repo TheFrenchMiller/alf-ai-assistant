@@ -800,20 +800,87 @@ export async function deleteProspectionProfileApi(
 }
 
 // --- Relations Presse ---
-export type PressCircle = "Local" | "Spécialisé" | "National";
-export type PressCampaignType = "musique" | "tournee" | "corporate";
+export const PRESS_CIRCLES = [
+  "Presse Papier Specialisee",
+  "Presse Generaliste & Culturelle",
+  "Fanzine & Presse Underground",
+  "Radio & Webradio Specialisee",
+  "Radio Generaliste & Publique",
+  "Radio Locale & Specialisee",
+  "Radio Campus / Universite",
+  "Reseau Ferarock",
+  "Television Regionale TNT",
+  "Media Francophone",
+  "Webzine Specialise",
+  "Webzine & WebTV",
+  "WebTV & YouTube",
+  "Podcast & Emission",
+  "Streamer & Chaine Twitch",
+  "Influenceur & Reseaux",
+  "Plateforme & Curateur Playlists",
+  "Reseau Professionnel & SMAC",
+  "Bar Rock Metal & Lieu Hybride",
+  "Disquaire & Distribution Physique",
+  "Marque & Brasserie Rock Metal",
+] as const;
+
+export type PressCircle = (typeof PRESS_CIRCLES)[number];
+export type PressCampaignType = "musique" | "tournee" | "festival" | "corporate";
+export type PressSupportFormat = "Le Diagnostic" | "La Mission" | "Le Fil Rouge";
+export type PressPole = "Culture & Musique" | "Missions Atypiques" | "Entreprises & Indépendants";
+export type PressVisualUsed = "Photo promo" | "Pochette" | "Vidéo" | "Aucun";
+export type PressEditionType = "Online" | "Print" | "Print + Online" | "Audio / Vidéo";
+export type PressTone = "Positif" | "Neutre" | "Négatif";
+export type PressClippingFormat =
+  | "Article"
+  | "Interview"
+  | "Portrait"
+  | "Avant-papier"
+  | "Chronique"
+  | "Radio"
+  | "Playlist"
+  | "Vidéo / Social"
+  | "Brève";
+export type GeoPresenceStatus = "Non testé" | "Non" | "En progression" | "Oui";
+export type PressEmailAccount = "thefrenchmiller" | "wearerockmetal" | "yahoo";
+export type PressEmailMode = "draft" | "smtp";
 export type PitchStatus = "À cibler" | "Brouillon" | "Pitché" | "Relancé" | "Intéressé" | "Publié" | "Décliné";
+
+export interface PressEmailLog {
+  id: string;
+  contactId: string;
+  media: string;
+  recipient: string;
+  cc?: string;
+  account: PressEmailAccount;
+  mode: PressEmailMode;
+  subject: string;
+  status: "ok" | "error";
+  detail: string;
+  sentAt: string;
+}
+
+export interface PressEmailAccountInfo {
+  id: PressEmailAccount;
+  label: string;
+  address: string;
+  configured: boolean;
+}
 
 export interface PressContact {
   id: string;
-  name: string;
+  category: string;
   media: string;
-  role: string;
+  support: string;
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  website: string;
   circle: PressCircle;
+  role: string;
   specialty: string;
   city: string;
-  email: string;
-  website: string;
   socialUrl: string;
   notes: string;
   updatedAt: string;
@@ -842,11 +909,64 @@ export interface PressClipping {
   media: string;
   circle: PressCircle;
   title: string;
-  format: "Article" | "Interview" | "Radio" | "Playlist" | "Vidéo / Social" | "Brève";
+  format: PressClippingFormat;
+  edition: PressEditionType;
   url: string;
   publishedAt: string;
   quote: string;
-  tone: "Positif" | "Neutre" | "Sensible";
+  tone: PressTone;
+  visualUsed: PressVisualUsed;
+  keyMessages: Array<"M1" | "M2" | "M3">;
+  spontaneous: boolean;
+  reach?: number;
+  interactions?: number;
+  notes?: string;
+}
+
+export interface PressReportData {
+  periodStart: string;
+  periodEnd: string;
+  supportFormat: PressSupportFormat;
+  pole: PressPole;
+  objective1: string;
+  objective2: string;
+  objective3: string;
+  executiveSummary: string;
+  targetContacts: number;
+  targetClippings: number;
+  targetPositiveVisualPct: number;
+  targetClicks: number;
+  targetBusinessGoal: string;
+  keyMessage1: string;
+  keyMessage2: string;
+  keyMessage3: string;
+  editorialLayoutNotes: string;
+  printCheckNotes: string;
+  spontaneousNotes: string;
+  tearSheetsArchiveUrl: string;
+  mediaLogosForEpk: string;
+  socialReuseNotes: string;
+  uniqueVisitors: string;
+  visitorsTrend: string;
+  referredClicks: string;
+  ctrPct: string;
+  bounceRatePct: string;
+  conversionRatePct: string;
+  shortVideoEngagement: string;
+  businessSignals: string;
+  geoQueries: string;
+  geoPresenceStatus: GeoPresenceStatus;
+  geoPresenceNotes: string;
+  geoAuthoritySources: string;
+  communityToneNotes: string;
+  moderationSlaNotes: string;
+  weakSignalsNotes: string;
+  methodologyScope: string;
+  measurementLimits: string;
+  whatWorkedBest: string;
+  nextStepsFollowup: string;
+  nextStepsEpk: string;
+  nextStepsRecycle: string;
 }
 
 export interface PressCampaign {
@@ -865,6 +985,8 @@ export interface PressCampaign {
   pitchStatuses: Record<string, PitchStatus>;
   deliverables: PressDeliverable[];
   clippings: PressClipping[];
+  emailLogs: PressEmailLog[];
+  report: PressReportData;
   updatedAt: string;
 }
 
@@ -942,5 +1064,55 @@ export async function auditPressTextApi(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, kind }),
   });
+  return res.json();
+}
+
+export async function importPressContactsCsvApi(csv: string): Promise<{
+  imported: number;
+  updated: number;
+  skipped: number;
+  total: number;
+  store: PressStore;
+}> {
+  const res = await fetch(`${API_BASE}/press/contacts/import-csv`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ csv }),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Échec import CSV.");
+  return res.json();
+}
+
+export async function getPressEmailAccountsApi(): Promise<{ accounts: PressEmailAccountInfo[] }> {
+  const res = await fetch(`${API_BASE}/press/email/accounts`);
+  if (!res.ok) return { accounts: [] };
+  return res.json();
+}
+
+export async function sendPressEmailBatchApi(
+  campaignId: string,
+  payload: {
+    contactIds: string[];
+    account: PressEmailAccount;
+    mode: PressEmailMode;
+    subjectTemplate: string;
+    bodyTemplate: string;
+    ccSecondaryEmails?: boolean;
+    markAsFollowup?: boolean;
+  }
+): Promise<{
+  ok: boolean;
+  sent: number;
+  failed: number;
+  skipped: number;
+  results: PressEmailLog[];
+  store: PressStore;
+}> {
+  const res = await fetch(`${API_BASE}/press/campaigns/${encodeURIComponent(campaignId)}/email-batch`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Échec de la salve d'emailing.");
   return res.json();
 }

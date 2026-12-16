@@ -3,20 +3,73 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import os from "os";
 import { dirname, join, resolve } from "path";
 
-export type PressCircle = "Local" | "Spécialisé" | "National";
-export type PressCampaignType = "musique" | "tournee" | "corporate";
-export type PitchStatus = "À cibler" | "Brouillon" | "Pitché" | "Relancé" | "Intéressé" | "Publié" | "Décliné";
+export const PRESS_CIRCLES = [
+  "Presse Papier Specialisee",
+  "Presse Generaliste & Culturelle",
+  "Fanzine & Presse Underground",
+  "Radio & Webradio Specialisee",
+  "Radio Generaliste & Publique",
+  "Radio Locale & Specialisee",
+  "Radio Campus / Universite",
+  "Reseau Ferarock",
+  "Television Regionale TNT",
+  "Media Francophone",
+  "Webzine Specialise",
+  "Webzine & WebTV",
+  "WebTV & YouTube",
+  "Podcast & Emission",
+  "Streamer & Chaine Twitch",
+  "Influenceur & Reseaux",
+  "Plateforme & Curateur Playlists",
+  "Reseau Professionnel & SMAC",
+  "Bar Rock Metal & Lieu Hybride",
+  "Disquaire & Distribution Physique",
+  "Marque & Brasserie Rock Metal",
+] as const;
+
+export type PressCircle = (typeof PRESS_CIRCLES)[number];
+export type PressCampaignType = "musique" | "tournee" | "festival" | "corporate";
+export type PressSupportFormat = "Le Diagnostic" | "La Mission" | "Le Fil Rouge";
+export type PressPole = "Culture & Musique" | "Missions Atypiques" | "Entreprises & Indépendants";
+export type PressVisualUsed = "Photo promo" | "Pochette" | "Vidéo" | "Aucun";
+export type PressEditionType = "Online" | "Print" | "Print + Online" | "Audio / Vidéo";
+export type PressTone = "Positif" | "Neutre" | "Négatif";
+export type PressClippingFormat =
+  | "Article"
+  | "Interview"
+  | "Portrait"
+  | "Avant-papier"
+  | "Chronique"
+  | "Radio"
+  | "Playlist"
+  | "Vidéo / Social"
+  | "Brève";
+export type GeoPresenceStatus = "Non testé" | "Non" | "En progression" | "Oui";
+export type PressEmailAccount = "thefrenchmiller" | "wearerockmetal" | "yahoo";
+export type PressEmailMode = "draft" | "smtp";
+export type PitchStatus =
+  | "À cibler"
+  | "Brouillon"
+  | "Pitché"
+  | "Relancé"
+  | "Intéressé"
+  | "Publié"
+  | "Décliné";
 
 export interface PressContact {
   id: string;
-  name: string;
-  media: string;
-  role: string;
+  category: string;      // Categorie
+  media: string;         // Nom du Media
+  support: string;       // Support
+  name: string;          // Contact / Redacteur
+  email: string;         // Email (peut contenir plusieurs emails séparés par /)
+  phone: string;         // Telephone
+  address: string;       // Adresse Postale
+  website: string;       // Site Web / Reseaux
   circle: PressCircle;
+  role: string;
   specialty: string;
   city: string;
-  email: string;
-  website: string;
   socialUrl: string;
   notes: string;
   updatedAt: string;
@@ -45,11 +98,78 @@ export interface PressClipping {
   media: string;
   circle: PressCircle;
   title: string;
-  format: "Article" | "Interview" | "Radio" | "Playlist" | "Vidéo / Social" | "Brève";
+  format: PressClippingFormat;
+  edition: PressEditionType;
   url: string;
   publishedAt: string;
   quote: string;
-  tone: "Positif" | "Neutre" | "Sensible";
+  tone: PressTone;
+  visualUsed: PressVisualUsed;
+  keyMessages: Array<"M1" | "M2" | "M3">;
+  spontaneous: boolean;
+  reach?: number;
+  interactions?: number;
+  notes?: string;
+}
+
+export interface PressReportData {
+  periodStart: string;
+  periodEnd: string;
+  supportFormat: PressSupportFormat;
+  pole: PressPole;
+  objective1: string;
+  objective2: string;
+  objective3: string;
+  executiveSummary: string;
+  targetContacts: number;
+  targetClippings: number;
+  targetPositiveVisualPct: number;
+  targetClicks: number;
+  targetBusinessGoal: string;
+  keyMessage1: string;
+  keyMessage2: string;
+  keyMessage3: string;
+  editorialLayoutNotes: string;
+  printCheckNotes: string;
+  spontaneousNotes: string;
+  tearSheetsArchiveUrl: string;
+  mediaLogosForEpk: string;
+  socialReuseNotes: string;
+  uniqueVisitors: string;
+  visitorsTrend: string;
+  referredClicks: string;
+  ctrPct: string;
+  bounceRatePct: string;
+  conversionRatePct: string;
+  shortVideoEngagement: string;
+  businessSignals: string;
+  geoQueries: string;
+  geoPresenceStatus: GeoPresenceStatus;
+  geoPresenceNotes: string;
+  geoAuthoritySources: string;
+  communityToneNotes: string;
+  moderationSlaNotes: string;
+  weakSignalsNotes: string;
+  methodologyScope: string;
+  measurementLimits: string;
+  whatWorkedBest: string;
+  nextStepsFollowup: string;
+  nextStepsEpk: string;
+  nextStepsRecycle: string;
+}
+
+export interface PressEmailLog {
+  id: string;
+  contactId: string;
+  media: string;
+  recipient: string;
+  cc?: string;
+  account: PressEmailAccount;
+  mode: PressEmailMode;
+  subject: string;
+  status: "ok" | "error";
+  detail: string;
+  sentAt: string;
 }
 
 export interface PressCampaign {
@@ -68,6 +188,8 @@ export interface PressCampaign {
   pitchStatuses: Record<string, PitchStatus>;
   deliverables: PressDeliverable[];
   clippings: PressClipping[];
+  emailLogs: PressEmailLog[];
+  report: PressReportData;
   updatedAt: string;
 }
 
@@ -89,14 +211,239 @@ function getPressStorePath(): string {
   return resolve(join(appData, "Alf", "data", "relations-presse.json"));
 }
 
+export function defaultPressReportData(type: PressCampaignType = "musique", targetDate = ""): PressReportData {
+  const pole: PressPole =
+    type === "corporate" ? "Entreprises & Indépendants" : "Culture & Musique";
+  return {
+    periodStart: targetDate ? shiftDateIso(targetDate, -90) : "",
+    periodEnd: targetDate ? shiftDateIso(targetDate, 30) : "",
+    supportFormat: "La Mission",
+    pole,
+    objective1: "",
+    objective2: "",
+    objective3: "",
+    executiveSummary: "",
+    targetContacts: 0,
+    targetClippings: 0,
+    targetPositiveVisualPct: 80,
+    targetClicks: 0,
+    targetBusinessGoal: "",
+    keyMessage1: "",
+    keyMessage2: "",
+    keyMessage3: "",
+    editorialLayoutNotes: "",
+    printCheckNotes: "",
+    spontaneousNotes: "",
+    tearSheetsArchiveUrl: "",
+    mediaLogosForEpk: "",
+    socialReuseNotes: "",
+    uniqueVisitors: "",
+    visitorsTrend: "",
+    referredClicks: "",
+    ctrPct: "",
+    bounceRatePct: "",
+    conversionRatePct: "",
+    shortVideoEngagement: "",
+    businessSignals: "",
+    geoQueries: "",
+    geoPresenceStatus: "Non testé",
+    geoPresenceNotes: "",
+    geoAuthoritySources: "",
+    communityToneNotes: "",
+    moderationSlaNotes: "",
+    weakSignalsNotes: "",
+    methodologyScope: "Veille manuelle, alertes médias, contrôle éditions print locales et données analytics.",
+    measurementLimits: "",
+    whatWorkedBest: "",
+    nextStepsFollowup: "",
+    nextStepsEpk: "",
+    nextStepsRecycle: "",
+  };
+}
+
+function normalizeClipping(raw: Partial<PressClipping>): PressClipping {
+  const validFormats: PressClippingFormat[] = [
+    "Article",
+    "Interview",
+    "Portrait",
+    "Avant-papier",
+    "Chronique",
+    "Radio",
+    "Playlist",
+    "Vidéo / Social",
+    "Brève",
+  ];
+  const validEditions: PressEditionType[] = ["Online", "Print", "Print + Online", "Audio / Vidéo"];
+  const validVisuals: PressVisualUsed[] = ["Photo promo", "Pochette", "Vidéo", "Aucun"];
+  const rawTone = String((raw as { tone?: string }).tone || "Positif");
+  const tone: PressTone =
+    rawTone === "Neutre"
+      ? "Neutre"
+      : rawTone === "Négatif" || rawTone === "Sensible"
+        ? "Négatif"
+        : "Positif";
+  const keyMessages = Array.isArray(raw.keyMessages)
+    ? raw.keyMessages.filter((m): m is "M1" | "M2" | "M3" => m === "M1" || m === "M2" || m === "M3")
+    : [];
+  const reachNum = raw.reach !== undefined && raw.reach !== null && String(raw.reach) !== "" ? Number(raw.reach) : undefined;
+  const interNum =
+    raw.interactions !== undefined && raw.interactions !== null && String(raw.interactions) !== ""
+      ? Number(raw.interactions)
+      : undefined;
+
+  return {
+    id: String(raw.id || "").trim() || `cl-${randomUUID().slice(0, 8)}`,
+    media: String(raw.media || "").trim(),
+    circle: inferCircleFromCategory(String(raw.circle || "")),
+    title: String(raw.title || "").trim(),
+    format: validFormats.includes(raw.format as PressClippingFormat)
+      ? (raw.format as PressClippingFormat)
+      : "Article",
+    edition: validEditions.includes(raw.edition as PressEditionType)
+      ? (raw.edition as PressEditionType)
+      : "Online",
+    url: String(raw.url || "").trim(),
+    publishedAt: String(raw.publishedAt || "").trim(),
+    quote: String(raw.quote || "").trim(),
+    tone,
+    visualUsed: validVisuals.includes(raw.visualUsed as PressVisualUsed)
+      ? (raw.visualUsed as PressVisualUsed)
+      : "Aucun",
+    keyMessages,
+    spontaneous: Boolean(raw.spontaneous),
+    reach: reachNum !== undefined && Number.isFinite(reachNum) && reachNum >= 0 ? reachNum : undefined,
+    interactions: interNum !== undefined && Number.isFinite(interNum) && interNum >= 0 ? interNum : undefined,
+    notes: String(raw.notes || "").trim() || undefined,
+  };
+}
+
+function normalizeReport(raw: Partial<PressReportData> | undefined, type: PressCampaignType, targetDate: string): PressReportData {
+  const base = defaultPressReportData(type, targetDate);
+  if (!raw) return base;
+  return {
+    ...base,
+    ...raw,
+    targetContacts: Number(raw.targetContacts ?? base.targetContacts) || 0,
+    targetClippings: Number(raw.targetClippings ?? base.targetClippings) || 0,
+    targetPositiveVisualPct: Number(raw.targetPositiveVisualPct ?? base.targetPositiveVisualPct) || 0,
+    targetClicks: Number(raw.targetClicks ?? base.targetClicks) || 0,
+  };
+}
+
+function normalizeCampaign(raw: Partial<PressCampaign>): PressCampaign {
+  const type: PressCampaignType = ["musique", "tournee", "festival", "corporate"].includes(String(raw.type))
+    ? (raw.type as PressCampaignType)
+    : "musique";
+  const targetDate = String(raw.targetDate || shiftDateIso("", 60));
+  return {
+    id: String(raw.id || "").trim() || `camp-${randomUUID().slice(0, 8)}`,
+    clientName: String(raw.clientName || "").trim(),
+    projectName: String(raw.projectName || "").trim(),
+    type,
+    targetDate,
+    city: String(raw.city || "").trim(),
+    epkUrl: String(raw.epkUrl || "").trim(),
+    listeningUrl: String(raw.listeningUrl || "").trim(),
+    pressContactName:
+      String(raw.pressContactName || "").trim() ||
+      "Erwan Meunier — The French Miller | Agence Digitale Rock & Pro",
+    pressContactEmail: String(raw.pressContactEmail || "").trim(),
+    pressContactPhone: String(raw.pressContactPhone || "").trim(),
+    milestones: Array.isArray(raw.milestones) ? raw.milestones : buildRetroplanning(targetDate, type),
+    pitchStatuses: raw.pitchStatuses || {},
+    deliverables: Array.isArray(raw.deliverables) ? raw.deliverables : [],
+    clippings: Array.isArray(raw.clippings) ? raw.clippings.map(normalizeClipping) : [],
+    emailLogs: Array.isArray(raw.emailLogs) ? raw.emailLogs : [],
+    report: normalizeReport(raw.report, type, targetDate),
+    updatedAt: raw.updatedAt || new Date().toISOString(),
+  };
+}
+
+function normalizeContact(raw: Partial<PressContact>): PressContact {
+  const category = String(raw.category || raw.specialty || "").trim();
+  const circle =
+    raw.circle && (PRESS_CIRCLES as readonly string[]).includes(raw.circle)
+      ? raw.circle
+      : inferCircleFromCategory(category || String(raw.circle || ""));
+  return {
+    id: String(raw.id || "").trim() || `pc-${randomUUID().slice(0, 8)}`,
+    category: category || circle,
+    media: String(raw.media || "").trim(),
+    support: String(raw.support || "").trim(),
+    name: String(raw.name || "").trim(),
+    email: String(raw.email || "").trim(),
+    phone: String(raw.phone || "").trim(),
+    address: String(raw.address || raw.city || "").trim(),
+    website: String(raw.website || "").trim(),
+    circle,
+    role: String(raw.role || "").trim(),
+    specialty: String(raw.specialty || category || circle).trim(),
+    city: String(raw.city || "").trim(),
+    socialUrl: String(raw.socialUrl || "").trim(),
+    notes: String(raw.notes || "").trim(),
+    updatedAt: raw.updatedAt || new Date().toISOString(),
+  };
+}
+
+export function inferCircleFromCategory(category: string): PressCircle {
+  const raw = String(category || "").trim();
+  if ((PRESS_CIRCLES as readonly string[]).includes(raw)) {
+    return raw as PressCircle;
+  }
+  const s = raw
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  // Match exact normalisé sur les 21 catégories du listing
+  for (const c of PRESS_CIRCLES) {
+    const cn = c
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    if (s === cn || (cn.length > 6 && s.startsWith(cn))) {
+      return c;
+    }
+  }
+
+  // Correspondances explicites (dont variantes pays Media Francophone & anciens cercles)
+  if (/media francophone|belgique|suisse|quebec|canada|luxembourg/.test(s)) return "Media Francophone";
+  if (/influenceur|reseaux/.test(s)) return "Influenceur & Reseaux";
+  if (/twitch|streamer/.test(s)) return "Streamer & Chaine Twitch";
+  if (/webzine.*webtv|webtv.*webzine/.test(s)) return "Webzine & WebTV";
+  if (/webtv|youtube/.test(s)) return "WebTV & YouTube";
+  if (/podcast|emission/.test(s)) return "Podcast & Emission";
+  if (/webzine/.test(s)) return "Webzine Specialise";
+  if (/marque|brasserie/.test(s)) return "Marque & Brasserie Rock Metal";
+  if (/television|tnt|tv /.test(s)) return "Television Regionale TNT";
+  if (/smac|reseau professionnel/.test(s)) return "Reseau Professionnel & SMAC";
+  if (/disquaire|distribution/.test(s)) return "Disquaire & Distribution Physique";
+  if (/playlist|curateur|plateforme/.test(s)) return "Plateforme & Curateur Playlists";
+  if (/bar |lieu hybride/.test(s)) return "Bar Rock Metal & Lieu Hybride";
+  if (/campus|universite/.test(s)) return "Radio Campus / Universite";
+  if (/ferarock/.test(s)) return "Reseau Ferarock";
+  if (/radio locale/.test(s)) return "Radio Locale & Specialisee";
+  if (/radio generaliste|radio publique|radio france/.test(s)) return "Radio Generaliste & Publique";
+  if (/radio|webradio/.test(s)) return "Radio & Webradio Specialisee";
+  if (/fanzine|underground/.test(s)) return "Fanzine & Presse Underground";
+  if (/presse generaliste|culturelle/.test(s)) return "Presse Generaliste & Culturelle";
+  if (/presse papier/.test(s)) return "Presse Papier Specialisee";
+
+  // Rétrocompatibilité anciens 4 cercles
+  if (s === "createur") return "Influenceur & Reseaux";
+  if (s === "local") return "Radio Locale & Specialisee";
+  if (s === "national") return "Presse Generaliste & Culturelle";
+  return "Webzine Specialise";
+}
+
 export function readPressStore(): PressStore {
   const p = getPressStorePath();
   if (!existsSync(p)) return { contacts: [], campaigns: [] };
   try {
     const parsed = JSON.parse(readFileSync(p, "utf-8")) as Partial<PressStore>;
     return {
-      contacts: Array.isArray(parsed.contacts) ? parsed.contacts : [],
-      campaigns: Array.isArray(parsed.campaigns) ? parsed.campaigns : [],
+      contacts: Array.isArray(parsed.contacts) ? parsed.contacts.map(normalizeContact) : [],
+      campaigns: Array.isArray(parsed.campaigns) ? parsed.campaigns.map(normalizeCampaign) : [],
     };
   } catch {
     return { contacts: [], campaigns: [] };
@@ -130,18 +477,28 @@ export function buildRetroplanning(targetDate: string, type: PressCampaignType):
           { offset: -60, label: "J-60", title: "Précommandes & relances médias spécialisés", detail: "Relances polies ciblées, exclusivités clip/avant-première, préparation des interviews." },
           { offset: -30, label: "J-30", title: "Presse locale & agendas culturels", detail: "Déclinaison hyperlocale avant sorties/concerts, accréditations et confirmations d'interviews." },
           { offset: 0, label: "Jour J", title: "Sortie officielle & activation sociale RP", detail: "Diffusion EPK actualisé, relais des premières retombées et contenus coulisses." },
-          { offset: 30, label: "J+30", title: "Revue de presse, Tear Sheets & bilan", detail: "Collecte des retombées, citations sourcées, bilan client 3 niveaux (éditorial, audience, GEO)." },
+          { offset: 30, label: "J+30", title: "Revue de presse, Tear Sheets & bilan", detail: "Collecte des retombées (print + online), citations sourcées, bilan client Déclaration de Barcelone & GEO." },
         ]
       : type === "tournee"
         ? [
             { offset: -90, label: "J-90", title: "Annonce tournée & presse spécialisée", detail: "Communiqué d'annonce de tournée + visuels scénographie + liens billetterie." },
-            { offset: -45, label: "J-45", title: "Ciblage hyperlocal par ville étape", detail: "PQR, radios locales, agendas culturels, fanzines locaux avec angle ancrage territorial." },
+            { offset: -45, label: "J-45", title: "Ciblage hyperlocal par ville étape", detail: "PQR, radios locales/Ferarock/Campus, agendas culturels, fanzines locaux." },
             { offset: -21, label: "J-21", title: "Relances interviews & accréditations", detail: "Proposer interviews téléphone/visio, captations live et accréditations photo/presse." },
             { offset: -7, label: "J-7", title: "Dernier rappel agendas & réseaux locaux", detail: "Rappel court (< 6 lignes) avec infos pratiques, horaire, première partie et billetterie." },
             { offset: 0, label: "Jour J", title: "Accueil presse & couverture live", detail: "Liste accréditations à l'entrée, captation extraits et relais stories/réseaux." },
             { offset: 14, label: "J+14", title: "Live reports & revue de presse", detail: "Partage des chroniques/photos live, archivage Tear Sheets et remerciements rédactions." },
           ]
-        : [
+        : type === "festival"
+          ? [
+              { offset: -150, label: "J-150", title: "Annonce programmation & presse spécialisée/nationale", detail: "Communiqué line-up, visuels affiche & photos HD JPEG, partenariats médias et ouverture billetterie." },
+              { offset: -90, label: "J-90", title: "Radios Ferarock / Campus, webzines & créateurs", detail: "Jeux concours places, annonces podcasts/YouTube/Twitch et relais SMAC / lieux partenaires." },
+              { offset: -60, label: "J-60", title: "Presse locale (PQR), TNT régionale & agendas", detail: "Angle hyperlocal : retombées territoire, groupes locaux programmés, démarches éco-responsables." },
+              { offset: -30, label: "J-30", title: "Accréditations presse/photo & planning interviews", detail: "Validation des demandes d'accréditation, créneaux d'interviews artistes/orga et envoi infos pratiques." },
+              { offset: -7, label: "J-7", title: "Dernier rappel médias & dispositif terrain", detail: "Rappel court (< 6 lignes), accès salle de presse, contacts jour J et liens dossier photos." },
+              { offset: 0, label: "Jour J", title: "Accueil presse, salle de presse & live social", detail: "Accueil journalistes/photographes, coordination interviews backstage et partage photos HD à chaud." },
+              { offset: 14, label: "J+14", title: "Live reports, Tear Sheets & bilan partenaires", detail: "Compilation revue de presse print/web/vidéo, citations EPK, chiffres billetterie et bilan Déclaration de Barcelone." },
+            ]
+          : [
             { offset: -60, label: "J-60", title: "Cadrage narratif & dossier presse", detail: "Définir l'angle factuel (5W + chiffres clés), visuels HD, porte-parole et One Sheet." },
             { offset: -30, label: "J-30", title: "Presse professionnelle (Trade) & embargos", detail: "Approche ciblée journalistes sectoriels et presse locale/régionale pertinente." },
             { offset: -14, label: "J-14", title: "Diffusion communiqué & pitchs courts", detail: "Envois personnalisés (< 8 lignes, zéro pièce jointe lourde) + disponibilités d'entretien." },
@@ -187,7 +544,7 @@ export function buildDeliverableTemplate(
         `${proj}, basé à ${city}, [passe par votre ville / publie son nouveau projet / annonce son lancement] le ${dateStr}. [Preuve factuelle vérifiée : sélection média, cap d'audience, collaboration notable] et [Prescripteur] l'a qualifié de « [citation courte] ».`,
         "",
         "Dites-moi si une interview ou un sujet vous intéresserait pour [Nom du média].",
-        "Liens directs vers les ressources ci-dessous (zéro pièce jointe lourde).",
+        "Liens directs vers l'écoute privée, le communiqué et les photos HD (JPEG Print/Web) ci-dessous, sans pièce jointe.",
         "",
         "Merci et belle journée,",
         contactName,
@@ -230,14 +587,16 @@ export function buildDeliverableTemplate(
         "- **Clip officiel / Vidéo phare :** [URL YouTube / Vimeo]",
         "- **Captation Live / Coulisses :** [URL]",
         "",
-        "## 3. Visuels HD libres de droits",
-        `- **Dossier Photos Presse :** ${epk}`,
-        "- Portraits verticaux (300 DPI + crédit photo obligatoire)",
-        "- Formats paysage (presse écrite & bannières web)",
-        "- Pochette HD & logo vectoriel (PNG transparent / SVG)",
+        "## 3. Gestion des images & Visuels HD (EPK / Newsroom)",
+        `- **Dossier Photos Presse / Newsroom (téléchargement direct 1 clic) :** ${epk}`,
+        "- **Photo promotionnelle la plus récente** affichée en premier (pose l'identité actuelle du projet)",
+        "- **Diaporama** de clichés complémentaires (scène, studio, portraits)",
+        "- **Téléchargement direct Print & Web** au format **JPEG** haute résolution, libre de droits presse (+ crédit photo obligatoire)",
+        "- **Pochettes d'albums** cliquables (vers les plateformes d'écoute) et **logos**",
         "",
         "## 4. Preuves éditoriales (Tear Sheets) & Chiffres vérifiés",
         "- « [Citation presse sourcée] » — *[Nom du média]*",
+        "- **Logos des médias** ayant couvert le projet (cliquables vers les articles)",
         "- Chiffres : [Streams, capacité salles, dates, clients]",
         "",
         "## 5. Crédits & Contact Presse",
@@ -247,7 +606,6 @@ export function buildDeliverableTemplate(
     };
   }
 
-  // kind === "communique" (3 modèles The French Miller)
   if (mode === "tournee") {
     return {
       title: `Communiqué Tournée / Concert — ${proj}`,
@@ -266,10 +624,45 @@ export function buildDeliverableTemplate(
         "",
         "INFORMATIONS PRATIQUES & MÉDIAS :",
         `• Accréditations presse & demandes d'interview : ${contactEmail}`,
-        `• EPK, captation live & photos HD libres de droits : ${epk}`,
+        `• EPK & captation live : ${epk}`,
         "• Billetterie : [URL]",
         "",
+        "VISUELS & DROITS D'UTILISATION (téléchargement direct Print & Web — format JPEG) :",
+        `• Photos de scène HD, photo promo récente & affiche de la tournée : ${epk}`,
+        "• Usage presse : visuels libres de droits pour annonce concert, agenda culturel et publication web/sociale (crédit : [Nom photographe]).",
+        "",
         `À propos de ${proj} : [Bio courte orientée scène en 3 lignes à la 3e personne].`,
+        "À propos de The French Miller : Agence Digitale Rock & Pro — Stratégie, Studio & Relations Presse (www.thefrenchmiller.com).",
+      ].join("\n"),
+    };
+  }
+
+  if (mode === "festival") {
+    return {
+      title: `Communiqué Festival — ${proj}`,
+      content: [
+        `POUR DIFFUSION IMMÉDIATE — ${city}, le ${today}`,
+        `Contact Presse : ${contactName}`,
+        `Web : www.thefrenchmiller.com | Email : ${contactEmail} | Tél : ${contactPhone}`,
+        "",
+        `${proj.toUpperCase()} DÉVOILE SA PROGRAMMATION : RENDEZ-VOUS À ${city.toUpperCase()} LE ${dateStr}`,
+        "",
+        `${city.toUpperCase()}, le ${today} — Le festival ${proj} revient à ${city} (lieu : [Nom du site / salle]) du [Date début] au [Date fin] (date clé : ${dateStr}) pour sa [N]e édition. Réunissant [Nombre] artistes et groupes répartis sur [Nombre] scènes, l'événement accueille notamment [Têtes d'affiche] aux côtés de la scène émergente régionale ([Artistes locaux]).`,
+        "",
+        `Pensé autour d'une ligne artistique dédiée au [genre / identité du festival], ${proj} associe concerts, [village associatif / brasserie artisanale / stands disquaires / animations] et accueil accessible dès [Prix] €. L'édition précédente avait rassemblé [Nombre] festivaliers.`,
+        "",
+        "« [Citation factuelle de la direction artistique ou de l'organisation expliquant les partis pris de cette édition] », indique [Prénom Nom, rôle].",
+        "",
+        "INFORMATIONS PRATIQUES & ACCRÉDITATIONS PRESSE :",
+        `• Demandes d'accréditations presse/photo & interviews : ${contactEmail} (clôture le [Date])`,
+        `• Dossier de presse, line-up & EPK : ${epk}`,
+        "• Billetterie & programme complet : [URL]",
+        "",
+        "VISUELS & DROITS D'UTILISATION (téléchargement direct Print & Web — format JPEG) :",
+        `• Affiche officielle, photos d'éditions précédentes & logos haute définition : ${epk}`,
+        "• Usage presse : visuels libres de droits pour illustration print, web, agendas et réseaux (crédit : [Nom photographe]).",
+        "",
+        `À propos de ${proj} : [Présentation factuelle en 3 lignes à la 3e personne : création, territoire, capacité, partenaires].`,
         "À propos de The French Miller : Agence Digitale Rock & Pro — Stratégie, Studio & Relations Presse (www.thefrenchmiller.com).",
       ].join("\n"),
     };
@@ -292,8 +685,12 @@ export function buildDeliverableTemplate(
         "« [Citation factuelle du dirigeant ou porte-parole sur les retombées attendues] », déclare [Prénom Nom, Titre]. Un dossier complet incluant [visuels, fiche technique, cas d'usage] est mis à la disposition des rédactions.",
         "",
         "RESSOURCES & DISPONIBILITÉS (zéro pièce jointe lourde) :",
-        `• Dossier de présentation & visuels HD : ${epk}`,
+        `• Dossier de présentation & Newsroom en ligne : ${epk}`,
         `• Demandes d'entretien : ${contactEmail} | ${contactPhone}`,
+        "",
+        "VISUELS & DROITS D'UTILISATION (téléchargement direct Print & Web — format JPEG) :",
+        `• Pack visuels HD (portraits dirigeants, visuels produit/projet, logos partenaires) : ${epk}`,
+        "• Usage presse : mise à disposition immédiate sans demande préalable pour illustration print, web et formats courts.",
         "",
         `À propos de ${proj} : [Présentation factuelle en 3 lignes à la 3e personne].`,
         "À propos de The French Miller : Agence Digitale Rock & Pro fondée par Erwan Meunier — Stratégie digitale, création de contenu et relations médias (www.thefrenchmiller.com).",
@@ -301,7 +698,6 @@ export function buildDeliverableTemplate(
     };
   }
 
-  // Default: Modèle 1 Sortie Musicale
   return {
     title: `Communiqué Sortie Musicale — ${proj}`,
     content: [
@@ -319,8 +715,12 @@ export function buildDeliverableTemplate(
       "",
       "LIENS DIRECTS (zéro pièce jointe) :",
       `• Écoute privée avant sortie (DISCO / Bandcamp) : ${listen}`,
-      "• Clip officiel / Vidéo : [URL YouTube]",
-      `• EPK & Photos HD libres de droits : ${epk}`,
+      "• Clip officiel / Vidéo (et extraits formats courts) : [URL YouTube]",
+      `• EPK complet : ${epk}`,
+      "",
+      "VISUELS & DROITS D'UTILISATION (téléchargement direct Print & Web — format JPEG) :",
+      `• Dossier / Newsroom Photos HD (photo promo récente, portrait, paysage, pochette) : ${epk}`,
+      "• Usage presse : visuels libres de droits pour illustration rédactionnelle et relais sociaux (crédit : [Nom photographe]).",
       "",
       `À propos de ${proj} : [Bio courte de 3 à 4 lignes à la 3e personne].`,
       "À propos de The French Miller : Agence Digitale Rock & Pro fondée par Erwan Meunier (25 ans d'expérience médias & musique — www.thefrenchmiller.com).",
@@ -413,28 +813,238 @@ export function auditPressText(text: string, kind: PressDeliverable["kind"] = "c
   return { score, wordCount: words, lineCount: nonEmptyLines, warnings, okChecks };
 }
 
+// --- Parseur CSV / TSV robuste (supporte guillemets multilignes, BOM, , / ; / \t, et saute les lignes de logo avant l'en-tête) ---
+function parseDelimitedRows(text: string, delimiter: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+  const clean = text.replace(/^\uFEFF/, "");
+
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (clean[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === delimiter) {
+        row.push(field.trim());
+        field = "";
+      } else if (ch === "\r") {
+        if (clean[i + 1] === "\n") i++;
+        row.push(field.trim());
+        rows.push(row);
+        row = [];
+        field = "";
+      } else if (ch === "\n") {
+        row.push(field.trim());
+        rows.push(row);
+        row = [];
+        field = "";
+      } else {
+        field += ch;
+      }
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field.trim());
+    rows.push(row);
+  }
+  return rows;
+}
+
+function normHeader(h: string): string {
+  return String(h || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function detectDelimiter(text: string): string {
+  const sample = text.replace(/^\uFEFF/, "").split(/\r?\n/).slice(0, 8).join("\n");
+  const counts = [
+    { d: "\t", n: (sample.match(/\t/g) || []).length },
+    { d: ";", n: (sample.match(/;/g) || []).length },
+    { d: ",", n: (sample.match(/,/g) || []).length },
+  ].sort((a, b) => b.n - a.n);
+  return counts[0].n > 0 ? counts[0].d : ",";
+}
+
+export function importPressContactsCsv(rawCsv: string): {
+  imported: number;
+  updated: number;
+  skipped: number;
+  total: number;
+  store: PressStore;
+} {
+  const delimiter = detectDelimiter(rawCsv);
+  const rows = parseDelimitedRows(rawCsv, delimiter);
+  if (rows.length === 0) throw new Error("Fichier CSV vide.");
+
+  // Repère la ligne d'en-tête (ex. ligne 1 ou ligne 2 si ligne 1 = bandeaux logo)
+  let headerIdx = -1;
+  for (let i = 0; i < Math.min(rows.length, 10); i++) {
+    const norms = rows[i].map(normHeader);
+    if (
+      norms.some((h) => h.includes("nom du media") || h === "media") &&
+      norms.some((h) => h.includes("categorie") || h.includes("email") || h.includes("support"))
+    ) {
+      headerIdx = i;
+      break;
+    }
+  }
+  if (headerIdx < 0) {
+    throw new Error(
+      "En-tête CSV introuvable. Colonnes attendues : Categorie, Nom du Media, Support, Contact / Redacteur, Email, Telephone, Adresse Postale, Site Web / Reseaux."
+    );
+  }
+
+  const headers = rows[headerIdx].map(normHeader);
+  const findCol = (...patterns: string[]) =>
+    headers.findIndex((h) => patterns.some((p) => h === p || h.includes(p)));
+
+  const colCat = findCol("categorie", "category");
+  const colMedia = findCol("nom du media", "media");
+  const colSupport = findCol("support");
+  const colContact = findCol("contact", "redacteur", "journaliste");
+  const colEmail = findCol("email", "mail");
+  const colPhone = findCol("telephone", "tel", "phone");
+  const colAddress = findCol("adresse postale", "adresse", "ville");
+  const colWeb = findCol("site web", "reseaux", "site", "url");
+
+  const store = readPressStore();
+  const contacts = [...store.contacts];
+  const indexByKey = new Map<string, number>();
+  contacts.forEach((c, idx) => {
+    const key = normHeader(c.media);
+    if (key) indexByKey.set(key, idx);
+  });
+
+  let imported = 0;
+  let updated = 0;
+  let skipped = 0;
+
+  for (let i = headerIdx + 1; i < rows.length; i++) {
+    const r = rows[i];
+    const media = colMedia >= 0 ? (r[colMedia] || "").trim() : "";
+    const name = colContact >= 0 ? (r[colContact] || "").trim() : "";
+    if (!media && !name) {
+      skipped++;
+      continue;
+    }
+    const category = colCat >= 0 ? (r[colCat] || "").trim() : "";
+    const support = colSupport >= 0 ? (r[colSupport] || "").trim() : "";
+    const email = colEmail >= 0 ? (r[colEmail] || "").trim() : "";
+    const phone = colPhone >= 0 ? (r[colPhone] || "").trim() : "";
+    const address = colAddress >= 0 ? (r[colAddress] || "").trim() : "";
+    const website = colWeb >= 0 ? (r[colWeb] || "").trim() : "";
+
+    const key = normHeader(media || name);
+    const existingIdx = indexByKey.get(key);
+    const now = new Date().toISOString();
+
+    if (existingIdx !== undefined) {
+      const prev = contacts[existingIdx];
+      contacts[existingIdx] = normalizeContact({
+        ...prev,
+        category: category || prev.category,
+        media: media || prev.media,
+        support: support || prev.support,
+        name: name || prev.name,
+        email: email || prev.email,
+        phone: phone || prev.phone,
+        address: address || prev.address,
+        website: website || prev.website,
+        circle: category ? inferCircleFromCategory(category) : prev.circle,
+        updatedAt: now,
+      });
+      updated++;
+    } else {
+      const created = normalizeContact({
+        category,
+        media,
+        support,
+        name,
+        email,
+        phone,
+        address,
+        website,
+        circle: inferCircleFromCategory(category),
+        updatedAt: now,
+      });
+      contacts.push(created);
+      indexByKey.set(key, contacts.length - 1);
+      imported++;
+    }
+  }
+
+  const saved = savePressStore({ ...store, contacts });
+  return { imported, updated, skipped, total: saved.contacts.length, store: saved };
+}
+
+function csvCell(val: unknown): string {
+  const s = String(val ?? "");
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function exportPressContactsCsv(contacts: PressContact[]): string {
+  const header = [
+    "Categorie",
+    "Nom du Media",
+    "Support",
+    "Contact / Redacteur",
+    "Email",
+    "Telephone",
+    "Adresse Postale",
+    "Site Web / Reseaux",
+  ];
+  const lines = [header.join(";")];
+  for (const c of contacts) {
+    lines.push(
+      [
+        c.category || c.specialty,
+        c.media,
+        c.support,
+        c.name,
+        c.email,
+        c.phone,
+        c.address || c.city,
+        c.website || c.socialUrl,
+      ]
+        .map(csvCell)
+        .join(";")
+    );
+  }
+  return "\uFEFF" + lines.join("\r\n");
+}
+
 export function upsertPressContact(input: Partial<PressContact>): PressStore {
   const store = readPressStore();
   const name = String(input.name || "").trim();
   const media = String(input.media || "").trim();
-  if (!name && !media) throw new Error("Indique au moins le nom du contact ou du média.");
+  if (!name && !media) throw new Error("Indique au moins le nom du média ou du contact.");
   const id = String(input.id || "").trim() || `pc-${randomUUID().slice(0, 8)}`;
   const idx = store.contacts.findIndex((c) => c.id === id);
-  const existing = idx >= 0 ? store.contacts[idx] : null;
-  const contact: PressContact = {
+  const existing = idx >= 0 ? store.contacts[idx] : undefined;
+  const contact = normalizeContact({
+    ...existing,
+    ...input,
     id,
-    name: name || existing?.name || "",
-    media: media || existing?.media || "",
-    role: input.role !== undefined ? String(input.role).trim() : existing?.role || "Journaliste / Rédacteur",
-    circle: (["Local", "Spécialisé", "National"].includes(String(input.circle)) ? input.circle : existing?.circle || "Spécialisé") as PressCircle,
-    specialty: input.specialty !== undefined ? String(input.specialty).trim() : existing?.specialty || "",
-    city: input.city !== undefined ? String(input.city).trim() : existing?.city || "",
-    email: input.email !== undefined ? String(input.email).trim() : existing?.email || "",
-    website: input.website !== undefined ? String(input.website).trim() : existing?.website || "",
-    socialUrl: input.socialUrl !== undefined ? String(input.socialUrl).trim() : existing?.socialUrl || "",
-    notes: input.notes !== undefined ? String(input.notes).trim() : existing?.notes || "",
     updatedAt: new Date().toISOString(),
-  };
+  });
   const contacts = [...store.contacts];
   if (idx >= 0) contacts[idx] = contact;
   else contacts.unshift(contact);
@@ -454,7 +1064,7 @@ export function upsertPressCampaign(input: Partial<PressCampaign>): { store: Pre
   const id = String(input.id || "").trim() || `camp-${randomUUID().slice(0, 8)}`;
   const idx = store.campaigns.findIndex((c) => c.id === id);
   const existing = idx >= 0 ? store.campaigns[idx] : null;
-  const type = (["musique", "tournee", "corporate"].includes(String(input.type)) ? input.type : existing?.type || "musique") as PressCampaignType;
+  const type = (["musique", "tournee", "festival", "corporate"].includes(String(input.type)) ? input.type : existing?.type || "musique") as PressCampaignType;
   const targetDate = input.targetDate !== undefined ? String(input.targetDate) : existing?.targetDate || shiftDateIso("", 60);
 
   const campaign: PressCampaign = {
@@ -474,7 +1084,15 @@ export function upsertPressCampaign(input: Partial<PressCampaign>): { store: Pre
       : existing?.milestones || buildRetroplanning(targetDate, type),
     pitchStatuses: input.pitchStatuses || existing?.pitchStatuses || {},
     deliverables: Array.isArray(input.deliverables) ? input.deliverables : existing?.deliverables || [],
-    clippings: Array.isArray(input.clippings) ? input.clippings : existing?.clippings || [],
+    clippings: Array.isArray(input.clippings)
+      ? input.clippings.map(normalizeClipping)
+      : existing?.clippings || [],
+    emailLogs: Array.isArray(input.emailLogs) ? input.emailLogs : existing?.emailLogs || [],
+    report: normalizeReport(
+      input.report ? { ...(existing?.report || defaultPressReportData(type, targetDate)), ...input.report } : existing?.report,
+      type,
+      targetDate
+    ),
     updatedAt: new Date().toISOString(),
   };
 
@@ -518,27 +1136,677 @@ export function generateCampaignDeliverable(
   return { store: savePressStore({ ...store, campaigns }), deliverable };
 }
 
+export interface PressReportMetrics {
+  pitchedCount: number;
+  totalContacts: number;
+  totalClippings: number;
+  positiveCount: number;
+  neutralCount: number;
+  negativeCount: number;
+  positivePct: number;
+  withVisualCount: number;
+  textOnlyCount: number;
+  visualPct: number;
+  spontaneousCount: number;
+  printCount: number;
+  onlineCount: number;
+  totalReach: number;
+  totalInteractions: number;
+  keyMessageCounts: Record<"M1" | "M2" | "M3", { count: number; pct: number }>;
+  byCircle: Array<{
+    circle: PressCircle;
+    count: number;
+    pos: number;
+    neu: number;
+    neg: number;
+    formats: string[];
+  }>;
+}
+
+export function computePressReportMetrics(
+  campaign: PressCampaign,
+  contacts: PressContact[]
+): PressReportMetrics {
+  const clippings = campaign.clippings || [];
+  const pitchedCount = Object.values(campaign.pitchStatuses || {}).filter((s) => s !== "À cibler").length;
+  const totalClippings = clippings.length;
+  const positiveCount = clippings.filter((c) => c.tone === "Positif").length;
+  const neutralCount = clippings.filter((c) => c.tone === "Neutre").length;
+  const negativeCount = clippings.filter((c) => c.tone === "Négatif").length;
+  const positivePct = totalClippings ? Math.round((positiveCount / totalClippings) * 100) : 0;
+
+  const withVisualCount = clippings.filter((c) => c.visualUsed && c.visualUsed !== "Aucun").length;
+  const textOnlyCount = totalClippings - withVisualCount;
+  const visualPct = totalClippings ? Math.round((withVisualCount / totalClippings) * 100) : 0;
+
+  const spontaneousCount = clippings.filter((c) => c.spontaneous).length;
+  const printCount = clippings.filter((c) => c.edition === "Print" || c.edition === "Print + Online").length;
+  const onlineCount = clippings.filter((c) => c.edition !== "Print").length;
+  const totalReach = clippings.reduce((acc, c) => acc + (Number(c.reach) || 0), 0);
+  const totalInteractions = clippings.reduce((acc, c) => acc + (Number(c.interactions) || 0), 0);
+
+  const kmCount = (code: "M1" | "M2" | "M3") => {
+    const count = clippings.filter((c) => (c.keyMessages || []).includes(code)).length;
+    return { count, pct: totalClippings ? Math.round((count / totalClippings) * 100) : 0 };
+  };
+
+  const byCircle = PRESS_CIRCLES.map((circle) => {
+    const list = clippings.filter((c) => c.circle === circle);
+    const fmtCounts = new Map<string, number>();
+    for (const item of list) fmtCounts.set(item.format, (fmtCounts.get(item.format) || 0) + 1);
+    const formats = Array.from(fmtCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([f]) => f);
+    return {
+      circle,
+      count: list.length,
+      pos: list.filter((c) => c.tone === "Positif").length,
+      neu: list.filter((c) => c.tone === "Neutre").length,
+      neg: list.filter((c) => c.tone === "Négatif").length,
+      formats,
+    };
+  })
+    .filter((entry) => entry.count > 0)
+    .sort((a, b) => b.count - a.count);
+
+  return {
+    pitchedCount,
+    totalContacts: contacts.length,
+    totalClippings,
+    positiveCount,
+    neutralCount,
+    negativeCount,
+    positivePct,
+    withVisualCount,
+    textOnlyCount,
+    visualPct,
+    spontaneousCount,
+    printCount,
+    onlineCount,
+    totalReach,
+    totalInteractions,
+    keyMessageCounts: {
+      M1: kmCount("M1"),
+      M2: kmCount("M2"),
+      M3: kmCount("M3"),
+    },
+    byCircle,
+  };
+}
+
+function fmtNum(n: number): string {
+  return n.toLocaleString("fr-FR");
+}
+
+function mdCell(s: string | undefined): string {
+  return String(s || "—").replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim() || "—";
+}
+
 export function exportPressReportMarkdown(campaign: PressCampaign, contacts: PressContact[]): string {
-  const pitchedCount = Object.values(campaign.pitchStatuses).filter((s) => s !== "À cibler").length;
-  const lines = [
-    `# Bilan Relations Presse — ${campaign.projectName}`,
+  const m = computePressReportMetrics(campaign, contacts);
+  const r = normalizeReport(campaign.report, campaign.type, campaign.targetDate);
+  const periodLabel =
+    r.periodStart || r.periodEnd
+      ? `Du ${r.periodStart || "—"} au ${r.periodEnd || "—"}`
+      : `Date clé : ${campaign.targetDate || "—"}`;
+  const clicksRealized = r.referredClicks || (m.totalInteractions > 0 ? fmtNum(m.totalInteractions) : "—");
+  const reachDisplay = r.uniqueVisitors || (m.totalReach > 0 ? fmtNum(m.totalReach) : "—");
+  const spontaneousList = campaign.clippings.filter((c) => c.spontaneous).map((c) => c.media);
+  const printList = campaign.clippings
+    .filter((c) => c.edition === "Print" || c.edition === "Print + Online")
+    .map((c) => `${c.media} (${c.publishedAt || "—"})`);
+
+  return [
+    `# Bilan de Campagne RP & Revue de Presse — ${campaign.clientName || campaign.projectName}`,
     "",
-    `- **Client :** ${campaign.clientName}`,
-    `- **Type :** ${campaign.type} | **Date clé :** ${campaign.targetDate} | **Ville :** ${campaign.city || "—"}`,
-    `- **Contacts sollicités :** ${pitchedCount} / ${contacts.length} | **Retombées publiées :** ${campaign.clippings.length}`,
-    `- **EPK :** ${campaign.epkUrl || "—"} | **Écoute / Dossier :** ${campaign.listeningUrl || "—"}`,
+    `**Campagne :** ${campaign.projectName}${campaign.city ? ` (${campaign.city})` : ""}`,
+    `**Période couverte :** ${periodLabel}`,
+    `**Type d'accompagnement :** ${r.supportFormat}`,
+    `**Pôle :** ${r.pole}`,
+    `**Rédigé par :** ${campaign.pressContactName || "Erwan Meunier — The French Miller | Agence Digitale Rock & Pro"}`,
     "",
-    "## Rétroplanning",
-    ...campaign.milestones.map((m) => `- [${m.done ? "x" : " "}] **${m.offsetLabel}** (${m.date}) — ${m.title}`),
+    "---",
     "",
-    "## Revue de presse & Retombées (Tear Sheets)",
+    "## 1. Synthèse stratégique et atteinte des objectifs",
+    "",
+    "> *Méthodologie (Déclaration de Barcelone) : évaluation sans EVP brute, centrée sur la qualité éditoriale, la reprise des messages clés, les résultats (outcomes) et l'impact réel sur l'activité.*",
+    "",
+    "### Objectifs initiaux de la campagne",
+    `* **Objectif 1 (Notoriété / Cibles) :** ${r.objective1 || "Non renseigné"}`,
+    `* **Objectif 2 (Messages clés) :** ${r.objective2 || "Non renseigné"}`,
+    `* **Objectif 3 (Impact / Conversion) :** ${r.objective3 || "Non renseigné"}`,
+    "",
+    "### Résumé exécutif des résultats",
+    r.executiveSummary ||
+      `${m.totalClippings} retombée(s) validée(s) suite à ${m.pitchedCount} média(s)/créateur(s) ciblé(s), avec ${m.positivePct} % de tonalité positive et ${m.visualPct} % de reprise des visuels officiels.`,
+    "",
+    "| Niveau d'évaluation | Indicateur suivi | Objectif fixé | Réalisé | Écart / Commentaire |",
+    "| :--- | :--- | :--- | :--- | :--- |",
+    `| **Productions (*Outputs*)** | Médias et créateurs contactés (ciblage personnalisé) | ${r.targetContacts || "—"} | ${m.pitchedCount} (sur ${m.totalContacts} en base) | ${r.targetContacts ? `${m.pitchedCount - r.targetContacts >= 0 ? "+" : ""}${m.pitchedCount - r.targetContacts}` : "Ciblage personnalisé"} |`,
+    `| **Exposition (*Earned Media*)** | Nombre total de retombées validées | ${r.targetClippings || "—"} | ${m.totalClippings} | ${m.printCount} print · ${m.onlineCount} online/audio · ${m.spontaneousCount} spontanée(s) |`,
+    `| **Qualité éditoriale & visuelle** | Part des retombées positives & reprises avec visuel officiel | ${r.targetPositiveVisualPct ? `${r.targetPositiveVisualPct} %` : "—"} | ${m.positivePct} % pos. · ${m.visualPct} % visuels | ${m.withVisualCount}/${m.totalClippings} avec visuel officiel |`,
+    `| **Résultats (*Outcomes*)** | Trafic référé / clics vers EPK, écoutes ou billetterie | ${r.targetClicks ? fmtNum(r.targetClicks) : "—"} | ${mdCell(clicksRealized)} | ${m.totalReach > 0 ? `Portée cumulée estimée : ${fmtNum(m.totalReach)}` : "Suivi analytics"} |`,
+    `| **Impact organisationnel** | Signaux business (billetterie, précommandes, leads) | ${mdCell(r.targetBusinessGoal)} | ${mdCell(r.businessSignals)} | Corrélation dates clés |`,
+    "",
+    "---",
+    "",
+    "## 2. Analyse quantitative et qualitative des retombées",
+    "",
+    "### 2.1. Répartition par cercle / catégorie médiatique et format",
+    "",
+    "| Cercle / Catégorie média | Nombre de retombées | Formats dominants | Tonalité (Pos. / Neu. / Nég.) |",
+    "| :--- | ---: | :--- | :---: |",
+    ...(m.byCircle.length === 0
+      ? ["| _Aucune retombée enregistrée_ | 0 | — | 0 / 0 / 0 |"]
+      : m.byCircle.map(
+          (row) =>
+            `| **${row.circle}** | ${row.count} | ${row.formats.join(", ") || "—"} | ${row.pos} / ${row.neu} / ${row.neg} |`
+        )),
+    `| **TOTAL** | **${m.totalClippings}** | — | **${m.positiveCount} / ${m.neutralCount} / ${m.negativeCount}** |`,
+    "",
+    "### 2.2. Reprise des messages clés et exposition visuelle",
+    `* **Message clé n°1 (M1) :** ${r.keyMessage1 ? `« ${r.keyMessage1} »` : "_Non défini_"} → Repris dans **${m.keyMessageCounts.M1.count}** retombée(s) (**${m.keyMessageCounts.M1.pct} %**).`,
+    `* **Message clé n°2 (M2) :** ${r.keyMessage2 ? `« ${r.keyMessage2} »` : "_Non défini_"} → Repris dans **${m.keyMessageCounts.M2.count}** retombée(s) (**${m.keyMessageCounts.M2.pct} %**).`,
+    `* **Message clé n°3 (M3) :** ${r.keyMessage3 ? `« ${r.keyMessage3} »` : "_Non défini_"} → Repris dans **${m.keyMessageCounts.M3.count}** retombée(s) (**${m.keyMessageCounts.M3.pct} %**).`,
+    "* **Exposition visuelle & gestion des images :**",
+    `  * **Taux de reprise des visuels officiels :** **${m.withVisualCount}** retombée(s) sur **${m.totalClippings}** (**${m.visualPct} %**) ont publié les photos presse JPEG, pochettes ou extraits vidéo de l'EPK (vs ${m.textOnlyCount} texte(s) seul(s)).`,
+    `  * **Qualité de mise en page éditoriale :** ${r.editorialLayoutNotes || "Non renseigné."}`,
+    "",
+    "---",
+    "",
+    "## 3. Revue de presse détaillée (*Tear Sheets* & Liens)",
+    "",
+    "### 3.1. Tableau consolidé des retombées",
     ...(campaign.clippings.length === 0
       ? ["_Aucune retombée enregistrée pour le moment._"]
-      : campaign.clippings.map(
-          (cl) =>
-            `- **${cl.media}** (${cl.circle} · ${cl.format} · ${cl.publishedAt || "—"} · ${cl.tone}) — [${cl.title}](${cl.url || "#"})${cl.quote ? `\n  > « ${cl.quote} »` : ""}`
-        )),
+      : [
+          "| Date | Média / Créateur | Cercle | Format (Édition) | Titre / Angle retenu | Tonalité | Visuel | Messages | Portée / Clics | Lien / Archive |",
+          "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
+          ...campaign.clippings.map((cl) => {
+            const metricsCell =
+              cl.reach || cl.interactions
+                ? `${cl.reach ? `${fmtNum(cl.reach)} port.` : ""}${cl.reach && cl.interactions ? " · " : ""}${cl.interactions ? `${fmtNum(cl.interactions)} int.` : ""}`
+                : "—";
+            const linkCell = cl.url
+              ? /^https?:\/\//i.test(cl.url)
+                ? `[Ouvrir](${cl.url})`
+                : mdCell(cl.url)
+              : "—";
+            return `| ${mdCell(cl.publishedAt)} | ${mdCell(cl.media)}${cl.spontaneous ? " *(spont.)*" : ""} | ${cl.circle} | ${cl.format} (${cl.edition}) | ${mdCell(cl.title)} | ${cl.tone} | ${cl.visualUsed} | ${(cl.keyMessages || []).join(", ") || "—"} | ${metricsCell} | ${linkCell} |`;
+          }),
+        ]),
     "",
+    "### 3.2. Morceaux choisis et citations presse (prêts pour l'EPK)",
+    ...(campaign.clippings.filter((c) => c.quote).length === 0
+      ? ["_Aucune citation enregistrée._"]
+      : campaign.clippings
+          .filter((c) => c.quote)
+          .flatMap((c) => [`> « ${c.quote} »`, `> — **${c.media}**, ${c.publishedAt || "—"}`, ""])),
+    "",
+    "### 3.3. Vérification des éditions *Print* et retombées spontanées",
+    `* **Contrôle *Print* vs *Online* :** ${r.printCheckNotes || (printList.length ? printList.join(", ") : "Aucune édition papier renseignée.")}`,
+    `* **Reprises spontanées / sans réponse préalable :** ${r.spontaneousNotes || (spontaneousList.length ? spontaneousList.join(", ") : "Aucune reprise spontanée signalée.")}`,
+    "",
+    "### 3.4. Archivage visuel (*Tear Sheets*, logos médias & exploitation sociale)",
+    `* **Captures et scans haute définition :** ${r.tearSheetsArchiveUrl || "Non renseigné."}`,
+    `* **Logos des médias à intégrer à l'EPK :** ${r.mediaLogosForEpk || "Non renseigné."}`,
+    `* **Réutilisation des visuels sur les réseaux sociaux :** ${r.socialReuseNotes || "Non renseigné."}`,
+    "",
+    "---",
+    "",
+    "## 4. Impact digital, médias sociaux et visibilité IA (GEO)",
+    "",
+    "### 4.1. Performance des relais digitaux et conversion",
+    "| Indicateur | Valeur observée | Tendance / Notes |",
+    "| :--- | :--- | :--- |",
+    `| **Visiteurs uniques (*Reach*) / Portée cumulée** | ${mdCell(reachDisplay)} | ${mdCell(r.visitorsTrend)} |`,
+    `| **Trafic référé / Clics campagne** | ${mdCell(clicksRealized)} | Liens EPK, écoutes, billetterie |`,
+    `| **Taux de clics (*CTR*)** | ${mdCell(r.ctrPct)} | Liens médias / campagne |`,
+    `| **Taux de rebond (*Bounce rate*)** | ${mdCell(r.bounceRatePct)} | Site officiel / EPK |`,
+    `| **Taux de conversion (*CONV*)** | ${mdCell(r.conversionRatePct)} | Précommande, billet, contact |`,
+    `| **Engagement formats courts** *(Reels, TikTok, Shorts)* | ${mdCell(r.shortVideoEngagement)} | Extraits vidéo & coulisses |`,
+    "",
+    "### 4.2. Empreinte sur les moteurs d'intelligence artificielle (GEO)",
+    `* **Requêtes prioritaires testées :** ${r.geoQueries || "Non renseigné."}`,
+    `* **Présence et citations dans les réponses IA :** **${r.geoPresenceStatus}**${r.geoPresenceNotes ? ` — ${r.geoPresenceNotes}` : ""}`,
+    `* **Sources faisant autorité identifiées :** ${r.geoAuthoritySources || "Non renseigné."}`,
+    "",
+    "---",
+    "",
+    "## 5. Veille, signaux faibles et e-réputation",
+    `* **Tonalité des échanges communautaires :** ${r.communityToneNotes || "Non renseigné."}`,
+    `* **Temps de réponse et modération (SLA < 48h / < 12h / < 1h) :** ${r.moderationSlaNotes || "Non renseigné."}`,
+    `* **Signaux faibles ou sujets sensibles détectés :** ${r.weakSignalsNotes || "Aucun signal sensible."}`,
+    "",
+    "---",
+    "",
+    "## 6. Transparence méthodologique et retour d'expérience",
+    `* **Périmètre et méthode de collecte (Principe 7 Barcelone) :** ${r.methodologyScope || "Non renseigné."}`,
+    `* **Limites éventuelles de la mesure :** ${r.measurementLimits || "Non renseigné."}`,
+    "",
+    "### Ce qui a le mieux fonctionné (À capitaliser)",
+    r.whatWorkedBest || "- À compléter en clôture de campagne.",
+    "",
+    "### Points d'amélioration et recommandations pour la suite",
+    `1. **Relances à court terme (J+15 / J+30) :** ${r.nextStepsFollowup || "À définir."}`,
+    `2. **Mise à jour de l'EPK :** ${r.nextStepsEpk || "Intégrer les nouvelles citations, tear sheets et logos médias cliquables."}`,
+    `3. **Contenus et visuels à recycler :** ${r.nextStepsRecycle || "Décliner les interviews et photos presse en formats courts (Reels, TikTok, Shorts)."}`,
+    "",
+    "---",
+    "",
+    "**The French Miller | Agence Digitale Rock & Pro**  ",
+    "Erwan Meunier — `https://www.thefrenchmiller.com/`  ",
+    "*« À Chacun sa Lumière ! »*",
+  ].join("\n");
+}
+
+function escHtml(val: unknown): string {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+export function exportPressReportHtml(campaign: PressCampaign, contacts: PressContact[]): string {
+  const m = computePressReportMetrics(campaign, contacts);
+  const r = normalizeReport(campaign.report, campaign.type, campaign.targetDate);
+  const periodLabel =
+    r.periodStart || r.periodEnd
+      ? `Du ${r.periodStart || "—"} au ${r.periodEnd || "—"}`
+      : `Date clé : ${campaign.targetDate || "—"}`;
+  const clicksRealized = r.referredClicks || (m.totalInteractions > 0 ? fmtNum(m.totalInteractions) : "—");
+  const reachDisplay = r.uniqueVisitors || (m.totalReach > 0 ? fmtNum(m.totalReach) : "—");
+  const quotes = campaign.clippings.filter((c) => c.quote);
+
+  const circleRows =
+    m.byCircle.length === 0
+      ? `<tr><td colspan="4" class="muted">Aucune retombée enregistrée pour le moment.</td></tr>`
+      : m.byCircle
+          .map(
+            (s) => `<tr>
+        <td><strong>${escHtml(s.circle)}</strong></td>
+        <td class="num"><strong>${s.count}</strong></td>
+        <td>${escHtml(s.formats.join(", ") || "—")}</td>
+        <td class="num">${s.pos} / ${s.neu} / ${s.neg}</td>
+      </tr>`
+          )
+          .join("");
+
+  const clippingRows =
+    campaign.clippings.length === 0
+      ? `<tr><td colspan="9" class="muted">Aucune retombée enregistrée pour le moment.</td></tr>`
+      : campaign.clippings
+          .map((cl) => {
+            const toneClass =
+              cl.tone === "Positif" ? "badge-pos" : cl.tone === "Négatif" ? "badge-neg" : "badge-neu";
+            const metricsText =
+              cl.reach || cl.interactions
+                ? `${cl.reach ? `${fmtNum(cl.reach)} port.` : ""}${cl.reach && cl.interactions ? " · " : ""}${cl.interactions ? `${fmtNum(cl.interactions)} int.` : ""}`
+                : "—";
+            const linkHtml = cl.url
+              ? /^https?:\/\//i.test(cl.url)
+                ? `<a href="${escHtml(cl.url)}" target="_blank" rel="noreferrer">Ouvrir ↗</a>`
+                : escHtml(cl.url)
+              : "—";
+            return `<tr>
+              <td class="nowrap">${escHtml(cl.publishedAt || "—")}</td>
+              <td><strong>${escHtml(cl.media)}</strong>${cl.spontaneous ? ' <span class="chip">Spont.</span>' : ""}</td>
+              <td>${escHtml(cl.circle)}</td>
+              <td>${escHtml(cl.format)}<div class="sub">${escHtml(cl.edition)}</div></td>
+              <td>${escHtml(cl.title)}</td>
+              <td><span class="badge ${toneClass}">${escHtml(cl.tone)}</span></td>
+              <td>${escHtml(cl.visualUsed)}</td>
+              <td>${escHtml((cl.keyMessages || []).join(", ") || "—")}</td>
+              <td class="nowrap">${escHtml(metricsText)} · ${linkHtml}</td>
+            </tr>`;
+          })
+          .join("");
+
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Bilan RP & Revue de Presse — ${escHtml(campaign.clientName || campaign.projectName)}</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --accent: #ea580c;
+      --ink: #0f172a;
+      --muted: #475569;
+      --line: #e2e8f0;
+      --soft: #f8fafc;
+      --pos: #15803d;
+      --neg: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--ink);
+      background: #f1f5f9;
+      line-height: 1.5;
+      font-size: 13px;
+    }
+    .toolbar {
+      position: sticky; top: 0; z-index: 10;
+      background: var(--bg); color: #fff;
+      padding: 10px 24px; display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 2px solid var(--accent);
+    }
+    .toolbar button {
+      background: var(--accent); color: #fff; border: 0; padding: 8px 14px;
+      border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 12px;
+    }
+    .page {
+      max-width: 1020px; margin: 24px auto; background: #fff;
+      padding: 36px 42px; border-radius: 12px; box-shadow: 0 8px 30px rgba(15,23,42,.08);
+    }
+    .hero {
+      border-bottom: 2px solid var(--ink); padding-bottom: 16px; margin-bottom: 24px;
+      display: flex; justify-content: space-between; gap: 16px; align-items: flex-end;
+    }
+    .brand { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+    h1 { margin: 4px 0 6px; font-size: 24px; line-height: 1.2; }
+    .meta { color: var(--muted); font-size: 12px; }
+    .kpis {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 20px 0 26px;
+    }
+    .kpi {
+      background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+    }
+    .kpi-label { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
+    .kpi-val { font-size: 22px; font-weight: 800; color: var(--ink); margin-top: 4px; }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    h2 { font-size: 16px; margin: 28px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--ink); }
+    h3 { font-size: 13px; margin: 16px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 12px; }
+    th, td { border-bottom: 1px solid var(--line); padding: 8px 8px; text-align: left; vertical-align: top; }
+    th { background: var(--soft); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .num { text-align: right; white-space: nowrap; }
+    .nowrap { white-space: nowrap; }
+    .sub { font-size: 11px; color: var(--muted); }
+    .muted { color: var(--muted); font-style: italic; }
+    .box { background: var(--soft); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 12px 14px; margin: 10px 0; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .badge { display: inline-block; padding: 2px 7px; border-radius: 99px; font-size: 10px; font-weight: 700; }
+    .badge-pos { background: #dcfce7; color: var(--pos); }
+    .badge-neu { background: #e2e8f0; color: #334155; }
+    .badge-neg { background: #fee2e2; color: var(--neg); }
+    .chip { display: inline-block; background: #fff7ed; color: var(--accent); border: 1px solid #fed7aa; border-radius: 99px; padding: 1px 6px; font-size: 10px; font-weight: 600; }
+    blockquote { margin: 8px 0; padding: 10px 14px; background: var(--soft); border-left: 3px solid var(--ink); border-radius: 6px; }
+    blockquote footer { font-size: 11px; color: var(--muted); margin-top: 4px; font-weight: 600; }
+    footer.doc-footer { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+    a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    @media print {
+      body { background: #fff; }
+      .toolbar { display: none; }
+      .page { margin: 0; box-shadow: none; border-radius: 0; padding: 16px; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div><strong>Bilan RP & Revue de Presse</strong> · ${escHtml(campaign.clientName || campaign.projectName)}</div>
+    <button onclick="window.print()">Imprimer / Enregistrer en PDF</button>
+  </div>
+  <main class="page">
+    <header class="hero">
+      <div>
+        <div class="brand">The French Miller · Agence Digitale Rock & Pro</div>
+        <h1>Bilan RP & Revue de Presse — ${escHtml(campaign.clientName || campaign.projectName)}</h1>
+        <div class="meta">
+          <strong>Campagne :</strong> ${escHtml(campaign.projectName)}${campaign.city ? ` (${escHtml(campaign.city)})` : ""} ·
+          <strong>Période :</strong> ${escHtml(periodLabel)} ·
+          <strong>Format :</strong> ${escHtml(r.supportFormat)} ·
+          <strong>Pôle :</strong> ${escHtml(r.pole)}
+        </div>
+      </div>
+      <div class="meta" style="text-align:right">
+        <div><strong>Pilotage :</strong> ${escHtml(campaign.pressContactName)}</div>
+        <div>Déclaration de Barcelone (sans EVP brute)</div>
+      </div>
+    </header>
+
+    <section class="kpis">
+      <div class="kpi">
+        <div class="kpi-label">Ciblés (Outputs)</div>
+        <div class="kpi-val">${m.pitchedCount}</div>
+        <div class="kpi-sub">${r.targetContacts ? `Objectif : ${r.targetContacts}` : `Base : ${m.totalContacts}`}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Retombées</div>
+        <div class="kpi-val">${m.totalClippings}</div>
+        <div class="kpi-sub">${m.printCount} print · ${m.onlineCount} online</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Tonalité positive</div>
+        <div class="kpi-val">${m.positivePct}%</div>
+        <div class="kpi-sub">${m.positiveCount} pos · ${m.neutralCount} neu · ${m.negativeCount} nég</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Visuels officiels</div>
+        <div class="kpi-val">${m.visualPct}%</div>
+        <div class="kpi-sub">${m.withVisualCount}/${m.totalClippings} avec photo/pochette/vidéo</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Portée / Clics</div>
+        <div class="kpi-val">${escHtml(reachDisplay)}</div>
+        <div class="kpi-sub">Clics : ${escHtml(clicksRealized)}</div>
+      </div>
+    </section>
+
+    <h2>1. Synthèse stratégique & atteinte des objectifs</h2>
+    <div class="box">${escHtml(r.executiveSummary || `${m.totalClippings} retombée(s) validée(s) suite à ${m.pitchedCount} média(s)/créateur(s) contacté(s), avec ${m.positivePct} % de tonalité positive et ${m.visualPct} % de reprise des visuels officiels.`)}</div>
+    <div class="grid2">
+      <div><strong>Objectif 1 (Notoriété / Cibles) :</strong> ${escHtml(r.objective1 || "—")}</div>
+      <div><strong>Objectif 2 (Messages clés) :</strong> ${escHtml(r.objective2 || "—")}</div>
+      <div><strong>Objectif 3 (Impact / Conversion) :</strong> ${escHtml(r.objective3 || "—")}</div>
+      <div><strong>Signaux business :</strong> ${escHtml(r.businessSignals || r.targetBusinessGoal || "—")}</div>
+    </div>
+
+    <h2>2. Répartition par cercle médiatique, messages clés & visuels</h2>
+    <table>
+      <thead>
+        <tr><th>Cercle / Type de support</th><th class="num">Retombées</th><th>Formats dominants</th><th class="num">Pos / Neu / Nég</th></tr>
+      </thead>
+      <tbody>
+        ${circleRows}
+        <tr><td><strong>TOTAL</strong></td><td class="num"><strong>${m.totalClippings}</strong></td><td>—</td><td class="num"><strong>${m.positiveCount} / ${m.neutralCount} / ${m.negativeCount}</strong></td></tr>
+      </tbody>
+    </table>
+
+    <div class="grid2">
+      <div class="box">
+        <strong>Reprise des messages clés</strong>
+        <div>M1 (${m.keyMessageCounts.M1.count} · ${m.keyMessageCounts.M1.pct}%) : ${escHtml(r.keyMessage1 || "Non défini")}</div>
+        <div>M2 (${m.keyMessageCounts.M2.count} · ${m.keyMessageCounts.M2.pct}%) : ${escHtml(r.keyMessage2 || "Non défini")}</div>
+        <div>M3 (${m.keyMessageCounts.M3.count} · ${m.keyMessageCounts.M3.pct}%) : ${escHtml(r.keyMessage3 || "Non défini")}</div>
+      </div>
+      <div class="box">
+        <strong>Exposition visuelle & gestion des images</strong>
+        <div>Visuels officiels repris : <strong>${m.withVisualCount}/${m.totalClippings} (${m.visualPct}%)</strong> vs ${m.textOnlyCount} texte(s) seul(s).</div>
+        <div>${escHtml(r.editorialLayoutNotes || "Photos presse JPEG Print & Web mises à disposition dans l'EPK.")}</div>
+      </div>
+    </div>
+
+    <h2>3. Revue de presse détaillée (Tear Sheets & Liens)</h2>
+    <table>
+      <thead>
+        <tr><th>Date</th><th>Média</th><th>Cercle</th><th>Format</th><th>Titre / Angle</th><th>Ton</th><th>Visuel</th><th>Msg</th><th>Métriques / Lien</th></tr>
+      </thead>
+      <tbody>${clippingRows}</tbody>
+    </table>
+
+    ${
+      quotes.length > 0
+        ? `<h3>Morceaux choisis & citations presse (prêts pour l'EPK)</h3>${quotes
+            .map((q) => `<blockquote>« ${escHtml(q.quote)} »<footer>— ${escHtml(q.media)}, ${escHtml(q.publishedAt || "—")}</footer></blockquote>`)
+            .join("")}`
+        : ""
+    }
+
+    <div class="grid2">
+      <div>
+        <h3>Contrôle Print & Reprises spontanées</h3>
+        <div><strong>Print vs Online :</strong> ${escHtml(r.printCheckNotes || `${m.printCount} print / ${m.onlineCount} online`)}</div>
+        <div><strong>Reprises spontanées :</strong> ${escHtml(r.spontaneousNotes || `${m.spontaneousCount} retombée(s) spontanée(s)`)}</div>
+      </div>
+      <div>
+        <h3>Archivage visuel & exploitation sociale</h3>
+        <div><strong>Archive Tear Sheets :</strong> ${escHtml(r.tearSheetsArchiveUrl || "—")}</div>
+        <div><strong>Logos médias EPK :</strong> ${escHtml(r.mediaLogosForEpk || "—")}</div>
+        <div><strong>Réutilisation réseaux :</strong> ${escHtml(r.socialReuseNotes || "—")}</div>
+      </div>
+    </div>
+
+    <h2>4. Impact digital, médias sociaux & visibilité IA (GEO)</h2>
+    <div class="grid2">
+      <table>
+        <thead><tr><th>Indicateur digital</th><th>Valeur</th></tr></thead>
+        <tbody>
+          <tr><td>Visiteurs uniques / Portée</td><td><strong>${escHtml(reachDisplay)}</strong> ${r.visitorsTrend ? `(${escHtml(r.visitorsTrend)})` : ""}</td></tr>
+          <tr><td>Clics référés (EPK / écoutes / billets)</td><td><strong>${escHtml(clicksRealized)}</strong></td></tr>
+          <tr><td>Taux de clics (CTR)</td><td>${escHtml(r.ctrPct || "—")}</td></tr>
+          <tr><td>Taux de rebond</td><td>${escHtml(r.bounceRatePct || "—")}</td></tr>
+          <tr><td>Taux de conversion (CONV)</td><td>${escHtml(r.conversionRatePct || "—")}</td></tr>
+          <tr><td>Engagement formats courts</td><td>${escHtml(r.shortVideoEngagement || "—")}</td></tr>
+        </tbody>
+      </table>
+      <div class="box">
+        <strong>Empreinte moteurs IA (GEO)</strong>
+        <div><strong>Statut :</strong> ${escHtml(r.geoPresenceStatus)}</div>
+        <div><strong>Requêtes testées :</strong> ${escHtml(r.geoQueries || "—")}</div>
+        <div><strong>Sources d'autorité :</strong> ${escHtml(r.geoAuthoritySources || "—")}</div>
+        ${r.geoPresenceNotes ? `<div><strong>Notes :</strong> ${escHtml(r.geoPresenceNotes)}</div>` : ""}
+      </div>
+    </div>
+
+    <h2>5. Veille, méthodologie (Principe 7 Barcelone) & recommandations</h2>
+    <div class="grid2">
+      <div>
+        <div><strong>Veille & modération :</strong> ${escHtml(r.communityToneNotes || "—")} ${r.moderationSlaNotes ? `· ${escHtml(r.moderationSlaNotes)}` : ""}</div>
+        <div><strong>Signaux faibles :</strong> ${escHtml(r.weakSignalsNotes || "Aucun.")}</div>
+        <div><strong>Collecte :</strong> ${escHtml(r.methodologyScope || "—")}</div>
+        <div><strong>Limites :</strong> ${escHtml(r.measurementLimits || "—")}</div>
+      </div>
+      <div>
+        <div><strong>Ce qui a le mieux fonctionné :</strong> ${escHtml(r.whatWorkedBest || "—")}</div>
+        <div><strong>Relances J+15/J+30 :</strong> ${escHtml(r.nextStepsFollowup || "—")}</div>
+        <div><strong>Mise à jour EPK :</strong> ${escHtml(r.nextStepsEpk || "—")}</div>
+        <div><strong>Recyclage contenus :</strong> ${escHtml(r.nextStepsRecycle || "—")}</div>
+      </div>
+    </div>
+
+    <footer class="doc-footer">
+      <div><strong>The French Miller | Agence Digitale Rock & Pro</strong> — https://www.thefrenchmiller.com/</div>
+      <div><em>« À Chacun sa Lumière ! »</em></div>
+    </footer>
+  </main>
+</body>
+</html>`;
+}
+
+// --- Emailing RP (personnalisation variables, extraction multi-emails, comptes & journalisation) ---
+export function extractContactEmails(rawEmail?: string): { primary: string; secondary: string[] } {
+  const parts = String(rawEmail || "")
+    .split(/[/;,]+/)
+    .map((s) => s.trim())
+    .filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
+  const unique = Array.from(new Set(parts.map((e) => e.toLowerCase())));
+  return {
+    primary: unique[0] || "",
+    secondary: unique.slice(1),
+  };
+}
+
+export function extractContactFirstName(rawName?: string): string {
+  const cleaned = String(rawName || "").trim();
+  if (!cleaned) return "l'équipe";
+  const firstSegment = cleaned.split(/[/,&]+/)[0].trim();
+  if (/^(equipe|équipe|redaction|rédaction|pole|pôle|service|contact|programmation|bureau)/i.test(firstSegment)) {
+    return "l'équipe";
+  }
+  const firstWord = firstSegment.split(/\s+/)[0] || "";
+  return firstWord || "l'équipe";
+}
+
+export function renderPressEmailTemplate(
+  template: string,
+  campaign: PressCampaign,
+  contact: PressContact
+): string {
+  const map: Record<string, string> = {
+    "{media}": contact.media || "",
+    "{contact}": contact.name || contact.media || "",
+    "{prenom}": extractContactFirstName(contact.name),
+    "{categorie}": contact.category || contact.circle || "",
+    "{cercle}": contact.circle || "",
+    "{support}": contact.support || "",
+    "{projet}": campaign.projectName || campaign.clientName || "",
+    "{client}": campaign.clientName || campaign.projectName || "",
+    "{ville}": campaign.city || "",
+    "{date}": campaign.targetDate || "",
+    "{epk}": campaign.epkUrl || "",
+    "{ecoute}": campaign.listeningUrl || "",
+    "{signature}":
+      campaign.pressContactName ||
+      "Erwan Meunier — The French Miller | Agence Digitale Rock & Pro",
+  };
+  let out = String(template || "");
+  for (const [token, val] of Object.entries(map)) {
+    out = out.split(token).join(val);
+  }
+  return out;
+}
+
+export interface PressEmailAccountInfo {
+  id: PressEmailAccount;
+  label: string;
+  address: string;
+  configured: boolean;
+}
+
+export function getConfiguredPressEmailAccounts(): PressEmailAccountInfo[] {
+  return [
+    {
+      id: "thefrenchmiller",
+      label: "The French Miller",
+      address: process.env.EMAIL_USER || "",
+      configured: Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASSWORD && (process.env.EMAIL_HOST || process.env.SMTP_HOST)),
+    },
+    {
+      id: "wearerockmetal",
+      label: "We Are Rock Metal",
+      address: process.env.EMAIL_USER_WRM || "",
+      configured: Boolean(process.env.EMAIL_USER_WRM && process.env.EMAIL_PASSWORD_WRM && (process.env.EMAIL_HOST_WRM || process.env.SMTP_HOST_WRM)),
+    },
+    {
+      id: "yahoo",
+      label: "Yahoo",
+      address: process.env.EMAIL_USER_YAHOO || "",
+      configured: Boolean(process.env.EMAIL_USER_YAHOO && process.env.EMAIL_PASSWORD_YAHOO && (process.env.EMAIL_HOST_YAHOO || process.env.SMTP_HOST_YAHOO)),
+    },
   ];
-  return lines.join("\n");
+}
+
+export function recordPressEmailBatch(
+  campaignId: string,
+  logs: PressEmailLog[],
+  statusUpdates: Record<string, PitchStatus>
+): PressStore {
+  const store = readPressStore();
+  const idx = store.campaigns.findIndex((c) => c.id === campaignId);
+  if (idx < 0) throw new Error("Campagne RP introuvable.");
+  const camp = store.campaigns[idx];
+  const updated: PressCampaign = {
+    ...camp,
+    pitchStatuses: { ...camp.pitchStatuses, ...statusUpdates },
+    emailLogs: [...logs, ...(camp.emailLogs || [])].slice(0, 500),
+    updatedAt: new Date().toISOString(),
+  };
+  const campaigns = [...store.campaigns];
+  campaigns[idx] = updated;
+  return savePressStore({ ...store, campaigns });
 }

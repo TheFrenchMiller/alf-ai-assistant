@@ -1,4 +1,4 @@
-import { auditPressText, deletePressCampaign, deletePressContact, exportPressReportMarkdown, generateCampaignDeliverable, readPressStore, upsertPressCampaign, upsertPressContact } from "./press-relations.js";
+import { auditPressText, deletePressCampaign, deletePressContact, exportPressContactsCsv, exportPressReportHtml, exportPressReportMarkdown, extractContactEmails, generateCampaignDeliverable, getConfiguredPressEmailAccounts, importPressContactsCsv, readPressStore, recordPressEmailBatch, renderPressEmailTemplate, upsertPressCampaign, upsertPressContact, type PitchStatus, type PressEmailAccount, type PressEmailLog, type PressEmailMode } from "./press-relations.js";
 import { analyzeTargetsWithLocalLlm, deleteProspectionProfile, readProspectLinks, readProspectionConfig, readProspectionStore, setActiveProspectionProfile, upsertProspectLinks, upsertProspectionProfile } from "./prospection-config.js";
 import { deleteSocialPost, exportSocialCsv, exportSocialMarkdown, generateSocialPlanBatch, readSocialPlan, upsertSocialPost } from "./social-planner.js";
 import express from "express";
@@ -2280,6 +2280,22 @@ async function main() {
     }
   });
 
+  app.post("/press/contacts/import-csv", (req, res) => {
+    try {
+      const csv = String((req.body as { csv?: string })?.csv || "");
+      res.json(importPressContactsCsv(csv));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get("/press/contacts/export-csv", (_req, res) => {
+    const store = readPressStore();
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="fichier_presse_alf.csv"');
+    res.send(exportPressContactsCsv(store.contacts));
+  });
+
   app.delete("/press/contacts/:id", (req, res) => {
     res.json(deletePressContact(req.params.id));
   });
@@ -2300,7 +2316,7 @@ async function main() {
     try {
       const { kind = "communique", templateType } = (req.body || {}) as {
         kind?: "communique" | "epk" | "bio" | "pitch";
-        templateType?: "musique" | "tournee" | "corporate";
+        templateType?: "musique" | "tournee" | "festival" | "corporate";
       };
       res.json(generateCampaignDeliverable(req.params.id, kind, templateType));
     } catch (err) {
@@ -2326,6 +2342,188 @@ async function main() {
     res.setHeader("Content-Type", "text/markdown; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="bilan_rp_${camp.id}.md"`);
     res.send(exportPressReportMarkdown(camp, store.contacts));
+  });
+
+  app.get("/press/campaigns/:id/export-html", (req, res) => {
+    const store = readPressStore();
+    const camp = store.campaigns.find((x) => x.id === req.params.id);
+    if (!camp) {
+      res.status(404).send("Campagne introuvable.");
+      return;
+    }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.send(exportPressReportHtml(camp, store.contacts));
+  });
+
+  app.get("/press/email/accounts", (_req, res) => {
+    res.json({ accounts: getConfiguredPressEmailAccounts() });
+  });
+
+  app.post("/press/campaigns/:id/email-batch", async (req, res) => {
+    try {
+      const {
+        contactIds = [],
+        account = "thefrenchmiller",
+        mode = "draft",
+        subjectTemplate = "",
+        bodyTemplate = "",
+        ccSecondaryEmails = true,
+        markAsFollowup = false,
+      } = (req.body || {}) as {
+        contactIds?: string[];
+        account?: PressEmailAccount;
+        mode?: PressEmailMode;
+        subjectTemplate?: string;
+        bodyTemplate?: string;
+        ccSecondaryEmails?: boolean;
+        markAsFollowup?: boolean;
+      };
+
+      const validAccounts: PressEmailAccount[] = ["thefrenchmiller", "wearerockmetal", "yahoo"];
+      const safeAccount: PressEmailAccount = validAccounts.includes(account) ? account : "thefrenchmiller";
+      const safeMode: PressEmailMode = mode === "smtp" ? "smtp" : "draft";
+
+      if (!subjectTemplate.trim() || !bodyTemplate.trim()) {
+        res.status(400).json({ error: "Objet et corps de l'email requis." });
+        return;
+      }
+      if (!Array.isArray(contactIds) || contactIds.length === 0) {
+        res.status(400).json({ error: "Sélectionne au moins un contact presse." });
+        return;
+      }
+      if (contactIds.length > 50) {
+        res.status(400).json({ error: "Limite de 50 contacts par salve pour préserver ta délivrabilité." });
+        return;
+      }
+
+      const store = readPressStore();
+      const camp = store.campaigns.find((c) => c.id === req.params.id);
+      if (!camp) {
+        res.status(404).json({ error: "Campagne RP introuvable." });
+        return;
+      }
+
+      const contactsById = new Map(store.contacts.map((c) => [c.id, c]));
+      const logs: PressEmailLog[] = [];
+      const statusUpdates: Record<string, PitchStatus> = {};
+      let sent = 0;
+      let failed = 0;
+      let skipped = 0;
+      const delayMs = safeMode === "smtp" ? 1500 : 250;
+
+      for (let i = 0; i < contactIds.length; i++) {
+        const contact = contactsById.get(contactIds[i]);
+        if (!contact) {
+          skipped++;
+          continue;
+        }
+        const { primary, secondary } = extractContactEmails(contact.email);
+        if (!primary) {
+          skipped++;
+          logs.push({
+            id: `eml-${Date.now().toString(36)}-${i}`,
+            contactId: contact.id,
+            media: contact.media,
+            recipient: contact.email || "(sans email)",
+            account: safeAccount,
+            mode: safeMode,
+            subject: subjectTemplate,
+            status: "error",
+            detail: "Adresse email absente ou invalide.",
+            sentAt: new Date().toISOString(),
+          });
+          continue;
+        }
+
+        const cc = ccSecondaryEmails && secondary.length > 0 ? secondary.join(", ") : undefined;
+        const subject = renderPressEmailTemplate(subjectTemplate, camp, contact);
+        const body = renderPressEmailTemplate(bodyTemplate, camp, contact);
+
+        if (i > 0 && delayMs > 0) {
+          await new Promise((r) => setTimeout(r, delayMs));
+        }
+
+        try {
+          let detail = "";
+          if (safeMode === "draft") {
+            const raw = await mcp.callTool("create_imap_draft", {
+              compte: safeAccount,
+              destinataire: primary,
+              ...(cc ? { cc } : {}),
+              sujet: subject,
+              corps: body,
+            });
+            detail = String(raw || "Brouillon créé dans Thunderbird (IMAP).").slice(0, 220);
+            const cur = camp.pitchStatuses[contact.id];
+            if (!cur || cur === "À cibler") statusUpdates[contact.id] = "Brouillon";
+          } else {
+            const raw = await mcp.callTool("envoyer_email", {
+              compte: safeAccount,
+              destinataire: primary,
+              ...(cc ? { cc } : {}),
+              sujet: subject,
+              corps: body,
+            });
+            detail = String(raw || "Email envoyé via SMTP.").slice(0, 220);
+            const cur = camp.pitchStatuses[contact.id];
+            statusUpdates[contact.id] =
+              markAsFollowup || cur === "Pitché" || cur === "Relancé" ? "Relancé" : "Pitché";
+          }
+
+          if (/erreur|error|échec|manquant|blocage rgpd/i.test(detail) && !/envoyé avec succès|brouillon créé|\"ok\":\s*true/i.test(detail)) {
+            failed++;
+            logs.push({
+              id: `eml-${Date.now().toString(36)}-${i}`,
+              contactId: contact.id,
+              media: contact.media,
+              recipient: primary,
+              cc,
+              account: safeAccount,
+              mode: safeMode,
+              subject,
+              status: "error",
+              detail,
+              sentAt: new Date().toISOString(),
+            });
+          } else {
+            sent++;
+            logs.push({
+              id: `eml-${Date.now().toString(36)}-${i}`,
+              contactId: contact.id,
+              media: contact.media,
+              recipient: primary,
+              cc,
+              account: safeAccount,
+              mode: safeMode,
+              subject,
+              status: "ok",
+              detail,
+              sentAt: new Date().toISOString(),
+            });
+          }
+        } catch (err) {
+          failed++;
+          logs.push({
+            id: `eml-${Date.now().toString(36)}-${i}`,
+            contactId: contact.id,
+            media: contact.media,
+            recipient: primary,
+            cc,
+            account: safeAccount,
+            mode: safeMode,
+            subject,
+            status: "error",
+            detail: err instanceof Error ? err.message : String(err),
+            sentAt: new Date().toISOString(),
+          });
+        }
+      }
+
+      const nextStore = recordPressEmailBatch(camp.id, logs, statusUpdates);
+      res.json({ ok: failed === 0, sent, failed, skipped, results: logs, store: nextStore });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   const server = app.listen(PORT, "127.0.0.1", () => {

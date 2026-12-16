@@ -4,18 +4,33 @@ import {
   deletePressCampaignApi,
   deletePressContactApi,
   generatePressDeliverableApi,
+  getPressEmailAccountsApi,
   getPressStoreApi,
+  importPressContactsCsvApi,
   openExternalUrl,
+  PRESS_CIRCLES,
+  sendPressEmailBatchApi,
   upsertPressCampaignApi,
   upsertPressContactApi,
+  type GeoPresenceStatus,
   type PitchStatus,
   type PressAuditResult,
   type PressCampaignType,
   type PressCircle,
   type PressClipping,
+  type PressClippingFormat,
   type PressContact,
   type PressDeliverable,
+  type PressEditionType,
+  type PressEmailAccount,
+  type PressEmailAccountInfo,
+  type PressEmailMode,
+  type PressPole,
+  type PressReportData,
   type PressStore,
+  type PressSupportFormat,
+  type PressTone,
+  type PressVisualUsed,
 } from "../api";
 import type { AlfMode } from "../types";
 import {
@@ -25,6 +40,7 @@ import {
   IconEdit,
   IconFileText,
   IconGlobe,
+  IconMail,
   IconMegaphone,
   IconPlus,
   IconSparkles,
@@ -36,7 +52,44 @@ interface PressRelationsPanelProps {
   onNotify: (title: string, msg: string, kind: "success" | "warning" | "info") => void;
 }
 
-const CIRCLES: PressCircle[] = ["Local", "Spécialisé", "National"];
+const CIRCLES: readonly PressCircle[] = PRESS_CIRCLES;
+const CLIPPING_FORMATS: PressClippingFormat[] = [
+  "Article",
+  "Interview",
+  "Portrait",
+  "Avant-papier",
+  "Chronique",
+  "Radio",
+  "Playlist",
+  "Vidéo / Social",
+  "Brève",
+];
+const EDITION_TYPES: PressEditionType[] = ["Online", "Print", "Print + Online", "Audio / Vidéo"];
+const VISUAL_OPTIONS: PressVisualUsed[] = ["Photo promo", "Pochette", "Vidéo", "Aucun"];
+const TONE_OPTIONS: PressTone[] = ["Positif", "Neutre", "Négatif"];
+const SUPPORT_FORMATS: PressSupportFormat[] = ["Le Diagnostic", "La Mission", "Le Fil Rouge"];
+const POLES: PressPole[] = ["Culture & Musique", "Missions Atypiques", "Entreprises & Indépendants"];
+const GEO_STATUSES: GeoPresenceStatus[] = ["Non testé", "Non", "En progression", "Oui"];
+
+function createEmptyClipForm(): Partial<PressClipping> {
+  return {
+    media: "",
+    circle: "Webzine Specialise",
+    title: "",
+    format: "Article",
+    edition: "Online",
+    url: "",
+    publishedAt: new Date().toISOString().slice(0, 10),
+    quote: "",
+    tone: "Positif",
+    visualUsed: "Photo promo",
+    keyMessages: [],
+    spontaneous: false,
+    reach: undefined,
+    interactions: undefined,
+    notes: "",
+  };
+}
 const PITCH_STATUSES: PitchStatus[] = [
   "À cibler",
   "Brouillon",
@@ -49,6 +102,7 @@ const PITCH_STATUSES: PitchStatus[] = [
 const CAMPAIGN_TYPES: Array<{ id: PressCampaignType; label: string }> = [
   { id: "musique", label: "Sortie Musicale" },
   { id: "tournee", label: "Tournée / Concert" },
+  { id: "festival", label: "Festival" },
   { id: "corporate", label: "Lancement / Corporate" },
 ];
 
@@ -59,7 +113,7 @@ export default function PressRelationsPanel({
 }: PressRelationsPanelProps) {
   const [store, setStore] = useState<PressStore>({ contacts: [], campaigns: [] });
   const [selectedCampaignId, setSelectedCampaignId] = useState<string>("");
-  const [tab, setTab] = useState<"retro" | "contacts" | "deliverables" | "clippings">("retro");
+  const [tab, setTab] = useState<"retro" | "contacts" | "emailing" | "deliverables" | "clippings" | "report">("retro");
   const [loading, setLoading] = useState(true);
 
   // New / edit campaign drawer
@@ -78,6 +132,8 @@ export default function PressRelationsPanel({
 
   // Shared press contact form & filters
   const [circleFilter, setCircleFilter] = useState<string>("ALL");
+  const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
+  const [importingCsv, setImportingCsv] = useState(false);
   const [contactSearch, setContactSearch] = useState("");
   const [editingContact, setEditingContact] = useState<Partial<PressContact> | null>(null);
   const [contactEmailErr, setContactEmailErr] = useState<string | undefined>();
@@ -88,17 +144,29 @@ export default function PressRelationsPanel({
   const [draftTitle, setDraftTitle] = useState("");
   const [audit, setAudit] = useState<PressAuditResult | null>(null);
 
-  // New clipping form
-  const [clipForm, setClipForm] = useState<Partial<PressClipping>>({
-    media: "",
-    circle: "Spécialisé",
-    title: "",
-    format: "Article",
-    url: "",
-    publishedAt: new Date().toISOString().slice(0, 10),
-    quote: "",
-    tone: "Positif",
-  });
+  // Clipping (Tear Sheet) form & edit mode
+  const [clipForm, setClipForm] = useState<Partial<PressClipping>>(createEmptyClipForm);
+  const [editingClipId, setEditingClipId] = useState<string | null>(null);
+
+  // Bilan RP structured draft
+  const [reportDraft, setReportDraft] = useState<PressReportData | null>(null);
+  const [savingReport, setSavingReport] = useState(false);
+
+  // Emailing RP (ciblage, comptes, mode Brouillon IMAP / Envoi SMTP, aperçu)
+  const [emailAccounts, setEmailAccounts] = useState<PressEmailAccountInfo[]>([]);
+  const [emailAccount, setEmailAccount] = useState<PressEmailAccount>("thefrenchmiller");
+  const [emailMode, setEmailMode] = useState<PressEmailMode>("draft");
+  const [emailCircleFilter, setEmailCircleFilter] = useState<string>("ALL");
+  const [emailStatusFilter, setEmailStatusFilter] = useState<string>("ALL");
+  const [emailSearch, setEmailSearch] = useState<string>("");
+  const [selectedContactIds, setSelectedContactIds] = useState<string[]>([]);
+  const [emailSubject, setEmailSubject] = useState<string>("");
+  const [emailBody, setEmailBody] = useState<string>("");
+  const [ccSecondaryEmails, setCcSecondaryEmails] = useState<boolean>(true);
+  const [markAsFollowup, setMarkAsFollowup] = useState<boolean>(false);
+  const [confirmSmtpReady, setConfirmSmtpReady] = useState<boolean>(false);
+  const [sendingBatch, setSendingBatch] = useState<boolean>(false);
+  const [emailAudit, setEmailAudit] = useState<PressAuditResult | null>(null);
 
   async function refresh(keepCampaignId?: string) {
     setLoading(true);
@@ -120,6 +188,13 @@ export default function PressRelationsPanel({
 
   useEffect(() => {
     void refresh();
+    void getPressEmailAccountsApi().then((res) => {
+      if (Array.isArray(res.accounts) && res.accounts.length > 0) {
+        setEmailAccounts(res.accounts);
+        const firstConfigured = res.accounts.find((a) => a.configured);
+        if (firstConfigured) setEmailAccount(firstConfigured.id);
+      }
+    });
   }, []);
 
   const currentCampaign = store.campaigns.find((c) => c.id === selectedCampaignId) || null;
@@ -187,7 +262,8 @@ export default function PressRelationsPanel({
     e.preventDefault();
     if (!editingContact) return;
     const em = (editingContact.email || "").trim();
-    if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
+    const emails = em ? em.split(/[/;,]+/).map((s) => s.trim()).filter(Boolean) : [];
+    if (emails.some((x) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x))) {
       setContactEmailErr("Format d'email invalide.");
       return;
     }
@@ -242,43 +318,364 @@ export default function PressRelationsPanel({
     setAudit(res);
   }
 
+  useEffect(() => {
+    setReportDraft(currentCampaign?.report ? { ...currentCampaign.report } : null);
+    setEditingClipId(null);
+    setClipForm(createEmptyClipForm());
+    setConfirmSmtpReady(false);
+    setEmailAudit(null);
+    if (currentCampaign && !emailSubject && !emailBody) {
+      applyEmailPreset("pitch", currentCampaign);
+    }
+  }, [currentCampaign?.id, currentCampaign?.updatedAt]);
+
+  function applyEmailPreset(kind: "pitch" | "followup" | "accred", camp = currentCampaign) {
+    if (!camp) return;
+    setEmailAudit(null);
+    setConfirmSmtpReady(false);
+    if (kind === "followup") {
+      setMarkAsFollowup(true);
+      setEmailSubject(`Relance — {projet} ({ville} · {date})`);
+      setEmailBody(
+        [
+          "Bonjour {prenom},",
+          "",
+          "Je me permets une courte relance au sujet de {projet} ({date}) pour {media}.",
+          "Dites-moi si une écoute, une interview ou une accréditation vous intéresserait.",
+          "",
+          "Liens directs (sans pièce jointe) :",
+          "• EPK & Photos HD (JPEG Print/Web) : {epk}",
+          "• Écoute / Dossier privé : {ecoute}",
+          "",
+          "Merci et belle journée,",
+          "{signature}",
+        ].join("\n")
+      );
+      return;
+    }
+    if (kind === "accred") {
+      setMarkAsFollowup(false);
+      setEmailSubject(`Accréditation presse / photo — {projet} ({ville} · {date})`);
+      setEmailBody(
+        [
+          "Bonjour {prenom},",
+          "",
+          "{projet} aura lieu à {ville} le {date}. Souhaitez-vous une accréditation presse ou photo, ou caler un entretien en amont pour {media} ?",
+          "",
+          "Dossier, line-up & photos HD (JPEG Print/Web) en lien direct : {epk}",
+          "",
+          "Merci pour votre retour,",
+          "{signature}",
+        ].join("\n")
+      );
+      return;
+    }
+    setMarkAsFollowup(false);
+    const intro =
+      camp.type === "festival"
+        ? `{projet} dévoile sa programmation pour son édition à {ville} le {date}.`
+        : camp.type === "tournee"
+          ? `{projet} fait escale à {ville} le {date} dans le cadre de sa tournée.`
+          : camp.type === "corporate"
+            ? `{client} lance {projet} le {date} à {ville}.`
+            : `{client} publie « {projet} » le {date} ({ville}).`;
+    setEmailSubject(`{ville} — {projet} ({date})`);
+    setEmailBody(
+      [
+        "Bonjour {prenom},",
+        "",
+        `${intro} Ce sujet pourrait intéresser le lectorat de {media} ({categorie}).`,
+        "",
+        "Dites-moi si une chronique, une annonce ou une interview vous intéresserait.",
+        "Liens directs ci-dessous (zéro pièce jointe lourde) :",
+        "• EPK & Photos HD (JPEG Print/Web) : {epk}",
+        "• Écoute / Dossier privé : {ecoute}",
+        "",
+        "Merci et belle journée,",
+        "{signature}",
+      ].join("\n")
+    );
+  }
+
+  function splitContactEmailsClient(raw?: string): { primary: string; secondary: string[] } {
+    const parts = String(raw || "")
+      .split(/[/;,]+/)
+      .map((s) => s.trim())
+      .filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
+    const uniq = Array.from(new Set(parts.map((e) => e.toLowerCase())));
+    return { primary: uniq[0] || "", secondary: uniq.slice(1) };
+  }
+
+  function renderPreviewText(tpl: string, contact: PressContact | undefined): string {
+    if (!currentCampaign || !contact) return tpl;
+    const rawName = (contact.name || "").trim();
+    const firstSeg = rawName.split(/[/,&]+/)[0]?.trim() || "";
+    const prenom =
+      !firstSeg || /^(equipe|équipe|redaction|rédaction|pole|pôle|service|contact|programmation|bureau)/i.test(firstSeg)
+        ? "l'équipe"
+        : firstSeg.split(/\s+/)[0] || "l'équipe";
+    const map: Record<string, string> = {
+      "{media}": contact.media || "",
+      "{contact}": contact.name || contact.media || "",
+      "{prenom}": prenom,
+      "{categorie}": contact.category || contact.circle || "",
+      "{cercle}": contact.circle || "",
+      "{support}": contact.support || "",
+      "{projet}": currentCampaign.projectName || currentCampaign.clientName || "",
+      "{client}": currentCampaign.clientName || currentCampaign.projectName || "",
+      "{ville}": currentCampaign.city || "",
+      "{date}": currentCampaign.targetDate || "",
+      "{epk}": currentCampaign.epkUrl || "[URL EPK]",
+      "{ecoute}": currentCampaign.listeningUrl || "[URL écoute]",
+      "{signature}":
+        currentCampaign.pressContactName ||
+        "Erwan Meunier — The French Miller | Agence Digitale Rock & Pro",
+    };
+    let out = tpl;
+    for (const [k, v] of Object.entries(map)) out = out.split(k).join(v);
+    return out;
+  }
+
+  const emailFilteredContacts = store.contacts.filter((c) => {
+    if (emailCircleFilter !== "ALL" && c.circle !== emailCircleFilter) return false;
+    const st: PitchStatus = currentCampaign?.pitchStatuses[c.id] || "À cibler";
+    if (emailStatusFilter === "UNCONTACTED" && st !== "À cibler") return false;
+    if (emailStatusFilter !== "ALL" && emailStatusFilter !== "UNCONTACTED" && st !== emailStatusFilter) return false;
+    const q = emailSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [c.media, c.name, c.email, c.category, c.support].some((v) =>
+      String(v || "").toLowerCase().includes(q)
+    );
+  });
+
+  function toggleEmailContact(id: string) {
+    setSelectedContactIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 50) {
+        onNotify("Limite de salve", "Maximum 50 contacts par salve pour préserver ta délivrabilité.", "info");
+        return prev;
+      }
+      return [...prev, id];
+    });
+  }
+
+  async function handleRunEmailBatch() {
+    if (!currentCampaign) return;
+    if (selectedContactIds.length === 0) {
+      onNotify("Aucun destinataire", "Sélectionne au moins un média dans la colonne de gauche.", "warning");
+      return;
+    }
+    if (!emailSubject.trim() || !emailBody.trim()) {
+      onNotify("Contenu incomplet", "Renseigne l'objet et le corps de l'email.", "warning");
+      return;
+    }
+    if (emailMode === "smtp" && !confirmSmtpReady) {
+      setConfirmSmtpReady(true);
+      return;
+    }
+    setSendingBatch(true);
+    setConfirmSmtpReady(false);
+    try {
+      const res = await sendPressEmailBatchApi(currentCampaign.id, {
+        contactIds: selectedContactIds,
+        account: emailAccount,
+        mode: emailMode,
+        subjectTemplate: emailSubject,
+        bodyTemplate: emailBody,
+        ccSecondaryEmails,
+        markAsFollowup,
+      });
+      setStore(res.store);
+      onNotify(
+        emailMode === "draft" ? "Brouillons IMAP créés" : "Envoi SMTP terminé",
+        `${res.sent} réussi(s), ${res.failed} erreur(s), ${res.skipped} ignoré(s).`,
+        res.failed > 0 ? "warning" : "success"
+      );
+      if (res.sent > 0 && res.failed === 0) {
+        setSelectedContactIds([]);
+      }
+    } catch (err) {
+      onNotify("Erreur emailing", err instanceof Error ? err.message : "Échec de la salve.", "warning");
+    } finally {
+      setSendingBatch(false);
+    }
+  }
+
+  async function handleSaveReport(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    if (!currentCampaign || !reportDraft) return;
+    setSavingReport(true);
+    try {
+      const res = await upsertPressCampaignApi({ ...currentCampaign, report: reportDraft });
+      setStore(res.store);
+      onNotify("Bilan RP enregistré", "Les chiffres, objectifs, GEO et conclusions ont été sauvegardés.", "success");
+    } catch (err) {
+      onNotify("Erreur", err instanceof Error ? err.message : "Sauvegarde impossible.", "warning");
+    } finally {
+      setSavingReport(false);
+    }
+  }
+
+  function toggleClipKeyMessage(code: "M1" | "M2" | "M3") {
+    const current = clipForm.keyMessages || [];
+    const next = current.includes(code)
+      ? current.filter((m) => m !== code)
+      : [...current, code];
+    setClipForm({ ...clipForm, keyMessages: next });
+  }
+
   async function handleAddClipping(e: React.FormEvent) {
     e.preventDefault();
     if (!currentCampaign || !clipForm.media?.trim() || !clipForm.title?.trim()) return;
     const clipping: PressClipping = {
-      id: `clip-${Date.now().toString(36)}`,
+      id: editingClipId || `clip-${Date.now().toString(36)}`,
       media: clipForm.media.trim(),
-      circle: (clipForm.circle as PressCircle) || "Spécialisé",
+      circle: (clipForm.circle as PressCircle) || "Webzine Specialise",
       title: clipForm.title.trim(),
-      format: (clipForm.format as PressClipping["format"]) || "Article",
+      format: (clipForm.format as PressClippingFormat) || "Article",
+      edition: (clipForm.edition as PressEditionType) || "Online",
       url: (clipForm.url || "").trim(),
       publishedAt: clipForm.publishedAt || new Date().toISOString().slice(0, 10),
       quote: (clipForm.quote || "").trim(),
-      tone: (clipForm.tone as PressClipping["tone"]) || "Positif",
+      tone: (clipForm.tone as PressTone) || "Positif",
+      visualUsed: (clipForm.visualUsed as PressVisualUsed) || "Aucun",
+      keyMessages: clipForm.keyMessages || [],
+      spontaneous: Boolean(clipForm.spontaneous),
+      reach: clipForm.reach !== undefined && String(clipForm.reach) !== "" ? Number(clipForm.reach) : undefined,
+      interactions:
+        clipForm.interactions !== undefined && String(clipForm.interactions) !== ""
+          ? Number(clipForm.interactions)
+          : undefined,
+      notes: (clipForm.notes || "").trim() || undefined,
     };
+    const nextClippings = editingClipId
+      ? currentCampaign.clippings.map((c) => (c.id === editingClipId ? clipping : c))
+      : [clipping, ...currentCampaign.clippings];
     const res = await upsertPressCampaignApi({
       ...currentCampaign,
-      clippings: [clipping, ...currentCampaign.clippings],
+      clippings: nextClippings,
     });
     setStore(res.store);
-    setClipForm({
-      media: "",
-      circle: "Spécialisé",
-      title: "",
-      format: "Article",
-      url: "",
-      publishedAt: new Date().toISOString().slice(0, 10),
-      quote: "",
-      tone: "Positif",
-    });
-    onNotify("Retombée ajoutée", `"${clipping.media}" ajouté aux Tear Sheets.`, "success");
+    setEditingClipId(null);
+    setClipForm(createEmptyClipForm());
+    onNotify(
+      editingClipId ? "Retombée mise à jour" : "Retombée ajoutée",
+      `"${clipping.media}" enregistré dans la revue de presse.`,
+      "success"
+    );
+  }
+
+  async function handleDeleteClipping(clipId: string) {
+    if (!currentCampaign) return;
+    const nextClippings = currentCampaign.clippings.filter((c) => c.id !== clipId);
+    const res = await upsertPressCampaignApi({ ...currentCampaign, clippings: nextClippings });
+    setStore(res.store);
+    if (editingClipId === clipId) {
+      setEditingClipId(null);
+      setClipForm(createEmptyClipForm());
+    }
+  }
+
+  // Métriques temps réel pour Retombées & Bilan RP
+  const liveMetrics = (() => {
+    const clips = currentCampaign?.clippings || [];
+    const total = clips.length;
+    const pitched = Object.values(currentCampaign?.pitchStatuses || {}).filter((s) => s !== "À cibler").length;
+    const pos = clips.filter((c) => c.tone === "Positif").length;
+    const neu = clips.filter((c) => c.tone === "Neutre").length;
+    const neg = clips.filter((c) => c.tone === "Négatif").length;
+    const withVisual = clips.filter((c) => c.visualUsed && c.visualUsed !== "Aucun").length;
+    const spontaneous = clips.filter((c) => c.spontaneous).length;
+    const printCount = clips.filter((c) => c.edition === "Print" || c.edition === "Print + Online").length;
+    const totalReach = clips.reduce((s, c) => s + (Number(c.reach) || 0), 0);
+    const totalInteractions = clips.reduce((s, c) => s + (Number(c.interactions) || 0), 0);
+    const km = (code: "M1" | "M2" | "M3") => {
+      const n = clips.filter((c) => (c.keyMessages || []).includes(code)).length;
+      return { count: n, pct: total ? Math.round((n / total) * 100) : 0 };
+    };
+    return {
+      total,
+      pitched,
+      pos,
+      neu,
+      neg,
+      posPct: total ? Math.round((pos / total) * 100) : 0,
+      withVisual,
+      visualPct: total ? Math.round((withVisual / total) * 100) : 0,
+      spontaneous,
+      printCount,
+      totalReach,
+      totalInteractions,
+      m1: km("M1"),
+      m2: km("M2"),
+      m3: km("M3"),
+    };
+  })();
+
+  function askAlfExecutiveSummary() {
+    if (!currentCampaign || !reportDraft) return;
+    const quotes = currentCampaign.clippings
+      .filter((c) => c.quote)
+      .slice(0, 5)
+      .map((c) => `- ${c.media} : « ${c.quote} »`)
+      .join("\n");
+    onAskAlf(
+      [
+        `Applique le skill relations-presse (protocole The French Miller, Déclaration de Barcelone sans EVP brute, ton factuel, zéro superlatif).`,
+        `Rédige un résumé exécutif client (5 à 6 lignes) et 3 recommandations opérationnelles pour le bilan RP de "${currentCampaign.projectName}" (${currentCampaign.clientName}).`,
+        `Données réelles : ${liveMetrics.pitched} médias contactés, ${liveMetrics.total} retombées (${liveMetrics.posPct}% positives, ${liveMetrics.visualPct}% avec visuel officiel, ${liveMetrics.printCount} print, ${liveMetrics.spontaneous} spontanées), portée cumulée ${liveMetrics.totalReach.toLocaleString("fr-FR")}, interactions ${liveMetrics.totalInteractions.toLocaleString("fr-FR")}.`,
+        reportDraft.keyMessage1 ? `Message clé M1 (${liveMetrics.m1.pct}%) : ${reportDraft.keyMessage1}` : "",
+        reportDraft.keyMessage2 ? `Message clé M2 (${liveMetrics.m2.pct}%) : ${reportDraft.keyMessage2}` : "",
+        reportDraft.referredClicks ? `Clics référés analytics : ${reportDraft.referredClicks}` : "",
+        reportDraft.businessSignals ? `Signaux business : ${reportDraft.businessSignals}` : "",
+        reportDraft.geoPresenceStatus !== "Non testé" ? `Visibilité IA (GEO) : ${reportDraft.geoPresenceStatus} (${reportDraft.geoAuthoritySources || "sources à préciser"})` : "",
+        quotes ? `Citations clés :\n${quotes}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      "warmtv"
+    );
+  }
+
+  const uniqueCategories = Array.from(
+    new Set(store.contacts.map((c) => c.category).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b, "fr"));
+
+  function normalizeExternalUrl(raw?: string): string {
+    const s = String(raw || "").trim();
+    if (!s || /^non communiqu/i.test(s)) return "";
+    if (/^https?:\/\//i.test(s)) return s;
+    if (/^www\.|\.[a-z]{2,}/i.test(s)) return `https://${s}`;
+    return "";
+  }
+
+  async function handleCsvFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setImportingCsv(true);
+    try {
+      const text = await file.text();
+      const res = await importPressContactsCsvApi(text);
+      setStore(res.store);
+      onNotify(
+        "Import CSV terminé",
+        `${res.imported} ajouté(s), ${res.updated} mis à jour (${res.total} contacts au total).`,
+        "success"
+      );
+    } catch (err) {
+      onNotify("Erreur import CSV", err instanceof Error ? err.message : "Format CSV non reconnu.", "warning");
+    } finally {
+      setImportingCsv(false);
+    }
   }
 
   const filteredContacts = store.contacts.filter((c) => {
+    if (categoryFilter !== "ALL" && c.category !== categoryFilter) return false;
     if (circleFilter !== "ALL" && c.circle !== circleFilter) return false;
     const q = contactSearch.trim().toLowerCase();
     if (!q) return true;
-    return [c.name, c.media, c.specialty, c.city, c.email].some((v) =>
+    return [c.category, c.media, c.support, c.name, c.email, c.phone, c.address, c.website].some((v) =>
       String(v || "").toLowerCase().includes(q)
     );
   });
@@ -315,19 +712,32 @@ export default function PressRelationsPanel({
               </span>
             </div>
             <p className="text-xs text-alf-muted mt-0.5">
-              Protocole The French Miller (5W, zéro superlatif, zéro pièce jointe lourde) · Base presse partagée 3 cercles · Tear Sheets.
+              Protocole The French Miller (5W, zéro superlatif, visuels JPEG Print/Web) · Base presse 21 catégories · Tear Sheets & Bilan Déclaration de Barcelone.
             </p>
           </div>
           <div className="flex items-center gap-2">
             {currentCampaign && (
-              <a
-                href={`http://127.0.0.1:3001/press/campaigns/${encodeURIComponent(currentCampaign.id)}/export`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent"
-              >
-                <IconDownload size={13} />Bilan MD
-              </a>
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openExternalUrl(
+                      `http://127.0.0.1:3001/press/campaigns/${encodeURIComponent(currentCampaign.id)}/export-html`
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded bg-alf-cta text-white font-medium hover:opacity-90"
+                >
+                  <IconFileText size={13} />Aperçu / PDF
+                </button>
+                <a
+                  href={`http://127.0.0.1:3001/press/campaigns/${encodeURIComponent(currentCampaign.id)}/export`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent"
+                >
+                  <IconDownload size={13} />Bilan MD
+                </a>
+              </>
             )}
             <button
               type="button"
@@ -468,8 +878,10 @@ export default function PressRelationsPanel({
                   [
                     { id: "retro", label: "Rétroplanning" },
                     { id: "contacts", label: `Fichier Presse (${store.contacts.length})` },
+                    { id: "emailing", label: `Emailing (${currentCampaign?.emailLogs?.length ?? 0})` },
                     { id: "deliverables", label: `Livrables & Audit (${currentCampaign?.deliverables.length ?? 0})` },
                     { id: "clippings", label: `Retombées (${currentCampaign?.clippings.length ?? 0})` },
+                    { id: "report", label: "Bilan RP" },
                   ] as const
                 ).map((t) => (
                   <button
@@ -586,27 +998,58 @@ export default function PressRelationsPanel({
                         onChange={(e) => setCircleFilter(e.target.value)}
                         className="text-xs px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text"
                       >
-                        <option value="ALL">Tous les cercles (Local / Spécialisé / National)</option>
+                        <option value="ALL">Tous les cercles / catégories (21)</option>
                         {CIRCLES.map((ci) => <option key={ci} value={ci}>{ci}</option>)}
                       </select>
+                      {uniqueCategories.length > 0 && (
+                        <select
+                          value={categoryFilter}
+                          onChange={(e) => setCategoryFilter(e.target.value)}
+                          className="text-xs px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text max-w-[220px]"
+                        >
+                          <option value="ALL">Toutes les catégories ({uniqueCategories.length})</option>
+                          {uniqueCategories.map((cat) => (
+                            <option key={cat} value={cat}>{cat}</option>
+                          ))}
+                        </select>
+                      )}
                       <input
                         type="search"
                         value={contactSearch}
                         onChange={(e) => setContactSearch(e.target.value)}
-                        placeholder="Rechercher média, journaliste, ville, style..."
-                        className="text-xs px-3 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text min-w-[240px]"
+                        placeholder="Rechercher média, support, contact, email, ville..."
+                        className="text-xs px-3 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text min-w-[220px]"
                       />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setContactEmailErr(undefined);
-                        setEditingContact({ circle: "Spécialisé", role: "Journaliste / Rédacteur" });
-                      }}
-                      className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded bg-alf-cta text-white font-medium hover:opacity-90"
-                    >
-                      <IconPlus size={13} />Ajouter un contact presse
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded border border-alf-accent/50 bg-alf-accent/10 text-alf-accent font-medium hover:bg-alf-accent/20 cursor-pointer">
+                        {importingCsv ? "Import..." : "Importer CSV"}
+                        <input
+                          type="file"
+                          accept=".csv,.tsv,.txt"
+                          onChange={handleCsvFileChange}
+                          className="hidden"
+                        />
+                      </label>
+                      <a
+                        href="http://127.0.0.1:3001/press/contacts/export-csv"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent"
+                      >
+                        <IconDownload size={12} />CSV
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setContactEmailErr(undefined);
+                          setEditingContact({ circle: "Webzine Specialise", category: "Webzine Specialise", support: "" });
+                        }}
+                        className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded bg-alf-cta text-white font-medium hover:opacity-90"
+                      >
+                        <IconPlus size={13} />Ajouter
+                      </button>
+                    </div>
                   </div>
 
                   {filteredContacts.length === 0 ? (
@@ -625,24 +1068,34 @@ export default function PressRelationsPanel({
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-semibold text-alf-text">{c.media}</span>
-                                {c.name && <span className="text-alf-muted">· {c.name} ({c.role})</span>}
+                                {c.name && <span className="text-alf-muted">· {c.name}</span>}
                                 <span className="px-2 py-0.5 rounded-full border border-alf-accent/40 bg-alf-accent/10 text-alf-accent text-[10px] font-semibold">
                                   {c.circle}
                                 </span>
+                                {c.category && (
+                                  <span className="px-2 py-0.5 rounded-full border border-alf-border bg-alf-surface text-alf-muted text-[10px]">
+                                    {c.category}
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[11px] text-alf-muted">
+                                {c.support ? `${c.support} · ` : ""}
                                 {c.email || "(sans email)"}
-                                {c.specialty ? ` · ${c.specialty}` : ""}
-                                {c.city ? ` · ${c.city}` : ""}
+                                {c.phone && !/^non communiqu/i.test(c.phone) ? ` · ${c.phone}` : ""}
                               </div>
+                              {(c.address || c.city) && (
+                                <div className="text-[11px] text-alf-muted/80">
+                                  {c.address || c.city}
+                                </div>
+                              )}
                               <div className="flex flex-wrap gap-1.5 pt-1">
-                                {c.website && (
+                                {normalizeExternalUrl(c.website) && (
                                   <button
                                     type="button"
-                                    onClick={() => openExternalUrl(c.website)}
+                                    onClick={() => openExternalUrl(normalizeExternalUrl(c.website))}
                                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-alf-border bg-alf-surface text-[11px] text-alf-text hover:border-alf-accent"
                                   >
-                                    <IconGlobe size={11} />Média
+                                    <IconGlobe size={11} />{c.website}
                                   </button>
                                 )}
                                 {c.socialUrl && (
@@ -692,6 +1145,375 @@ export default function PressRelationsPanel({
                 </div>
               )}
 
+              {/* ONGLET EMAILING RP (CIBLAGE, BROUILLONS IMAP THUNDERBIRD & ENVOI DIRECT SMTP) */}
+              {tab === "emailing" && (
+                !currentCampaign ? (
+                  <div className="p-8 rounded-xl border border-dashed border-alf-border text-center text-xs text-alf-muted">
+                    Sélectionne ou crée une campagne RP pour préparer tes envois personnalisés (Brouillons Thunderbird ou Envoi direct SMTP).
+                  </div>
+                ) : (
+                  <div className="space-y-4 text-xs">
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+                      {/* Colonne gauche : Sélection des destinataires */}
+                      <div className="xl:col-span-5 flex flex-col rounded-xl border border-alf-border bg-alf-bg/60 overflow-hidden max-h-[680px]">
+                        <div className="p-3 border-b border-alf-border space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-alf-text">
+                              1. Destinataires ({selectedContactIds.length} / 50 max)
+                            </span>
+                            <div className="flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const valid = emailFilteredContacts
+                                    .filter((c) => Boolean(splitContactEmailsClient(c.email).primary))
+                                    .slice(0, 50)
+                                    .map((c) => c.id);
+                                  setSelectedContactIds(valid);
+                                }}
+                                className="px-2 py-0.5 rounded border border-alf-accent/50 bg-alf-accent/10 text-alf-accent hover:bg-alf-accent/20 text-[11px]"
+                              >
+                                Sélectionner filtrés
+                              </button>
+                              {selectedContactIds.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedContactIds([])}
+                                  className="px-2 py-0.5 rounded border border-alf-border text-alf-muted hover:text-alf-text text-[11px]"
+                                >
+                                  Vider
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <select
+                              value={emailCircleFilter}
+                              onChange={(e) => setEmailCircleFilter(e.target.value)}
+                              className="px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text text-[11px]"
+                            >
+                              <option value="ALL">Tous les cercles (21)</option>
+                              {CIRCLES.map((ci) => <option key={ci} value={ci}>{ci}</option>)}
+                            </select>
+                            <select
+                              value={emailStatusFilter}
+                              onChange={(e) => setEmailStatusFilter(e.target.value)}
+                              className="px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text text-[11px]"
+                            >
+                              <option value="ALL">Tous statuts</option>
+                              <option value="UNCONTACTED">Non encore contactés</option>
+                              {PITCH_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                            </select>
+                          </div>
+                          <input
+                            type="search"
+                            value={emailSearch}
+                            onChange={(e) => setEmailSearch(e.target.value)}
+                            placeholder="Filtrer par média, rédacteur, email..."
+                            className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text text-[11px]"
+                          />
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto divide-y divide-alf-border/60">
+                          {emailFilteredContacts.length === 0 ? (
+                            <div className="p-4 text-center text-alf-muted">Aucun contact pour ce filtre.</div>
+                          ) : (
+                            emailFilteredContacts.map((c) => {
+                              const parsed = splitContactEmailsClient(c.email);
+                              const hasEmail = Boolean(parsed.primary);
+                              const checked = selectedContactIds.includes(c.id);
+                              const st: PitchStatus = currentCampaign.pitchStatuses[c.id] || "À cibler";
+                              return (
+                                <label
+                                  key={c.id}
+                                  className={`flex items-start gap-2.5 p-2.5 cursor-pointer transition-colors ${
+                                    checked ? "bg-alf-accent/10" : "hover:bg-alf-surface/40"
+                                  } ${!hasEmail ? "opacity-50" : ""}`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    disabled={!hasEmail}
+                                    checked={checked}
+                                    onChange={() => toggleEmailContact(c.id)}
+                                    className="mt-0.5"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="font-semibold text-alf-text truncate">{c.media}</span>
+                                      <span className="px-1.5 py-0.5 rounded bg-alf-surface border border-alf-border text-[10px] text-alf-muted shrink-0">
+                                        {st}
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] text-alf-muted truncate">
+                                      {hasEmail ? parsed.primary : "(pas d'email valide)"}
+                                      {parsed.secondary.length > 0 ? ` (+${parsed.secondary.length} Cc)` : ""}
+                                    </div>
+                                    <div className="text-[10px] text-alf-muted/80 truncate">{c.circle}</div>
+                                  </div>
+                                </label>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Colonne droite : Paramètres d'envoi, rédaction & aperçu */}
+                      <div className="xl:col-span-7 space-y-3">
+                        <div className="p-4 rounded-xl border border-alf-border bg-alf-bg/60 space-y-3">
+                          <div className="font-semibold text-alf-text">2. Boîte expéditrice & mode d'envoi</div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                            <label className="space-y-1 text-alf-muted">
+                              Compte expéditeur
+                              <select
+                                value={emailAccount}
+                                onChange={(e) => setEmailAccount(e.target.value as PressEmailAccount)}
+                                className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
+                              >
+                                {(emailAccounts.length > 0
+                                  ? emailAccounts
+                                  : [
+                                      { id: "thefrenchmiller" as PressEmailAccount, label: "The French Miller", address: "", configured: true },
+                                      { id: "wearerockmetal" as PressEmailAccount, label: "We Are Rock Metal", address: "", configured: true },
+                                      { id: "yahoo" as PressEmailAccount, label: "Yahoo", address: "", configured: true },
+                                    ]
+                                ).map((acc) => (
+                                  <option key={acc.id} value={acc.id}>
+                                    {acc.label}{acc.address ? ` (${acc.address})` : ""}{!acc.configured ? " — non configuré" : ""}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <div className="space-y-1 text-alf-muted">
+                              <span>Mode d'exécution</span>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => { setEmailMode("draft"); setConfirmSmtpReady(false); }}
+                                  className={`px-2.5 py-1.5 rounded border font-medium transition-colors ${
+                                    emailMode === "draft"
+                                      ? "border-alf-accent bg-alf-accent/15 text-alf-accent"
+                                      : "border-alf-border bg-alf-panel text-alf-muted hover:text-alf-text"
+                                  }`}
+                                >
+                                  Brouillon IMAP
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => { setEmailMode("smtp"); setConfirmSmtpReady(false); }}
+                                  className={`px-2.5 py-1.5 rounded border font-medium transition-colors ${
+                                    emailMode === "smtp"
+                                      ? "border-alf-cta bg-alf-cta/15 text-alf-cta"
+                                      : "border-alf-border bg-alf-panel text-alf-muted hover:text-alf-text"
+                                  }`}
+                                >
+                                  Envoi SMTP direct
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Modèles rapides & variables */}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] text-alf-muted">Pré-remplir :</span>
+                            <button type="button" onClick={() => applyEmailPreset("pitch")} className="px-2 py-0.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent text-[11px]">
+                              Pitch initial
+                            </button>
+                            <button type="button" onClick={() => applyEmailPreset("followup")} className="px-2 py-0.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent text-[11px]">
+                              Relance J+7
+                            </button>
+                            <button type="button" onClick={() => applyEmailPreset("accred")} className="px-2 py-0.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent text-[11px]">
+                              Accréditation / ITW
+                            </button>
+                            {currentCampaign.deliverables.length > 0 && (
+                              <select
+                                defaultValue=""
+                                onChange={(e) => {
+                                  const d = currentCampaign.deliverables.find((x) => x.id === e.target.value);
+                                  if (d) {
+                                    setEmailSubject(d.title);
+                                    setEmailBody(d.content);
+                                  }
+                                  e.target.value = "";
+                                }}
+                                className="px-2 py-0.5 rounded bg-alf-panel border border-alf-border text-alf-text text-[11px]"
+                              >
+                                <option value="">Charger un livrable…</option>
+                                {currentCampaign.deliverables.map((d) => (
+                                  <option key={d.id} value={d.id}>{d.title}</option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+
+                          <input
+                            value={emailSubject}
+                            onChange={(e) => { setEmailSubject(e.target.value); setConfirmSmtpReady(false); }}
+                            placeholder="Objet de l'email (supporte {media}, {projet}, {ville}, {date}...)"
+                            className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text font-medium"
+                          />
+
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="text-[10px] text-alf-muted mr-1">Variables :</span>
+                            {["{prenom}", "{media}", "{categorie}", "{projet}", "{client}", "{ville}", "{date}", "{epk}", "{ecoute}"].map((tok) => (
+                              <button
+                                key={tok}
+                                type="button"
+                                onClick={() => setEmailBody((prev) => `${prev}${prev.endsWith(" ") || prev.endsWith("\n") || !prev ? "" : " "}${tok}`)}
+                                className="px-1.5 py-0.5 rounded bg-alf-surface border border-alf-border text-[10px] font-mono text-alf-muted hover:text-alf-text hover:border-alf-accent"
+                              >
+                                {tok}
+                              </button>
+                            ))}
+                          </div>
+
+                          <textarea
+                            rows={9}
+                            value={emailBody}
+                            onChange={(e) => { setEmailBody(e.target.value); setConfirmSmtpReady(false); }}
+                            placeholder="Corps de l'email personnalisé..."
+                            className="w-full px-2.5 py-2 rounded bg-alf-panel border border-alf-border text-alf-text font-mono leading-relaxed"
+                          />
+
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-3 text-[11px] text-alf-muted">
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                <input type="checkbox" checked={ccSecondaryEmails} onChange={(e) => setCcSecondaryEmails(e.target.checked)} />
+                                <span>Emails secondaires en Cc</span>
+                              </label>
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                <input type="checkbox" checked={markAsFollowup} onChange={(e) => setMarkAsFollowup(e.target.checked)} />
+                                <span>Statut « Relancé »</span>
+                              </label>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await auditPressTextApi(`${emailSubject}\n\n${emailBody}`, "pitch");
+                                setEmailAudit(res);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-alf-accent/50 bg-alf-accent/10 text-alf-accent text-[11px] hover:bg-alf-accent/20"
+                            >
+                              <IconSparkles size={12} />Auditer le pitch
+                            </button>
+                          </div>
+
+                          {emailAudit && (
+                            <div className="p-2.5 rounded-lg border border-alf-border bg-alf-surface/50 space-y-1 text-[11px]">
+                              <div className="font-semibold text-alf-text">
+                                Score qualité RP : {emailAudit.score}/100 ({emailAudit.wordCount} mots · {emailAudit.lineCount} lignes)
+                              </div>
+                              {emailAudit.warnings.map((w, i) => <div key={i} className="text-alf-danger">• {w}</div>)}
+                              {emailAudit.okChecks.map((ok, i) => <div key={i} className="text-alf-success">✓ {ok}</div>)}
+                            </div>
+                          )}
+
+                          {/* Aperçu temps réel sur le 1er destinataire sélectionné */}
+                          {selectedContactIds.length > 0 && (() => {
+                            const previewContact = store.contacts.find((c) => c.id === selectedContactIds[0]);
+                            if (!previewContact) return null;
+                            const parsed = splitContactEmailsClient(previewContact.email);
+                            return (
+                              <div className="p-3 rounded-lg border border-alf-border bg-alf-panel/80 space-y-1 text-[11px]">
+                                <div className="text-[10px] uppercase tracking-wider font-semibold text-alf-accent">
+                                  Aperçu personnalisé ({previewContact.media})
+                                </div>
+                                <div className="text-alf-muted">
+                                  <strong className="text-alf-text">À :</strong> {parsed.primary}
+                                  {ccSecondaryEmails && parsed.secondary.length > 0 ? ` · Cc : ${parsed.secondary.join(", ")}` : ""}
+                                </div>
+                                <div className="text-alf-muted">
+                                  <strong className="text-alf-text">Objet :</strong> {renderPreviewText(emailSubject, previewContact)}
+                                </div>
+                                <pre className="whitespace-pre-wrap font-sans text-alf-text/90 pt-1 border-t border-alf-border/60 max-h-36 overflow-y-auto">
+                                  {renderPreviewText(emailBody, previewContact)}
+                                </pre>
+                              </div>
+                            );
+                          })()}
+
+                          {/* Bouton d'exécution + garde-fou SMTP */}
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            {confirmSmtpReady && emailMode === "smtp" ? (
+                              <div className="flex flex-wrap items-center gap-2 w-full p-2.5 rounded-lg border border-alf-cta/60 bg-alf-cta/10">
+                                <span className="text-alf-text font-medium flex-1">
+                                  Confirmer l'envoi direct SMTP vers <strong>{selectedContactIds.length}</strong> média(s) (cadence 1,5 s entre chaque email) ?
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmSmtpReady(false)}
+                                  className="px-2.5 py-1 rounded border border-alf-border text-alf-muted"
+                                >
+                                  Annuler
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={sendingBatch}
+                                  onClick={handleRunEmailBatch}
+                                  className="px-3 py-1 rounded bg-alf-cta text-white font-semibold hover:opacity-90"
+                                >
+                                  {sendingBatch ? "Envoi en cours..." : "Oui, envoyer maintenant"}
+                                </button>
+                              </div>
+                            ) : (
+                              <>
+                                <span className="text-[11px] text-alf-muted">
+                                  {emailMode === "draft"
+                                    ? "Mode Draft-First : génère les brouillons dans Thunderbird, aucun envoi immédiat."
+                                    : "Mode SMTP direct : envoie avec pause anti-spam (1,5 s) et met à jour les statuts."}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={sendingBatch || selectedContactIds.length === 0}
+                                  onClick={handleRunEmailBatch}
+                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-alf-cta text-white font-semibold hover:opacity-90 disabled:opacity-50"
+                                >
+                                  <IconMail size={14} />
+                                  {sendingBatch
+                                    ? "Traitement en cours..."
+                                    : emailMode === "draft"
+                                      ? `Créer ${selectedContactIds.length} brouillon(s) Thunderbird`
+                                      : `Envoyer ${selectedContactIds.length} email(s) via SMTP`}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Journal des envois de la campagne */}
+                        {(currentCampaign.emailLogs || []).length > 0 && (
+                          <div className="p-3.5 rounded-xl border border-alf-border bg-alf-bg/60 space-y-2">
+                            <div className="font-semibold text-alf-text">
+                              Journal des envois ({currentCampaign.emailLogs.length})
+                            </div>
+                            <div className="max-h-48 overflow-y-auto divide-y divide-alf-border/50 text-[11px]">
+                              {currentCampaign.emailLogs.slice(0, 40).map((log) => (
+                                <div key={log.id} className="py-1.5 flex items-center justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <span className="font-semibold text-alf-text">{log.media}</span>
+                                    <span className="text-alf-muted"> · {log.recipient}</span>
+                                    <span className="text-alf-muted"> · {log.mode === "draft" ? "Brouillon" : "SMTP"} ({log.account})</span>
+                                    {log.status === "error" && (
+                                      <div className="text-alf-danger truncate">{log.detail}</div>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${log.status === "ok" ? "bg-alf-success/15 text-alf-success" : "bg-alf-danger/15 text-alf-danger"}`}>
+                                      {log.status === "ok" ? "OK" : "Erreur"}
+                                    </span>
+                                    <span className="text-[10px] text-alf-muted">{log.sentAt.slice(0, 16).replace("T", " ")}</span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )
+              )}
+
               {/* ONGLET 3 : LIVRABLES & AUDIT ANTI-SUPERLATIFS */}
               {tab === "deliverables" && (
                 !currentCampaign ? (
@@ -703,6 +1525,7 @@ export default function PressRelationsPanel({
                     <div className="flex flex-wrap items-center gap-2">
                       <button type="button" onClick={() => handleGenerateDeliverable("communique", "musique")} className="text-xs px-2.5 py-1.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent">+ CP Musique</button>
                       <button type="button" onClick={() => handleGenerateDeliverable("communique", "tournee")} className="text-xs px-2.5 py-1.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent">+ CP Tournée</button>
+                      <button type="button" onClick={() => handleGenerateDeliverable("communique", "festival")} className="text-xs px-2.5 py-1.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent">+ CP Festival</button>
                       <button type="button" onClick={() => handleGenerateDeliverable("communique", "corporate")} className="text-xs px-2.5 py-1.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent">+ CP Corporate</button>
                       <button type="button" onClick={() => handleGenerateDeliverable("epk")} className="text-xs px-2.5 py-1.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent">+ EPK / One Sheet</button>
                       <button type="button" onClick={() => handleGenerateDeliverable("bio")} className="text-xs px-2.5 py-1.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent">+ Bios</button>
@@ -803,81 +1626,490 @@ export default function PressRelationsPanel({
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <form onSubmit={handleAddClipping} className="p-4 rounded-xl border border-alf-border bg-alf-bg/60 space-y-2.5 text-xs">
-                      <div className="font-semibold text-alf-text">Enregistrer une retombée presse (Tear Sheet)</div>
+                    {/* Bandeau KPI temps réel */}
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+                      <div className="p-3 rounded-xl border border-alf-border bg-alf-bg/60">
+                        <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Retombées</div>
+                        <div className="text-lg font-bold text-alf-text mt-0.5">{liveMetrics.total}</div>
+                        <div className="text-[10px] text-alf-muted">{liveMetrics.printCount} print · {liveMetrics.spontaneous} spont.</div>
+                      </div>
+                      <div className="p-3 rounded-xl border border-alf-border bg-alf-bg/60">
+                        <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Tonalité pos.</div>
+                        <div className="text-lg font-bold text-alf-success mt-0.5">{liveMetrics.posPct} %</div>
+                        <div className="text-[10px] text-alf-muted">{liveMetrics.pos} pos · {liveMetrics.neu} neu · {liveMetrics.neg} nég</div>
+                      </div>
+                      <div className="p-3 rounded-xl border border-alf-border bg-alf-bg/60">
+                        <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Visuels officiels</div>
+                        <div className="text-lg font-bold text-alf-accent mt-0.5">{liveMetrics.visualPct} %</div>
+                        <div className="text-[10px] text-alf-muted">{liveMetrics.withVisual}/{liveMetrics.total} illustrées</div>
+                      </div>
+                      <div className="p-3 rounded-xl border border-alf-border bg-alf-bg/60">
+                        <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Portée cumulée</div>
+                        <div className="text-lg font-bold text-alf-text mt-0.5">{liveMetrics.totalReach.toLocaleString("fr-FR")}</div>
+                        <div className="text-[10px] text-alf-muted">audience estimée</div>
+                      </div>
+                      <div className="p-3 rounded-xl border border-alf-border bg-alf-bg/60">
+                        <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Interactions</div>
+                        <div className="text-lg font-bold text-alf-text mt-0.5">{liveMetrics.totalInteractions.toLocaleString("fr-FR")}</div>
+                        <div className="text-[10px] text-alf-muted">clics / vues / partages</div>
+                      </div>
+                    </div>
+
+                    {/* Formulaire enrichi d'ajout / modification de publication */}
+                    <form onSubmit={handleAddClipping} className="p-4 rounded-xl border border-alf-border bg-alf-bg/60 space-y-3 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-alf-text">
+                          {editingClipId ? "Modifier la retombée presse" : "Enregistrer une publication / retombée (Tear Sheet)"}
+                        </span>
+                        {editingClipId && (
+                          <button
+                            type="button"
+                            onClick={() => { setEditingClipId(null); setClipForm(createEmptyClipForm()); }}
+                            className="text-[11px] text-alf-muted hover:text-alf-text"
+                          >
+                            Annuler l'édition
+                          </button>
+                        )}
+                      </div>
+
+                      <datalist id="alf-press-media-list">
+                        {store.contacts.map((c) => (
+                          <option key={c.id} value={c.media} />
+                        ))}
+                      </datalist>
+
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                         <input
                           required
+                          list="alf-press-media-list"
                           value={clipForm.media || ""}
-                          onChange={(e) => setClipForm({ ...clipForm, media: e.target.value })}
-                          placeholder="Média / Radio / Playlist *"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const match = store.contacts.find((c) => c.media.toLowerCase() === val.trim().toLowerCase());
+                            setClipForm({
+                              ...clipForm,
+                              media: val,
+                              ...(match ? { circle: match.circle } : {}),
+                            });
+                          }}
+                          placeholder="Média / Radio / Créateur *"
                           className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
                         />
                         <input
                           required
                           value={clipForm.title || ""}
                           onChange={(e) => setClipForm({ ...clipForm, title: e.target.value })}
-                          placeholder="Titre de l'article / passage *"
+                          placeholder="Titre de l'article / angle retenu *"
                           className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
                         />
                         <input
                           value={clipForm.url || ""}
                           onChange={(e) => setClipForm({ ...clipForm, url: e.target.value })}
-                          placeholder="Lien publié (https://...)"
+                          placeholder="URL publiée ou réf. PDF/scan print"
                           className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
                         />
                       </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                        <select value={clipForm.circle} onChange={(e) => setClipForm({ ...clipForm, circle: e.target.value as PressCircle })} className="px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text">
+
+                      <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+                        <select value={clipForm.circle || "Webzine Specialise"} onChange={(e) => setClipForm({ ...clipForm, circle: e.target.value as PressCircle })} className="px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text">
                           {CIRCLES.map((ci) => <option key={ci} value={ci}>{ci}</option>)}
                         </select>
-                        <select value={clipForm.format} onChange={(e) => setClipForm({ ...clipForm, format: e.target.value as PressClipping["format"] })} className="px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text">
-                          {["Article", "Interview", "Radio", "Playlist", "Vidéo / Social", "Brève"].map((f) => <option key={f} value={f}>{f}</option>)}
+                        <select value={clipForm.format || "Article"} onChange={(e) => setClipForm({ ...clipForm, format: e.target.value as PressClippingFormat })} className="px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text">
+                          {CLIPPING_FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
                         </select>
-                        <select value={clipForm.tone} onChange={(e) => setClipForm({ ...clipForm, tone: e.target.value as PressClipping["tone"] })} className="px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text">
-                          {["Positif", "Neutre", "Sensible"].map((t) => <option key={t} value={t}>{t}</option>)}
+                        <select value={clipForm.edition || "Online"} onChange={(e) => setClipForm({ ...clipForm, edition: e.target.value as PressEditionType })} className="px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text">
+                          {EDITION_TYPES.map((ed) => <option key={ed} value={ed}>{ed}</option>)}
+                        </select>
+                        <select value={clipForm.tone || "Positif"} onChange={(e) => setClipForm({ ...clipForm, tone: e.target.value as PressTone })} className="px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text">
+                          {TONE_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
                         </select>
                         <input type="date" value={clipForm.publishedAt || ""} onChange={(e) => setClipForm({ ...clipForm, publishedAt: e.target.value })} className="px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
                       </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
+                        <select value={clipForm.visualUsed || "Photo promo"} onChange={(e) => setClipForm({ ...clipForm, visualUsed: e.target.value as PressVisualUsed })} className="px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text">
+                          {VISUAL_OPTIONS.map((v) => <option key={v} value={v}>Visuel : {v}</option>)}
+                        </select>
+                        <input
+                          type="number"
+                          min={0}
+                          value={clipForm.reach ?? ""}
+                          onChange={(e) => setClipForm({ ...clipForm, reach: e.target.value === "" ? undefined : Number(e.target.value) })}
+                          placeholder="Portée / audience estimée"
+                          className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          value={clipForm.interactions ?? ""}
+                          onChange={(e) => setClipForm({ ...clipForm, interactions: e.target.value === "" ? undefined : Number(e.target.value) })}
+                          placeholder="Clics / vues / partages"
+                          className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
+                        />
+                        <label className="inline-flex items-center gap-2 text-alf-muted cursor-pointer px-1">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(clipForm.spontaneous)}
+                            onChange={(e) => setClipForm({ ...clipForm, spontaneous: e.target.checked })}
+                          />
+                          <span>Reprise spontanée</span>
+                        </label>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] text-alf-muted">Messages clés repris :</span>
+                        {(["M1", "M2", "M3"] as const).map((code) => {
+                          const active = (clipForm.keyMessages || []).includes(code);
+                          const hint =
+                            code === "M1"
+                              ? reportDraft?.keyMessage1
+                              : code === "M2"
+                                ? reportDraft?.keyMessage2
+                                : reportDraft?.keyMessage3;
+                          return (
+                            <button
+                              key={code}
+                              type="button"
+                              onClick={() => toggleClipKeyMessage(code)}
+                              title={hint || `Message clé ${code} (à définir dans Bilan RP)`}
+                              className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium transition-colors ${
+                                active
+                                  ? "border-alf-accent bg-alf-accent/20 text-alf-accent"
+                                  : "border-alf-border bg-alf-panel text-alf-muted hover:text-alf-text"
+                              }`}
+                            >
+                              {code}{hint ? ` · ${hint.slice(0, 22)}${hint.length > 22 ? "…" : ""}` : ""}
+                            </button>
+                          );
+                        })}
+                      </div>
+
                       <input
                         value={clipForm.quote || ""}
                         onChange={(e) => setClipForm({ ...clipForm, quote: e.target.value })}
-                        placeholder="Citation clé sourcée (pour l'EPK / réseaux)"
+                        placeholder="Citation clé sourcée (prête pour la section « Ce qu'en dit la presse » de l'EPK)"
                         className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
                       />
-                      <button type="submit" className="px-3 py-1.5 rounded bg-alf-cta text-white font-medium hover:opacity-90">
-                        Ajouter aux Tear Sheets
-                      </button>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <button type="submit" className="px-3.5 py-1.5 rounded bg-alf-cta text-white font-medium hover:opacity-90">
+                          {editingClipId ? "Mettre à jour la retombée" : "Ajouter aux Tear Sheets"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTab("report")}
+                          className="text-xs px-3 py-1.5 rounded border border-alf-accent/50 bg-alf-accent/10 text-alf-accent hover:bg-alf-accent/20"
+                        >
+                          Compléter le Bilan RP →
+                        </button>
+                      </div>
                     </form>
 
+                    {/* Liste des retombées */}
                     {currentCampaign.clippings.length === 0 ? (
-                      <div className="text-xs text-alf-muted text-center p-4">Aucune retombée enregistrée.</div>
+                      <div className="text-xs text-alf-muted text-center p-6 rounded-xl border border-dashed border-alf-border">
+                        Aucune retombée enregistrée. Ajoute chaque parution (presse, web, radio, créateur) avec ses chiffres et visuels pour alimenter automatiquement le Bilan RP.
+                      </div>
                     ) : (
                       <div className="space-y-2">
                         {currentCampaign.clippings.map((cl) => (
-                          <div key={cl.id} className="p-3 rounded-xl border border-alf-border bg-alf-bg/60 text-xs flex items-start justify-between gap-3">
-                            <div className="space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
+                          <div key={cl.id} className="p-3 rounded-xl border border-alf-border bg-alf-bg/60 text-xs flex flex-wrap items-start justify-between gap-3">
+                            <div className="space-y-1 min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-semibold text-alf-text">{cl.media}</span>
-                                <span className="text-alf-muted">· {cl.format} · {cl.circle} · {cl.publishedAt}</span>
+                                <span className="px-2 py-0.5 rounded-full border border-alf-accent/40 bg-alf-accent/10 text-alf-accent text-[10px] font-semibold">
+                                  {cl.circle}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full border border-alf-border bg-alf-surface text-alf-muted text-[10px]">
+                                  {cl.format} · {cl.edition}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                    cl.tone === "Positif"
+                                      ? "bg-alf-success/15 text-alf-success"
+                                      : cl.tone === "Négatif"
+                                        ? "bg-alf-danger/15 text-alf-danger"
+                                        : "bg-alf-surface text-alf-muted"
+                                  }`}
+                                >
+                                  {cl.tone}
+                                </span>
+                                {cl.visualUsed && cl.visualUsed !== "Aucun" && (
+                                  <span className="px-2 py-0.5 rounded-full border border-alf-border bg-alf-panel text-[10px] text-alf-text">
+                                    Visuel : {cl.visualUsed}
+                                  </span>
+                                )}
+                                {cl.spontaneous && (
+                                  <span className="px-2 py-0.5 rounded-full bg-alf-cta/15 text-alf-cta text-[10px] font-medium">
+                                    Spontanée
+                                  </span>
+                                )}
+                                <span className="text-[11px] text-alf-muted">{cl.publishedAt}</span>
                               </div>
-                              <div className="text-alf-text">{cl.title}</div>
+                              <div className="text-alf-text font-medium">{cl.title}</div>
+                              <div className="flex flex-wrap gap-3 text-[11px] text-alf-muted">
+                                {(cl.keyMessages || []).length > 0 && (
+                                  <span>Messages : <strong className="text-alf-text">{cl.keyMessages.join(", ")}</strong></span>
+                                )}
+                                {cl.reach !== undefined && (
+                                  <span>Portée : <strong className="text-alf-text">{cl.reach.toLocaleString("fr-FR")}</strong></span>
+                                )}
+                                {cl.interactions !== undefined && (
+                                  <span>Interactions : <strong className="text-alf-text">{cl.interactions.toLocaleString("fr-FR")}</strong></span>
+                                )}
+                              </div>
                               {cl.quote && <div className="italic text-alf-muted">« {cl.quote} »</div>}
                             </div>
-                            {cl.url && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {cl.url && /^https?:\/\//i.test(cl.url) && (
+                                <button
+                                  type="button"
+                                  onClick={() => openExternalUrl(cl.url)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent text-[11px]"
+                                >
+                                  <IconGlobe size={12} />Ouvrir
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => openExternalUrl(cl.url)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent shrink-0"
+                                onClick={() => {
+                                  setEditingClipId(cl.id);
+                                  setClipForm({ ...cl });
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent text-[11px]"
                               >
-                                <IconGlobe size={12} />Ouvrir
+                                <IconEdit size={12} />Modifier
                               </button>
-                            )}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteClipping(cl.id)}
+                                className="px-2 py-1 rounded border border-alf-danger/40 text-alf-danger hover:bg-alf-danger/10 text-[11px]"
+                              >
+                                Suppr.
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
                     )}
                   </div>
+                )
+              )}
+
+              {/* ONGLET 5 : BILAN RP COMPLET (DÉCLARATION DE BARCELONE) */}
+              {tab === "report" && (
+                !currentCampaign || !reportDraft ? (
+                  <div className="p-8 rounded-xl border border-dashed border-alf-border text-center text-xs text-alf-muted">
+                    Sélectionne ou crée une campagne RP pour construire son bilan complet (Déclaration de Barcelone, chiffres digitaux, visuels & GEO).
+                  </div>
+                ) : (
+                  <form onSubmit={handleSaveReport} className="space-y-4 text-xs">
+                    {/* Barre d'actions Bilan */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-alf-border bg-alf-bg/70">
+                      <div className="text-alf-muted">
+                        <strong className="text-alf-text">Bilan de Campagne RP & Revue de Presse</strong> · Déclaration de Barcelone (sans EVP brute)
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={askAlfExecutiveSummary}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-alf-accent/50 bg-alf-accent/10 text-alf-accent font-medium hover:bg-alf-accent/20"
+                        >
+                          <IconSparkles size={13} />Synthèse IA via Alf
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openExternalUrl(
+                              `http://127.0.0.1:3001/press/campaigns/${encodeURIComponent(currentCampaign.id)}/export-html`
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent"
+                        >
+                          <IconFileText size={13} />Aperçu / PDF
+                        </button>
+                        <a
+                          href={`http://127.0.0.1:3001/press/campaigns/${encodeURIComponent(currentCampaign.id)}/export`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent"
+                        >
+                          <IconDownload size={13} />Markdown
+                        </a>
+                        <button
+                          type="submit"
+                          disabled={savingReport}
+                          className="px-3.5 py-1.5 rounded bg-alf-cta text-white font-medium hover:opacity-90 disabled:opacity-60"
+                        >
+                          {savingReport ? "Sauvegarde..." : "Enregistrer le bilan"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Tableau de bord auto-calculé */}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      <div className="p-3 rounded-xl border border-alf-border bg-alf-surface/50">
+                        <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Outputs · Ciblés</div>
+                        <div className="text-lg font-bold text-alf-text mt-0.5">
+                          {liveMetrics.pitched} <span className="text-xs font-normal text-alf-muted">/ {reportDraft.targetContacts || store.contacts.length}</span>
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl border border-alf-border bg-alf-surface/50">
+                        <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Earned · Retombées</div>
+                        <div className="text-lg font-bold text-alf-text mt-0.5">
+                          {liveMetrics.total} {reportDraft.targetClippings ? <span className="text-xs font-normal text-alf-muted">/ obj. {reportDraft.targetClippings}</span> : null}
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl border border-alf-border bg-alf-surface/50">
+                        <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Qualité & Visuels</div>
+                        <div className="text-lg font-bold text-alf-success mt-0.5">
+                          {liveMetrics.posPct} % pos. · <span className="text-alf-accent">{liveMetrics.visualPct} % visuels</span>
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl border border-alf-border bg-alf-surface/50">
+                        <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Messages repris</div>
+                        <div className="text-xs font-semibold text-alf-text mt-1 space-x-2">
+                          <span>M1 : {liveMetrics.m1.pct}%</span>
+                          <span>M2 : {liveMetrics.m2.pct}%</span>
+                          <span>M3 : {liveMetrics.m3.pct}%</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Section 1 : Cadre, Objectifs & Synthèse */}
+                    <section className="p-4 rounded-xl border border-alf-border bg-alf-bg/60 space-y-3">
+                      <h3 className="font-bold text-alf-text text-xs uppercase tracking-wider">1. Cadre, objectifs & résumé exécutif</h3>
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                        <label className="space-y-1 text-alf-muted">
+                          Période — Début
+                          <input type="date" value={reportDraft.periodStart} onChange={(e) => setReportDraft({ ...reportDraft, periodStart: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        </label>
+                        <label className="space-y-1 text-alf-muted">
+                          Période — Fin
+                          <input type="date" value={reportDraft.periodEnd} onChange={(e) => setReportDraft({ ...reportDraft, periodEnd: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        </label>
+                        <label className="space-y-1 text-alf-muted">
+                          Accompagnement
+                          <select value={reportDraft.supportFormat} onChange={(e) => setReportDraft({ ...reportDraft, supportFormat: e.target.value as PressSupportFormat })} className="w-full px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text">
+                            {SUPPORT_FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
+                          </select>
+                        </label>
+                        <label className="space-y-1 text-alf-muted">
+                          Pôle The French Miller
+                          <select value={reportDraft.pole} onChange={(e) => setReportDraft({ ...reportDraft, pole: e.target.value as PressPole })} className="w-full px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text">
+                            {POLES.map((p) => <option key={p} value={p}>{p}</option>)}
+                          </select>
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                        <input value={reportDraft.objective1} onChange={(e) => setReportDraft({ ...reportDraft, objective1: e.target.value })} placeholder="Objectif 1 : Notoriété / Cibles (Qui, Quoi, Combien)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.objective2} onChange={(e) => setReportDraft({ ...reportDraft, objective2: e.target.value })} placeholder="Objectif 2 : Messages clés à faire reprendre" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.objective3} onChange={(e) => setReportDraft({ ...reportDraft, objective3: e.target.value })} placeholder="Objectif 3 : Impact / Conversion (billets, leads, précommandes)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                      </div>
+
+                      <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+                        <label className="space-y-1 text-alf-muted">
+                          Obj. contactés
+                          <input type="number" min={0} value={reportDraft.targetContacts || ""} onChange={(e) => setReportDraft({ ...reportDraft, targetContacts: Number(e.target.value) || 0 })} className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        </label>
+                        <label className="space-y-1 text-alf-muted">
+                          Obj. retombées
+                          <input type="number" min={0} value={reportDraft.targetClippings || ""} onChange={(e) => setReportDraft({ ...reportDraft, targetClippings: Number(e.target.value) || 0 })} className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        </label>
+                        <label className="space-y-1 text-alf-muted">
+                          Obj. % pos./visuels
+                          <input type="number" min={0} max={100} value={reportDraft.targetPositiveVisualPct || ""} onChange={(e) => setReportDraft({ ...reportDraft, targetPositiveVisualPct: Number(e.target.value) || 0 })} className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        </label>
+                        <label className="space-y-1 text-alf-muted">
+                          Obj. clics référés
+                          <input type="number" min={0} value={reportDraft.targetClicks || ""} onChange={(e) => setReportDraft({ ...reportDraft, targetClicks: Number(e.target.value) || 0 })} className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        </label>
+                        <label className="space-y-1 text-alf-muted">
+                          Obj. business
+                          <input value={reportDraft.targetBusinessGoal} onChange={(e) => setReportDraft({ ...reportDraft, targetBusinessGoal: e.target.value })} placeholder="Ex. 200 billets" className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        </label>
+                      </div>
+
+                      <textarea
+                        rows={3}
+                        value={reportDraft.executiveSummary}
+                        onChange={(e) => setReportDraft({ ...reportDraft, executiveSummary: e.target.value })}
+                        placeholder="Résumé exécutif des résultats (4 à 6 lignes : dynamique des retombées, qualité de l'accueil éditorial, temps forts et impact observé)..."
+                        className="w-full px-2.5 py-2 rounded bg-alf-panel border border-alf-border text-alf-text"
+                      />
+                    </section>
+
+                    {/* Section 2 : Messages clés, Exposition visuelle & Archivage */}
+                    <section className="p-4 rounded-xl border border-alf-border bg-alf-bg/60 space-y-3">
+                      <h3 className="font-bold text-alf-text text-xs uppercase tracking-wider">2. Messages clés, gestion des images & Tear Sheets</h3>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                        <label className="space-y-1 text-alf-muted">
+                          Message clé M1 ({liveMetrics.m1.count} retombées · {liveMetrics.m1.pct} %)
+                          <input value={reportDraft.keyMessage1} onChange={(e) => setReportDraft({ ...reportDraft, keyMessage1: e.target.value })} placeholder="Angle principal n°1..." className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        </label>
+                        <label className="space-y-1 text-alf-muted">
+                          Message clé M2 ({liveMetrics.m2.count} retombées · {liveMetrics.m2.pct} %)
+                          <input value={reportDraft.keyMessage2} onChange={(e) => setReportDraft({ ...reportDraft, keyMessage2: e.target.value })} placeholder="Angle principal n°2..." className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        </label>
+                        <label className="space-y-1 text-alf-muted">
+                          Message clé M3 ({liveMetrics.m3.count} retombées · {liveMetrics.m3.pct} %)
+                          <input value={reportDraft.keyMessage3} onChange={(e) => setReportDraft({ ...reportDraft, keyMessage3: e.target.value })} placeholder="Angle principal n°3..." className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        </label>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        <input value={reportDraft.editorialLayoutNotes} onChange={(e) => setReportDraft({ ...reportDraft, editorialLayoutNotes: e.target.value })} placeholder="Mise en page éditoriale (photos en une/encadré, pochettes cliquables, clips intégrés)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.printCheckNotes} onChange={(e) => setReportDraft({ ...reportDraft, printCheckNotes: e.target.value })} placeholder="Contrôle Print vs Online (titres vérifiés en kiosque / papier local)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.spontaneousNotes} onChange={(e) => setReportDraft({ ...reportDraft, spontaneousNotes: e.target.value })} placeholder="Reprises spontanées sans réponse au pitch initial" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.tearSheetsArchiveUrl} onChange={(e) => setReportDraft({ ...reportDraft, tearSheetsArchiveUrl: e.target.value })} placeholder="URL dossier captures & scans HD (Drive / Newsroom)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.mediaLogosForEpk} onChange={(e) => setReportDraft({ ...reportDraft, mediaLogosForEpk: e.target.value })} placeholder="Logos médias récupérés pour l'EPK (ex. Rock Hard, FIP, Radio Metal...)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.socialReuseNotes} onChange={(e) => setReportDraft({ ...reportDraft, socialReuseNotes: e.target.value })} placeholder="Réutilisation sociale des visuels (Instagram, TikTok, Facebook, LinkedIn)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                      </div>
+                    </section>
+
+                    {/* Section 3 : Impact digital, Conversion & GEO */}
+                    <section className="p-4 rounded-xl border border-alf-border bg-alf-bg/60 space-y-3">
+                      <h3 className="font-bold text-alf-text text-xs uppercase tracking-wider">3. Chiffres digitaux (Analytics), conversion & visibilité IA (GEO)</h3>
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                        <input value={reportDraft.uniqueVisitors} onChange={(e) => setReportDraft({ ...reportDraft, uniqueVisitors: e.target.value })} placeholder="Visiteurs uniques / Reach (ex. 14 200)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.visitorsTrend} onChange={(e) => setReportDraft({ ...reportDraft, visitorsTrend: e.target.value })} placeholder="Tendance (ex. +42 % vs M-1)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.referredClicks} onChange={(e) => setReportDraft({ ...reportDraft, referredClicks: e.target.value })} placeholder="Clics référés EPK / écoutes / billets" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.ctrPct} onChange={(e) => setReportDraft({ ...reportDraft, ctrPct: e.target.value })} placeholder="CTR % (ex. 4,8 %)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.bounceRatePct} onChange={(e) => setReportDraft({ ...reportDraft, bounceRatePct: e.target.value })} placeholder="Taux de rebond (ex. 38 %)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.conversionRatePct} onChange={(e) => setReportDraft({ ...reportDraft, conversionRatePct: e.target.value })} placeholder="Conversion CONV % (ex. 3,1 %)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.shortVideoEngagement} onChange={(e) => setReportDraft({ ...reportDraft, shortVideoEngagement: e.target.value })} placeholder="Engagement Reels / TikTok / Shorts" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.businessSignals} onChange={(e) => setReportDraft({ ...reportDraft, businessSignals: e.target.value })} placeholder="Signaux business (billets, précommandes, leads)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                        <select value={reportDraft.geoPresenceStatus} onChange={(e) => setReportDraft({ ...reportDraft, geoPresenceStatus: e.target.value as GeoPresenceStatus })} className="px-2 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text">
+                          {GEO_STATUSES.map((g) => <option key={g} value={g}>GEO IA : {g}</option>)}
+                        </select>
+                        <input value={reportDraft.geoQueries} onChange={(e) => setReportDraft({ ...reportDraft, geoQueries: e.target.value })} placeholder="Requêtes IA testées (ex. meilleur groupe rock...)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.geoAuthoritySources} onChange={(e) => setReportDraft({ ...reportDraft, geoAuthoritySources: e.target.value })} placeholder="Sources prescriptrices citées par les IA" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.geoPresenceNotes} onChange={(e) => setReportDraft({ ...reportDraft, geoPresenceNotes: e.target.value })} placeholder="Observations GEO" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                      </div>
+                    </section>
+
+                    {/* Section 4 : Veille, Méthodologie & Suite */}
+                    <section className="p-4 rounded-xl border border-alf-border bg-alf-bg/60 space-y-3">
+                      <h3 className="font-bold text-alf-text text-xs uppercase tracking-wider">4. Veille, transparence méthodologique (Principe 7) & suite</h3>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                        <input value={reportDraft.communityToneNotes} onChange={(e) => setReportDraft({ ...reportDraft, communityToneNotes: e.target.value })} placeholder="Tonalité communauté réseaux sociaux" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.moderationSlaNotes} onChange={(e) => setReportDraft({ ...reportDraft, moderationSlaNotes: e.target.value })} placeholder="Respect SLA modération (<48h / <12h / <1h)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.weakSignalsNotes} onChange={(e) => setReportDraft({ ...reportDraft, weakSignalsNotes: e.target.value })} placeholder="Signaux faibles / sujets sensibles" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        <input value={reportDraft.methodologyScope} onChange={(e) => setReportDraft({ ...reportDraft, methodologyScope: e.target.value })} placeholder="Périmètre & méthode de collecte des données" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.measurementLimits} onChange={(e) => setReportDraft({ ...reportDraft, measurementLimits: e.target.value })} placeholder="Limites éventuelles (tirages papier, mensuels à paraître...)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                      </div>
+                      <textarea rows={2} value={reportDraft.whatWorkedBest} onChange={(e) => setReportDraft({ ...reportDraft, whatWorkedBest: e.target.value })} placeholder="Ce qui a le mieux fonctionné (à capitaliser)..." className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                        <input value={reportDraft.nextStepsFollowup} onChange={(e) => setReportDraft({ ...reportDraft, nextStepsFollowup: e.target.value })} placeholder="Relances J+15 / J+30 (médias à cycle long)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.nextStepsEpk} onChange={(e) => setReportDraft({ ...reportDraft, nextStepsEpk: e.target.value })} placeholder="Mise à jour EPK (citations, logos, photo promo)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                        <input value={reportDraft.nextStepsRecycle} onChange={(e) => setReportDraft({ ...reportDraft, nextStepsRecycle: e.target.value })} placeholder="Recyclage contenus & visuels (Reels, TikTok, Shorts)" className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text" />
+                      </div>
+                    </section>
+                  </form>
                 )
               )}
             </div>
@@ -898,30 +2130,40 @@ export default function PressRelationsPanel({
               </button>
             </div>
             <div className="p-4 flex-1 overflow-y-auto space-y-2.5 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block space-y-1 text-alf-muted">
+                  Catégorie
+                  <input value={editingContact.category || ""} onChange={(e) => setEditingContact({ ...editingContact, category: e.target.value })} placeholder="Presse Papier Specialisee..." className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                </label>
+                <label className="block space-y-1 text-alf-muted">
+                  Cercle média
+                  <select value={editingContact.circle || "Webzine Specialise"} onChange={(e) => setEditingContact({ ...editingContact, circle: e.target.value as PressCircle })} className="w-full px-2 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text">
+                    {CIRCLES.map((ci) => <option key={ci} value={ci}>{ci}</option>)}
+                  </select>
+                </label>
+              </div>
               <label className="block space-y-1 text-alf-muted">
-                Média / Webzine / Radio *
+                Nom du Média *
                 <input required value={editingContact.media || ""} onChange={(e) => setEditingContact({ ...editingContact, media: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
               </label>
               <label className="block space-y-1 text-alf-muted">
-                Nom du journaliste / contact
+                Support
+                <input value={editingContact.support || ""} onChange={(e) => setEditingContact({ ...editingContact, support: e.target.value })} placeholder="Magazine kiosque, Webzine, Radio FM..." className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
+              </label>
+              <label className="block space-y-1 text-alf-muted">
+                Contact / Rédacteur
                 <input value={editingContact.name || ""} onChange={(e) => setEditingContact({ ...editingContact, name: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <label className="block space-y-1 text-alf-muted">
-                  Cercle média
-                  <select value={editingContact.circle || "Spécialisé"} onChange={(e) => setEditingContact({ ...editingContact, circle: e.target.value as PressCircle })} className="w-full px-2 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text">
-                    {CIRCLES.map((ci) => <option key={ci} value={ci}>{ci}</option>)}
-                  </select>
+                  Téléphone
+                  <input value={editingContact.phone || ""} onChange={(e) => setEditingContact({ ...editingContact, phone: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
                 </label>
                 <label className="block space-y-1 text-alf-muted">
-                  Ville / Zone
-                  <input value={editingContact.city || ""} onChange={(e) => setEditingContact({ ...editingContact, city: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                  Adresse Postale
+                  <input value={editingContact.address || ""} onChange={(e) => setEditingContact({ ...editingContact, address: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
                 </label>
               </div>
-              <label className="block space-y-1 text-alf-muted">
-                Spécialité / Rubrique
-                <input value={editingContact.specialty || ""} onChange={(e) => setEditingContact({ ...editingContact, specialty: e.target.value })} placeholder="Rock/Metal, Culture locale, Éco/Tech..." className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
-              </label>
               <label className="block space-y-1 text-alf-muted">
                 Email
                 <input
@@ -929,7 +2171,8 @@ export default function PressRelationsPanel({
                   onChange={(e) => setEditingContact({ ...editingContact, email: e.target.value })}
                   onBlur={(e) => {
                     const v = e.target.value.trim();
-                    setContactEmailErr(v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? "Format d'email invalide." : undefined);
+                    const parts = v ? v.split(/[/;,]+/).map((s) => s.trim()).filter(Boolean) : [];
+                    setContactEmailErr(parts.some((x) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) ? "Format d'email invalide." : undefined);
                   }}
                   aria-invalid={Boolean(contactEmailErr)}
                   className={`w-full px-2.5 py-1.5 rounded bg-alf-bg border text-alf-text ${contactEmailErr ? "border-alf-danger" : "border-alf-border"}`}
