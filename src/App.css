@@ -2,58 +2,94 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Design System Alf (ui-ux-pro-max) — Tokens Sombre (par défaut) */
+:root {
+  --alf-bg: 2 6 23;         /* #020617 */
+  --alf-panel: 14 18 35;    /* #0E1223 */
+  --alf-surface: 26 30 47;  /* #1A1E2F */
+  --alf-border: 51 65 85;   /* #334155 */
+  --alf-accent: 94 106 210; /* #5E6AD2 */
+  --alf-cta: 234 88 12;     /* #EA580C (WCAG 3:1 CTA) */
+  --alf-success: 34 197 94; /* #22C55E */
+  --alf-danger: 239 68 68;  /* #EF4444 */
+  --alf-text: 248 250 252;  /* #F8FAFC */
+  --alf-muted: 148 163 184; /* #94A3B8 (>6.5:1 on #0E1223) */
+
+  --alf-font-heading: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --alf-font-body: 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+/* Mode Clair natif (ui-ux-pro-max B2B Service) */
+html[data-theme="light"] {
+  --alf-bg: 248 250 252;    /* #F8FAFC */
+  --alf-panel: 255 255 255; /* #FFFFFF */
+  --alf-surface: 232 236 241; /* #E8ECF1 */
+  --alf-border: 226 232 240; /* #E2E8F0 */
+  --alf-accent: 37 99 235;  /* #2563EB */
+  --alf-cta: 234 88 12;     /* #EA580C */
+  --alf-success: 21 128 61; /* #15803D */
+  --alf-danger: 220 38 38;  /* #DC2626 */
+  --alf-text: 2 6 23;       /* #020617 */
+  --alf-muted: 100 116 139; /* #64748B (>4.6:1 on #FFFFFF) */
+}
+
+/* Preset typographique : Agence / Client (Poppins + Open Sans) */
+html[data-font="agency"] {
+  --alf-font-heading: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --alf-font-body: 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+/* Preset typographique : Cockpit / Tech (Fira Code + Fira Sans) */
+html[data-font="tech"] {
+  --alf-font-heading: 'Fira Code', ui-monospace, monospace;
+  --alf-font-body: 'Fira Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
 html, body, #root {
   height: 100%;
   margin: 0;
-  background-color: #0a0a0f;
-  color: #e8e8f0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: rgb(var(--alf-bg));
+  color: rgb(var(--alf-text));
+  font-family: var(--alf-font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .font-heading {
+  font-family: var(--alf-font-heading);
+}
+
+button, a, select, [role="button"] {
+  cursor: pointer;
+}
+
+button:disabled, select:disabled, input:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--alf-accent));
+  outline-offset: 2px;
 }
 
 ::-webkit-scrollbar {
   width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #14141c;
+  background: rgb(var(--alf-panel));
 }
 ::-webkit-scrollbar-thumb {
-  background: #2a2a3a;
+  background: rgb(var(--alf-border));
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #7c5cff;
+  background: rgb(var(--alf-accent));
 }
 
-/* Mode clair natif (Alf Core gratuit — sans filter invert) */
-html[data-theme="light"],
-html[data-theme="light"] body,
-html[data-theme="light"] #root {
-  background-color: #f4f6fa;
-  color: #111827;
-}
-html[data-theme="light"] .bg-alf-bg,
-html[data-theme="light"] .bg-alf-bg\/40,
-html[data-theme="light"] .bg-alf-bg\/50,
-html[data-theme="light"] .bg-alf-bg\/60,
-html[data-theme="light"] .bg-alf-bg\/70 {
-  background-color: #eef1f7 !important;
-}
-html[data-theme="light"] .bg-alf-panel,
-html[data-theme="light"] .bg-alf-panel\/80 {
-  background-color: #ffffff !important;
-}
-html[data-theme="light"] .text-alf-text {
-  color: #111827 !important;
-}
-html[data-theme="light"] .text-alf-muted,
-html[data-theme="light"] .text-alf-muted\/80,
-html[data-theme="light"] .text-alf-muted\/75 {
-  color: #4b5563 !important;
-}
-html[data-theme="light"] .border-alf-border,
-html[data-theme="light"] .border-alf-border\/50,
-html[data-theme="light"] .border-alf-border\/60,
-html[data-theme="light"] .border-alf-border\/70,
-html[data-theme="light"] .border-alf-border\/80 {
-  border-color: #d1d5db !important;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

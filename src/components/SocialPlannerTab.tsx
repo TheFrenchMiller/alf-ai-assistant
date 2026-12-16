@@ -1,3 +1,4 @@
+import { IconClose, IconPlus, IconSparkles } from "./Icons";
 import { useEffect, useState } from "react";
 import {
   deleteSocialPostApi,
@@ -24,10 +25,10 @@ const STATUSES: SocialStatus[] = ["Idée", "Brouillon", "À valider", "Validé",
 const FORMATS = ["Post", "Carrousel", "Reel", "Script vidéo", "Story"];
 
 const NET_BADGE: Record<SocialNetwork, string> = {
-  Instagram: "border-pink-500/50 text-pink-300 bg-pink-500/10",
-  Facebook: "border-blue-500/50 text-blue-300 bg-blue-500/10",
-  LinkedIn: "border-sky-500/50 text-sky-300 bg-sky-500/10",
-  TikTok: "border-zinc-400/50 text-zinc-200 bg-zinc-500/10",
+  Instagram: "border-alf-accent/40 text-alf-accent bg-alf-accent/10",
+  Facebook: "border-alf-border text-alf-text bg-alf-surface",
+  LinkedIn: "border-alf-accent/40 text-alf-accent bg-alf-accent/10",
+  TikTok: "border-alf-border text-alf-text bg-alf-surface",
 };
 
 export default function SocialPlannerTab({
@@ -48,6 +49,19 @@ export default function SocialPlannerTab({
   const [genStart, setGenStart] = useState(new Date().toISOString().slice(0, 10));
   const [genCadence, setGenCadence] = useState(2);
   const [editing, setEditing] = useState<Partial<SocialPost> | null>(null);
+  const [editErrors, setEditErrors] = useState<{ date?: string; hook?: string }>({});
+
+  function validateEditField(field: "date" | "hook", val: string) {
+    const v = val.trim();
+    const msg =
+      field === "date" && !v
+        ? "La date de publication est requise."
+        : field === "hook" && !v
+          ? "Ajoute une accroche ou un sujet."
+          : undefined;
+    setEditErrors((prev) => ({ ...prev, [field]: msg }));
+    return !msg;
+  }
 
   async function refresh() {
     if (!clientFolderName) return;
@@ -89,10 +103,13 @@ export default function SocialPlannerTab({
 
   async function handleSavePost() {
     if (!editing) return;
+    const okDate = validateEditField("date", editing.date || "");
+    const okHook = validateEditField("hook", editing.hook || editing.topic || "");
+    if (!okDate || !okHook) return;
     try {
       const res = await upsertSocialPostApi(clientFolderName, editing);
       setPlan(res.plan);
-      setEditing(null);
+      setEditing(null); setEditErrors({});
       onNotify("Enregistré", "Publication sauvegardée dans SOCIAL_PLANNER/plan.json.", "success");
     } catch (err) {
       onNotify("Erreur", err instanceof Error ? err.message : "Sauvegarde impossible", "warning");
@@ -139,7 +156,7 @@ export default function SocialPlannerTab({
                 type="button"
                 onClick={() => setView(v.id)}
                 className={`text-xs px-2.5 py-1 rounded-md transition-colors ${
-                  view === v.id ? "bg-purple-700 text-white" : "text-alf-muted hover:text-alf-text"
+                  view === v.id ? "bg-alf-accent text-white" : "text-alf-muted hover:text-alf-text"
                 }`}
               >
                 {v.label}
@@ -172,9 +189,9 @@ export default function SocialPlannerTab({
           <button
             type="button"
             onClick={() => setShowGen((v) => !v)}
-            className="text-xs px-2.5 py-1.5 rounded-md bg-purple-700 hover:bg-purple-600 text-white font-medium"
+            className="text-xs px-2.5 py-1.5 rounded-md bg-alf-cta hover:opacity-90 text-white font-medium"
           >
-            + Générer planning
+            <span className="inline-flex items-center gap-1"><IconPlus size={13} />Générer planning</span>
           </button>
           <button
             type="button"
@@ -188,16 +205,16 @@ export default function SocialPlannerTab({
                 pillar: "Éducation",
               })
             }
-            className="text-xs px-2.5 py-1.5 rounded-md border border-alf-border bg-alf-panel text-alf-text hover:border-purple-400/60"
+            className="text-xs px-2.5 py-1.5 rounded-md border border-alf-border bg-alf-panel text-alf-text hover:border-alf-accent"
           >
-            + Publication
+            <span className="inline-flex items-center gap-1"><IconPlus size={13} />Publication</span>
           </button>
           <button
             type="button"
             onClick={handleDraftWithAlf}
-            className="text-xs px-2.5 py-1.5 rounded-md border border-amber-400/50 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20"
+            className="text-xs px-2.5 py-1.5 rounded-md border border-alf-accent/50 bg-alf-accent/10 text-alf-accent hover:bg-alf-accent/20 font-medium"
           >
-            ✨ Rédiger via Alf
+            <span className="inline-flex items-center gap-1.5"><IconSparkles size={13} />Rédiger via Alf</span>
           </button>
           <a
             href={`http://127.0.0.1:3001/social-planner/clients/${encodeURIComponent(clientFolderName)}/export?format=csv`}
@@ -219,7 +236,7 @@ export default function SocialPlannerTab({
       </div>
 
       {showGen && (
-        <div className="p-4 rounded-xl border border-purple-500/40 bg-purple-950/20 space-y-3">
+        <div className="p-4 rounded-xl border border-alf-accent/40 bg-alf-surface/60 space-y-3">
           <div className="text-xs font-semibold text-alf-text">
             Générer un lot Instagram · Facebook · LinkedIn · TikTok
           </div>
@@ -253,7 +270,7 @@ export default function SocialPlannerTab({
             <button
               type="button"
               onClick={handleGenerate}
-              className="text-xs px-3 py-1.5 rounded-md bg-purple-700 hover:bg-purple-600 text-white font-medium"
+              className="text-xs px-3 py-1.5 rounded-md bg-alf-cta hover:opacity-90 text-white font-medium"
             >
               Créer les brouillons
             </button>
@@ -274,7 +291,7 @@ export default function SocialPlannerTab({
               key={p.id}
               type="button"
               onClick={() => setEditing({ ...p })}
-              className="text-left p-3 rounded-xl border border-alf-border bg-alf-bg/60 hover:border-purple-400/60 transition-colors space-y-1.5"
+              className="text-left p-3 rounded-xl border border-alf-border bg-alf-bg/60 hover:border-alf-accent transition-colors space-y-1.5"
             >
               <div className="flex items-center justify-between gap-2 text-[11px] text-alf-muted">
                 <span>{p.date} · {p.time}</span>
@@ -306,7 +323,7 @@ export default function SocialPlannerTab({
                     key={p.id}
                     type="button"
                     onClick={() => setEditing({ ...p })}
-                    className="w-full text-left p-2 rounded-lg border border-alf-border bg-alf-panel hover:border-purple-400/60 space-y-1"
+                    className="w-full text-left p-2 rounded-lg border border-alf-border bg-alf-panel hover:border-alf-accent space-y-1"
                   >
                     <div className="flex items-center justify-between text-[10px] text-alf-muted">
                       <span>{p.date}</span>
@@ -338,7 +355,7 @@ export default function SocialPlannerTab({
                 <tr
                   key={p.id}
                   onClick={() => setEditing({ ...p })}
-                  className="border-t border-alf-border hover:bg-purple-500/5 cursor-pointer"
+                  className="border-t border-alf-border hover:bg-alf-surface/50 cursor-pointer"
                 >
                   <td className="p-2.5 whitespace-nowrap">{p.date} {p.time}</td>
                   <td className="p-2.5">
@@ -357,19 +374,19 @@ export default function SocialPlannerTab({
       )}
 
       {editing && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-xl max-h-[85vh] flex flex-col rounded-xl border border-purple-500/40 bg-alf-panel shadow-2xl overflow-hidden">
+        <div className="fixed inset-0 z-[70] flex justify-end bg-black/45 backdrop-blur-[1px]">
+          <div className="w-full max-w-lg h-full flex flex-col border-l border-alf-border bg-alf-panel shadow-2xl overflow-hidden">
             <div className="px-4 py-3 border-b border-alf-border flex items-center justify-between">
               <span className="text-sm font-bold text-alf-text">
                 {editing.id ? "Modifier la publication" : "Nouvelle publication"}
               </span>
-              <button type="button" onClick={() => setEditing(null)} className="text-xs text-alf-muted hover:text-alf-text">✕</button>
+              <button type="button" onClick={() => setEditing(null)} className="text-xs text-alf-muted hover:text-alf-text"><IconClose size={15} /></button>
             </div>
             <div className="p-4 overflow-y-auto space-y-2.5 text-xs">
               <div className="grid grid-cols-2 gap-2.5">
                 <label className="space-y-1 text-alf-muted">
                   Date
-                  <input type="date" value={editing.date || ""} onChange={(e) => setEditing({ ...editing, date: e.target.value })} className="w-full px-2 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                  <input type="date" value={editing.date || ""} onChange={(e) => setEditing({ ...editing, date: e.target.value })} onBlur={(e) => validateEditField("date", e.target.value)} aria-invalid={Boolean(editErrors.date)} className={`w-full px-2 py-1.5 rounded bg-alf-bg border text-alf-text ${editErrors.date ? "border-alf-danger" : "border-alf-border"}`} />{editErrors.date && <span className="text-[11px] text-alf-danger">{editErrors.date}</span>}
                 </label>
                 <label className="space-y-1 text-alf-muted">
                   Heure
@@ -398,7 +415,7 @@ export default function SocialPlannerTab({
               </div>
               <label className="block space-y-1 text-alf-muted">
                 Hook / Accroche
-                <input type="text" value={editing.hook || ""} onChange={(e) => setEditing({ ...editing, hook: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                <input type="text" value={editing.hook || ""} onChange={(e) => setEditing({ ...editing, hook: e.target.value })} onBlur={(e) => validateEditField("hook", e.target.value)} aria-invalid={Boolean(editErrors.hook)} className={`w-full px-2.5 py-1.5 rounded bg-alf-bg border text-alf-text ${editErrors.hook ? "border-alf-danger" : "border-alf-border"}`} />{editErrors.hook && <span className="text-[11px] text-alf-danger">{editErrors.hook}</span>}
               </label>
               <label className="block space-y-1 text-alf-muted">
                 Corps / Script
@@ -419,13 +436,13 @@ export default function SocialPlannerTab({
             </div>
             <div className="px-4 py-3 border-t border-alf-border flex items-center justify-between">
               {editing.id ? (
-                <button type="button" onClick={() => handleDeletePost(editing.id!)} className="text-xs px-2.5 py-1.5 rounded border border-red-500/50 text-red-300 hover:bg-red-500/10">
+                <button type="button" onClick={() => handleDeletePost(editing.id!)} className="text-xs px-2.5 py-1.5 rounded border border-alf-danger/50 text-alf-danger hover:bg-alf-danger/10">
                   Supprimer
                 </button>
               ) : <span />}
               <div className="flex gap-2">
                 <button type="button" onClick={() => setEditing(null)} className="text-xs px-3 py-1.5 rounded border border-alf-border text-alf-muted">Annuler</button>
-                <button type="button" onClick={handleSavePost} className="text-xs px-3 py-1.5 rounded bg-purple-700 hover:bg-purple-600 text-white font-medium">Enregistrer</button>
+                <button type="button" onClick={handleSavePost} className="text-xs px-3 py-1.5 rounded bg-alf-cta hover:opacity-90 text-white font-medium">Enregistrer</button>
               </div>
             </div>
           </div>

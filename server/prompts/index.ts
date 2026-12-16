@@ -106,20 +106,48 @@ export function listAllModes(): Array<{
   id: string;
   label: string;
   description: string;
+  systemPrompt: string;
   custom: boolean;
+  overridesBuiltIn?: boolean;
 }> {
-  const builtIn = Object.values(ALF_MODES).map((m) => ({
-    id: m.id,
-    label: m.label,
-    description: m.description,
-    custom: false,
-  }));
-  const custom = Array.from(CUSTOM_PERSONAS.values()).map((p) => ({
-    id: p.id,
-    label: p.label,
-    description: p.description,
-    custom: true,
-  }));
+  const builtIn = Object.values(ALF_MODES)
+    .filter((m) => m.id !== "prospection" && m.id !== "dossiers" && m.id !== "reporting")
+    .map((m) => {
+      const ov = CUSTOM_PERSONAS.get(m.id);
+      if (ov) {
+        return {
+          id: m.id,
+          label: ov.label,
+          description: ov.description,
+          systemPrompt: ov.systemPrompt,
+          custom: false,
+          overridesBuiltIn: true,
+        };
+      }
+      const promptText = m.modules
+        .filter((mod) => mod !== "core.md" && mod !== "security.md")
+        .map((mod) => loadPromptModule(mod))
+        .filter(Boolean)
+        .join("\n\n");
+      return {
+        id: m.id,
+        label: m.label,
+        description: m.description,
+        systemPrompt: promptText,
+        custom: false,
+        overridesBuiltIn: false,
+      };
+    });
+  const custom = Array.from(CUSTOM_PERSONAS.values())
+    .filter((p) => !(p.id in ALF_MODES))
+    .map((p) => ({
+      id: p.id,
+      label: p.label,
+      description: p.description,
+      systemPrompt: p.systemPrompt,
+      custom: true,
+      overridesBuiltIn: false,
+    }));
   return [...builtIn, ...custom];
 }
 

@@ -160,9 +160,7 @@ export default function App() {
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showMemoryModal, setShowMemoryModal] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("ia");
-  const [showCrmPanel, setShowCrmPanel] = useState(false);
-  const [showReportingPanel, setShowReportingPanel] = useState(false);
-  const [showColabPanel, setShowColabPanel] = useState(false);
+  const [activeWorkspace, setActiveWorkspace] = useState<"chat" | "reporting" | "crm" | "colab">("chat");
   const [actionsExpanded, setActionsExpanded] = useState(false);
   const [pendingCsvBadge, setPendingCsvBadge] = useState(0);
   const [notifications, setNotifications] = useState<AlfNotification[]>([]);
@@ -862,53 +860,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Panneau Paramétrage & Reporting Clients The French Miller */}
-      {showReportingPanel && (
-        <ReportingPanel
-          onClose={() => {
-            setShowReportingPanel(false);
-            getReportingClients()
-              .then((res) => {
-                const ready = (res.clients || []).filter(
-                  (c) => c.pending_csv_count > 0 || c.billing_due
-                ).length;
-                setPendingCsvBadge(ready);
-              })
-              .catch(() => {});
-          }}
-          onLaunchReporting={(prompt, mode) => {
-            setActiveMode(mode);
-            handleSend(prompt, mode);
-          }}
-          onNotify={pushNotification}
-        />
-      )}
-
-      {/* Panneau Pipeline Prospection & Suivi de Dossiers */}
-      {showCrmPanel && (
-        <CrmPanel
-          onClose={() => {
-            setShowCrmPanel(false);
-            getRadarStatus()
-              .then((st) => setNewSignalsBadge(st.new_signals_count || 0))
-              .catch(() => {});
-          }}
-          onAskAlf={(prompt, mode) => handleSend(prompt, mode)}
-          onNotify={pushNotification}
-        />
-      )}
-
-      {/* Panneau Colab Offload (GPU · Transcription · 3D · Tunnel Ollama) */}
-      {showColabPanel && (
-        <ColabOffloadPanel
-          onClose={() => setShowColabPanel(false)}
-          onAskAlf={(prompt, mode) => {
-            setActiveMode(mode);
-            handleSend(prompt, mode);
-          }}
-        />
-      )}
-
       {/* Modal Mémoire persistante (4 onglets distincts — D2) */}
       {showMemoryModal && (
         <MemoryModal
@@ -1317,11 +1268,13 @@ export default function App() {
             onModeChange={setActiveMode}
             isDemoMode={isDemoMode}
             onToggleDemo={handleToggleDemo}
-            onOpenReporting={() => setShowReportingPanel(true)}
+            activeWorkspace={activeWorkspace}
+            onSelectWorkspace={(ws) => setActiveWorkspace(ws)}
+            onOpenReporting={() => setActiveWorkspace("reporting")}
             pendingCsvBadge={pendingCsvBadge}
-            onOpenCrm={() => setShowCrmPanel(true)}
+            onOpenCrm={() => setActiveWorkspace("crm")}
             newSignalsBadge={newSignalsBadge}
-            onOpenColab={() => setShowColabPanel(true)}
+            onOpenColab={() => setActiveWorkspace("colab")}
             onOpenMemory={handleOpenMemory}
             onOpenSettings={handleOpenSettings}
             hardwareBadge={hardwareBadge}
@@ -1330,19 +1283,66 @@ export default function App() {
           />
         </div>
 
-        <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-          <div className="flex flex-col items-center justify-center px-4 py-3.5 border-b border-alf-border bg-alf-panel/25">
-            <Avatar state={agentState} size={92} isSpeaking={isSpeaking} lang={uiLang} />
-          </div>
-          <div className="flex-1 overflow-hidden">
-            <ChatPanel
-              messages={messages}
-              onSend={handleSend}
-              disabled={agentState === "thinking"}
-              isDemoMode={isDemoMode}
-              lang={uiLang}
+        <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-alf-bg">
+          {activeWorkspace === "reporting" ? (
+            <ReportingPanel
+              onClose={() => {
+                setActiveWorkspace("chat");
+                getReportingClients()
+                  .then((res) => {
+                    const ready = (res.clients || []).filter(
+                      (cl) => cl.pending_csv_count > 0 || cl.billing_due
+                    ).length;
+                    setPendingCsvBadge(ready);
+                  })
+                  .catch(() => {});
+              }}
+              onLaunchReporting={(prompt, mode) => {
+                setActiveWorkspace("chat");
+                setActiveMode(mode);
+                handleSend(prompt, mode);
+              }}
+              onNotify={pushNotification}
             />
-          </div>
+          ) : activeWorkspace === "crm" ? (
+            <CrmPanel
+              onClose={() => {
+                setActiveWorkspace("chat");
+                getRadarStatus()
+                  .then((st) => setNewSignalsBadge(st.new_signals_count || 0))
+                  .catch(() => {});
+              }}
+              onAskAlf={(prompt, mode) => {
+                setActiveWorkspace("chat");
+                handleSend(prompt, mode);
+              }}
+              onNotify={pushNotification}
+            />
+          ) : activeWorkspace === "colab" ? (
+            <ColabOffloadPanel
+              onClose={() => setActiveWorkspace("chat")}
+              onAskAlf={(prompt, mode) => {
+                setActiveWorkspace("chat");
+                setActiveMode(mode);
+                handleSend(prompt, mode);
+              }}
+            />
+          ) : (
+            <>
+              <div className="flex flex-col items-center justify-center px-4 py-3.5 border-b border-alf-border bg-alf-panel/40">
+                <Avatar state={agentState} size={92} isSpeaking={isSpeaking} lang={uiLang} />
+              </div>
+              <div className="flex-1 overflow-hidden">
+                <ChatPanel
+                  messages={messages}
+                  onSend={handleSend}
+                  disabled={agentState === "thinking"}
+                  isDemoMode={isDemoMode}
+                  lang={uiLang}
+                />
+              </div>
+            </>
+          )}
         </div>
 
         <div

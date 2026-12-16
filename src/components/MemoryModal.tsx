@@ -150,7 +150,7 @@ export default function MemoryModal({
           <button
             type="submit"
             disabled={saving || !quickMemoryNote.trim()}
-            className="px-3 py-1.5 text-xs rounded bg-emerald-600 text-white font-medium hover:bg-emerald-500 disabled:opacity-50"
+            className="px-3 py-1.5 text-xs rounded bg-alf-cta text-white font-medium hover:bg-emerald-500 disabled:opacity-50"
           >
             + Mémoriser
           </button>
@@ -168,8 +168,8 @@ export default function MemoryModal({
                   key={s.id}
                   className={`px-2 py-0.5 text-[10px] rounded border font-mono ${
                     s.connected
-                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                      : "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                      ? "border-alf-success/40 bg-alf-success/10 text-alf-success"
+                      : "border-alf-danger/40 bg-alf-danger/10 text-alf-danger"
                   }`}
                 >
                   {s.id} ({s.toolCount})

@@ -145,15 +145,15 @@ export default function ActionPanel({
         }
       >
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-          <span className="text-[11px] uppercase tracking-widest text-amber-400/90 font-semibold">
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-alf-accent shrink-0" />
+          <span className="text-[11px] uppercase tracking-widest text-alf-accent font-semibold">
             {t.actionsTitle}
           </span>
           <span className="text-[10px] px-1.5 py-0.5 rounded bg-alf-bg border border-alf-border text-alf-muted font-mono">
             {total}
           </span>
           {unresolvedPendingCount > 0 && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500 text-black font-bold">
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-alf-cta text-white font-bold">
               {unresolvedPendingCount}
             </span>
           )}
@@ -188,7 +188,7 @@ export default function ActionPanel({
                   onClick={onToggleExpanded}
                   className={`w-full text-left px-2.5 py-1.5 rounded border text-[11px] truncate transition-colors ${
                     isPending
-                      ? "border-amber-500/60 bg-amber-950/30 text-amber-200 hover:bg-amber-900/40"
+                      ? "border-alf-cta/60 bg-alf-cta/15 text-alf-cta hover:bg-alf-cta/25 font-medium"
                       : "border-alf-border bg-alf-bg/50 text-alf-muted hover:text-alf-text hover:border-alf-accent/50"
                   }`}
                   title={`Cliquer pour déplier : ${name}`}
@@ -236,8 +236,8 @@ export default function ActionPanel({
           className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-alf-bg/40 transition-colors"
         >
           <div className="flex items-center gap-1.5">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-            <span className="text-[11px] uppercase tracking-widest text-amber-400/90 font-semibold">
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-alf-accent shrink-0" />
+            <span className="text-[11px] uppercase tracking-widest text-alf-accent font-semibold">
               {t.mcpServers}
             </span>
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-alf-bg border border-alf-border text-alf-muted font-mono">

@@ -7,12 +7,21 @@ export default {
   theme: {
     extend: {
       colors: {
-        'alf-bg': '#0a0a0f',
-        'alf-panel': '#14141c',
-        'alf-border': '#2a2a3a',
-        'alf-accent': '#7c5cff',
-        'alf-text': '#e8e8f0',
-        'alf-muted': '#6b6b80',
+        'alf-bg': 'rgb(var(--alf-bg) / <alpha-value>)',
+        'alf-panel': 'rgb(var(--alf-panel) / <alpha-value>)',
+        'alf-surface': 'rgb(var(--alf-surface) / <alpha-value>)',
+        'alf-border': 'rgb(var(--alf-border) / <alpha-value>)',
+        'alf-accent': 'rgb(var(--alf-accent) / <alpha-value>)',
+        'alf-cta': 'rgb(var(--alf-cta) / <alpha-value>)',
+        'alf-success': 'rgb(var(--alf-success) / <alpha-value>)',
+        'alf-danger': 'rgb(var(--alf-danger) / <alpha-value>)',
+        'alf-text': 'rgb(var(--alf-text) / <alpha-value>)',
+        'alf-muted': 'rgb(var(--alf-muted) / <alpha-value>)',
+      },
+      fontFamily: {
+        sans: ['var(--alf-font-body)'],
+        heading: ['var(--alf-font-heading)'],
+        mono: ['Fira Code', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
     },
   },

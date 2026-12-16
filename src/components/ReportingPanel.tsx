@@ -1,3 +1,4 @@
+import { IconBuilding, IconRefresh } from "./Icons";
 import SocialPlannerTab from "./SocialPlannerTab";
 import { useEffect, useState } from "react";
 import {
@@ -528,16 +529,16 @@ export default function ReportingPanel({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-6xl h-[86vh] flex flex-col rounded-xl border border-purple-500/40 bg-alf-panel shadow-2xl overflow-hidden">
+    <div className="h-full w-full flex flex-col bg-alf-bg overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col bg-alf-panel overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-alf-border bg-gradient-to-r from-purple-950/60 via-alf-panel to-amber-950/20">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-alf-border bg-alf-panel">
           <div>
             <div className="flex items-center gap-2">
               <span className="text-base font-bold text-alf-text">
-                🏢 Client & Communication
+                <span className="inline-flex items-center gap-2 font-heading"><IconBuilding size={17} className="text-alf-accent" />Client & Communication</span>
               </span>
-              <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-400/30">
+              <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-alf-accent/15 text-alf-accent border border-alf-accent/30 font-semibold">
                 Pilotage Digital
               </span>
             </div>
@@ -549,16 +550,16 @@ export default function ReportingPanel({
             <button
               type="button"
               onClick={() => refreshClients(currentClient?.folder_name)}
-              className="text-xs px-2.5 py-1.5 rounded border border-alf-border text-alf-muted hover:text-alf-text hover:border-purple-400/60 transition-colors"
+              className="text-xs px-2.5 py-1.5 rounded border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent transition-colors"
             >
-              ↻ Actualiser
+              <span className="inline-flex items-center gap-1.5"><IconRefresh size={13} />Actualiser</span>
             </button>
             <button
               type="button"
               onClick={onClose}
               className="text-xs px-2.5 py-1.5 rounded border border-alf-border text-alf-muted hover:text-white hover:bg-alf-border transition-colors"
             >
-              ✕ Fermer
+              ← Chat
             </button>
           </div>
         </div>
@@ -574,27 +575,27 @@ export default function ReportingPanel({
               <button
                 type="button"
                 onClick={() => setShowNewClientForm((v) => !v)}
-                className="text-[11px] px-2 py-1 rounded bg-purple-700/80 hover:bg-purple-600 text-white font-medium transition-colors"
+                className="text-[11px] px-2 py-1 rounded bg-alf-cta hover:opacity-90 text-white font-medium transition-colors"
               >
                 + Nouveau
               </button>
             </div>
 
             {showNewClientForm && (
-              <div className="p-3 border-b border-alf-border bg-purple-950/30 space-y-2">
+              <div className="p-3 border-b border-alf-border bg-alf-surface/70 space-y-2">
                 <input
                   type="text"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="Nom du client (ex: NOUVEAU GROUPE)"
-                  className="w-full px-2.5 py-1.5 text-xs rounded bg-alf-bg border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                  className="w-full px-2.5 py-1.5 text-xs rounded bg-alf-bg border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                 />
                 <input
                   type="text"
                   value={newSector}
                   onChange={(e) => setNewSector(e.target.value)}
                   placeholder="Secteur (ex: Musique, Restauration...)"
-                  className="w-full px-2.5 py-1.5 text-xs rounded bg-alf-bg border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                  className="w-full px-2.5 py-1.5 text-xs rounded bg-alf-bg border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                 />
                 <div className="flex gap-1.5">
                   <button
@@ -727,11 +728,11 @@ export default function ReportingPanel({
                   <div className="flex flex-wrap gap-1 bg-alf-bg p-1 rounded-lg border border-alf-border">
                     {(
                       [
-                        { id: "launch", label: "🚀 Reporting" },
-                        { id: "com", label: "💬 Com & Templates" },
-                        { id: "social", label: "📅 Planning Social" },
-                        { id: "billing", label: currentClient.billing_due ? "🧾 Facturation ●" : "🧾 Facturation" },
-                        { id: "settings", label: "⚙ Fiche Client" },
+                        { id: "launch", label: "Reporting" },
+                        { id: "com", label: "Com & Templates" },
+                        { id: "social", label: "Planning Social" },
+                        { id: "billing", label: currentClient.billing_due ? "Facturation ●" : "Facturation" },
+                        { id: "settings", label: "Fiche Client" },
                       ] as const
                     ).map((t) => (
                       <button
@@ -740,7 +741,7 @@ export default function ReportingPanel({
                         onClick={() => setActiveTab(t.id)}
                         className={`text-xs px-3 py-1 rounded-md font-medium transition-colors ${
                           activeTab === t.id
-                            ? "bg-purple-700 text-white"
+                            ? "bg-alf-accent text-white"
                             : "text-alf-muted hover:text-alf-text"
                         }`}
                       >
@@ -779,7 +780,7 @@ export default function ReportingPanel({
                                 onNotify("Dossier", e.message, "warning")
                               )
                             }
-                            className="shrink-0 text-xs px-3 py-1.5 rounded-md border border-purple-500/50 bg-purple-950/40 text-purple-200 hover:bg-purple-900/50 transition-colors"
+                            className="shrink-0 text-xs px-3 py-1.5 rounded-md border border-purple-500/50 bg-purple-950/40 text-alf-accent hover:bg-purple-900/50 transition-colors"
                           >
                             📁 Ouvrir dossier CSV
                           </button>
@@ -812,7 +813,7 @@ export default function ReportingPanel({
                             <select
                               value={selectedMonth}
                               onChange={(e) => setSelectedMonth(e.target.value)}
-                              className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                              className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                             >
                               {MONTHS_FR.map((m) => (
                                 <option key={m.num} value={m.num}>
@@ -828,7 +829,7 @@ export default function ReportingPanel({
                             <select
                               value={selectedYear}
                               onChange={(e) => setSelectedYear(e.target.value)}
-                              className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                              className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                             >
                               {["2025", "2026", "2027"].map((y) => (
                                 <option key={y} value={y}>
@@ -862,7 +863,7 @@ export default function ReportingPanel({
                                       }))
                                     }
                                     placeholder="Auto"
-                                    className="w-full px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                                    className="w-full px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                                   />
                                 </div>
                               );
@@ -879,7 +880,7 @@ export default function ReportingPanel({
                             value={customNote}
                             onChange={(e) => setCustomNote(e.target.value)}
                             placeholder="Ex: Sortie du clip le 14, concert le 22, lancement précommandes..."
-                            className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                            className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                           />
                         </div>
 
@@ -928,7 +929,7 @@ export default function ReportingPanel({
                                   <button
                                     type="button"
                                     onClick={() => openExternalUrl(r.preview_url)}
-                                    className="text-[11px] px-2 py-1 rounded bg-purple-700/80 hover:bg-purple-600 text-white font-medium cursor-pointer"
+                                    className="text-[11px] px-2 py-1 rounded bg-alf-cta hover:opacity-90 text-white font-medium cursor-pointer"
                                     title="Ouvrir le Dashboard HTML/PDF"
                                   >
                                     🎨 Ouvrir
@@ -954,7 +955,7 @@ export default function ReportingPanel({
                   {activeTab === "com" && (
                     <>
                       <div className="p-4 rounded-xl border border-alf-border bg-alf-bg/60 space-y-3">
-                        <div className="text-xs font-semibold text-purple-200">
+                        <div className="text-xs font-semibold text-alf-accent">
                           🎯 Champ sémantique & Ton éditorial
                         </div>
                         <div>
@@ -966,7 +967,7 @@ export default function ReportingPanel({
                             value={editTone}
                             onChange={(e) => setEditTone(e.target.value)}
                             placeholder="Ex: Sombre et cinématographique, chaleureux et artisanal, pro B2B sans jargon..."
-                            className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                            className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                           />
                         </div>
                         <div>
@@ -978,7 +979,7 @@ export default function ReportingPanel({
                             value={editKeywords}
                             onChange={(e) => setEditKeywords(e.target.value)}
                             placeholder="Ex: black metal atmosphérique, références ciné/philo, 2nd album, savoir-faire local, coulisses..."
-                            className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                            className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                           />
                         </div>
                         <div>
@@ -990,7 +991,7 @@ export default function ReportingPanel({
                             value={editAvoid}
                             onChange={(e) => setEditAvoid(e.target.value)}
                             placeholder="Ex: jargon corporate, superlatifs creux, emojis excessifs..."
-                            className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                            className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                           />
                         </div>
                       </div>
@@ -1009,7 +1010,7 @@ export default function ReportingPanel({
                               value={editContactName}
                               onChange={(e) => setEditContactName(e.target.value)}
                               placeholder="Prénom & Nom"
-                              className="w-full px-3 py-1.5 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                              className="w-full px-3 py-1.5 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                             />
                           </div>
                           <div>
@@ -1021,7 +1022,7 @@ export default function ReportingPanel({
                               value={editContactEmail}
                               onChange={(e) => setEditContactEmail(e.target.value)}
                               placeholder="contact@client.fr"
-                              className="w-full px-3 py-1.5 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                              className="w-full px-3 py-1.5 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                             />
                           </div>
                           <div>
@@ -1033,7 +1034,7 @@ export default function ReportingPanel({
                               value={editContactPhone}
                               onChange={(e) => setEditContactPhone(e.target.value)}
                               placeholder="06 ..."
-                              className="w-full px-3 py-1.5 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                              className="w-full px-3 py-1.5 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                             />
                           </div>
                         </div>
@@ -1068,7 +1069,7 @@ export default function ReportingPanel({
                               value={editCadence}
                               onChange={(e) => setEditCadence(e.target.value)}
                               placeholder="Ex: Mensuel (1er lundi), Visio bi-mensuelle..."
-                              className="w-full px-3 py-1.5 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                              className="w-full px-3 py-1.5 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                             />
                           </div>
                         </div>
@@ -1077,7 +1078,7 @@ export default function ReportingPanel({
                             type="button"
                             disabled={saving}
                             onClick={() => handleSaveAll()}
-                            className="px-4 py-1.5 rounded-md text-xs font-semibold text-white bg-purple-700 hover:bg-purple-600 disabled:opacity-50 cursor-pointer"
+                            className="px-4 py-1.5 rounded-md text-xs font-semibold text-white bg-alf-accent hover:bg-purple-600 disabled:opacity-50 cursor-pointer"
                           >
                             {saving ? "Enregistrement..." : "💾 Enregistrer sémantique & com"}
                           </button>
@@ -1101,7 +1102,7 @@ export default function ReportingPanel({
                                   <span className="text-xs font-semibold text-alf-text truncate">
                                     {tpl.name}
                                   </span>
-                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-950/60 text-purple-200 border border-purple-500/30">
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-950/60 text-alf-accent border border-purple-500/30">
                                     {tpl.channel}
                                   </span>
                                 </div>
@@ -1131,7 +1132,7 @@ export default function ReportingPanel({
                         </div>
 
                         <div className="p-3 rounded-lg border border-dashed border-purple-500/40 bg-purple-950/15 space-y-2">
-                          <div className="text-[11px] font-semibold text-purple-200">
+                          <div className="text-[11px] font-semibold text-alf-accent">
                             + Ajouter un template récurrent
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1140,12 +1141,12 @@ export default function ReportingPanel({
                               value={newTplName}
                               onChange={(e) => setNewTplName(e.target.value)}
                               placeholder="Nom du template (ex: Newsletter mensuelle)"
-                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                             />
                             <select
                               value={newTplChannel}
                               onChange={(e) => setNewTplChannel(e.target.value)}
-                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                             >
                               {TEMPLATE_CHANNELS.map((c) => (
                                 <option key={c.id} value={c.id}>
@@ -1159,13 +1160,13 @@ export default function ReportingPanel({
                             value={newTplStructure}
                             onChange={(e) => setNewTplStructure(e.target.value)}
                             placeholder="Structure / trame à suivre (ex: Hook, 3 paragraphes clés, CTA, hashtags...)"
-                            className="w-full px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                            className="w-full px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                           />
                           <button
                             type="button"
                             disabled={!newTplName.trim() || !newTplStructure.trim() || saving}
                             onClick={handleAddTemplate}
-                            className="text-xs px-3 py-1.5 rounded bg-purple-700 hover:bg-purple-600 text-white font-medium disabled:opacity-40 cursor-pointer"
+                            className="text-xs px-3 py-1.5 rounded bg-alf-accent hover:bg-purple-600 text-white font-medium disabled:opacity-40 cursor-pointer"
                           >
                             + Enregistrer ce template
                           </button>
@@ -1455,7 +1456,7 @@ export default function ReportingPanel({
                             type="button"
                             disabled={saving}
                             onClick={() => handleSaveAll()}
-                            className="px-4 py-1.5 rounded-md text-xs font-semibold text-white bg-purple-700 hover:bg-purple-600 disabled:opacity-50 cursor-pointer"
+                            className="px-4 py-1.5 rounded-md text-xs font-semibold text-white bg-alf-accent hover:bg-purple-600 disabled:opacity-50 cursor-pointer"
                           >
                             {saving ? "Enregistrement..." : "💾 Enregistrer"}
                           </button>
@@ -1544,7 +1545,7 @@ export default function ReportingPanel({
                                   <button
                                     type="button"
                                     onClick={() => openExternalUrl(inv.preview_url)}
-                                    className="text-[11px] px-2.5 py-1 rounded bg-purple-700/80 hover:bg-purple-600 text-white font-medium cursor-pointer"
+                                    className="text-[11px] px-2.5 py-1 rounded bg-alf-cta hover:opacity-90 text-white font-medium cursor-pointer"
                                   >
                                     👁 Ouvrir / PDF
                                   </button>
@@ -1578,7 +1579,7 @@ export default function ReportingPanel({
                             type="text"
                             value={editDisplayName}
                             onChange={(e) => setEditDisplayName(e.target.value)}
-                            className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                            className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                           />
                         </div>
                         <div>
@@ -1590,7 +1591,7 @@ export default function ReportingPanel({
                             value={editSector}
                             onChange={(e) => setEditSector(e.target.value)}
                             placeholder="Ex: Musique / Metal, Restauration, Événementiel..."
-                            className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                            className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                           />
                         </div>
                       </div>
@@ -1642,7 +1643,7 @@ export default function ReportingPanel({
                                   }))
                                 }
                                 placeholder="—"
-                                className="w-full px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                                className="w-full px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                               />
                             </div>
                           ))}
@@ -1658,7 +1659,7 @@ export default function ReportingPanel({
                           value={editNotes}
                           onChange={(e) => setEditNotes(e.target.value)}
                           placeholder="Contexte global, cibles, objectifs trimestriels..."
-                          className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-purple-400"
+                          className="w-full px-3 py-2 text-xs rounded-md bg-alf-panel border border-alf-border text-alf-text focus:outline-none focus:border-alf-accent"
                         />
                       </div>
 
@@ -1667,7 +1668,7 @@ export default function ReportingPanel({
                           type="button"
                           disabled={saving}
                           onClick={() => handleSaveAll()}
-                          className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-purple-700 hover:bg-purple-600 disabled:opacity-50 cursor-pointer"
+                          className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-alf-accent hover:bg-purple-600 disabled:opacity-50 cursor-pointer"
                         >
                           {saving ? "Enregistrement..." : "💾 Enregistrer la fiche client"}
                         </button>

@@ -63,17 +63,11 @@ export const MODE_OPTIONS_I18N: Record<
   fr: [
     { id: "general", label: "Général", hint: "Assistant polyvalent (rédaction, agence, emails)" },
     { id: "warmtv", label: "Rédaction & Média", hint: "Articles, chroniques, RP et WordPress/Yoast" },
-    { id: "prospection", label: "Prospection", hint: "Sourcing B2B, qualification et brouillons IMAP" },
-    { id: "dossiers", label: "Suivi Dossiers", hint: "Suivi clients, échéances et points 360°" },
-    { id: "reporting", label: "Reporting", hint: "Import CSV Meta, KPIs & Dashboards SVG HTML" },
     { id: "dev", label: "Dev & Tech", hint: "Code, architecture et projets locaux" },
   ],
   en: [
     { id: "general", label: "General", hint: "All-purpose copilot (media, agency, emails)" },
     { id: "warmtv", label: "Editorial & Media", hint: "Articles, reviews, PR & WordPress/Yoast" },
-    { id: "prospection", label: "Outreach", hint: "B2B sourcing, auditing & Thunderbird drafts" },
-    { id: "dossiers", label: "Cases", hint: "Client folders, deadlines & 360° status" },
-    { id: "reporting", label: "Reporting", hint: "Zero-API CSV analytics, KPIs & SVG Dashboards" },
     { id: "dev", label: "Dev & Tech", hint: "Codebase audit, architecture & local dev" },
   ],
 };

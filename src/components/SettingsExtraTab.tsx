@@ -106,6 +106,22 @@ export function SettingsExtraTab({
     document.documentElement.style.filter = "";
   }
 
+  const [fontPreset, setFontPreset] = useState<"agency" | "tech">(() => {
+    try {
+      return localStorage.getItem("alf_font_preset") === "tech" ? "tech" : "agency";
+    } catch {
+      return "agency";
+    }
+  });
+
+  function applyFontPreset(preset: "agency" | "tech") {
+    setFontPreset(preset);
+    try {
+      localStorage.setItem("alf_font_preset", preset);
+    } catch {}
+    document.documentElement.dataset.font = preset;
+  }
+
   async function handleTestSite(id: string) {
     setTestingSiteId(id);
     setSiteMsg("");
@@ -311,6 +327,39 @@ export function SettingsExtraTab({
               className={`px-2 py-0.5 rounded text-[11px] ${colorMode === "light" ? "bg-alf-accent text-white" : "text-alf-muted"}`}
             >
               Clair
+            </button>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 pt-2 border-t border-alf-border/60">
+          <div>
+            <div className="text-alf-text font-medium">Typographie de l'interface</div>
+            <div className="text-[11px] text-alf-muted">
+              Agence / Client (Poppins + Open Sans) ou Cockpit / Tech (Fira Code + Fira Sans).
+            </div>
+          </div>
+          <div className="inline-flex rounded border border-alf-border bg-alf-panel p-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => applyFontPreset("agency")}
+              className={`px-2.5 py-1 text-[11px] rounded transition-colors ${
+                fontPreset === "agency"
+                  ? "bg-alf-accent text-white font-medium"
+                  : "text-alf-muted hover:text-alf-text"
+              }`}
+            >
+              Agence / Client
+            </button>
+            <button
+              type="button"
+              onClick={() => applyFontPreset("tech")}
+              className={`px-2.5 py-1 text-[11px] rounded transition-colors ${
+                fontPreset === "tech"
+                  ? "bg-alf-accent text-white font-medium"
+                  : "text-alf-muted hover:text-alf-text"
+              }`}
+            >
+              Cockpit / Tech
             </button>
           </div>
         </div>

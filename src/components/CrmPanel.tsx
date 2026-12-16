@@ -1,10 +1,18 @@
+import { IconEdit, IconFacebook, IconGlobe, IconInstagram, IconSparkles, IconTarget } from "./Icons";
 import { useEffect, useState } from "react";
 import {
   dismissRadarSignal,
   getCrmOverview,
   getRadarSignals,
   getRadarStatus,
+  analyzeProspectionTargetsApi,
+  getProspectionConfigApi,
+  getProspectLinksApi,
   openExternalUrl,
+  saveProspectionConfigApi,
+  saveProspectLinksApi,
+  type ProspectionConfig,
+  type ProspectSocialLinks,
   runRadarNow,
   syncCrmImap,
   upsertCrmDossier,
@@ -51,7 +59,7 @@ export default function CrmPanel({
   onAskAlf,
   onNotify,
 }: CrmPanelProps) {
-  const [tab, setTab] = useState<"briefing" | "veille" | "prospects" | "dossiers">("briefing");
+  const [tab, setTab] = useState<"briefing" | "veille" | "prospects" | "dossiers" | "settings">("briefing");
   const [data, setData] = useState<CrmOverview | null>(null);
   const [signals, setSignals] = useState<SocialSignalRecord[]>([]);
   const [radarStatus, setRadarStatus] = useState<RadarStatus | null>(null);
@@ -60,6 +68,36 @@ export default function CrmPanel({
   const [runningRadar, setRunningRadar] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [prospectLinks, setProspectLinks] = useState<Record<string, ProspectSocialLinks>>({});
+  const [epInstagram, setEpInstagram] = useState("");
+  const [epFacebook, setEpFacebook] = useState("");
+  const [epErrors, setEpErrors] = useState<{ name?: string; email?: string; website?: string }>({});
+
+  function validateProspectField(field: "name" | "email" | "website", val: string) {
+    const v = val.trim();
+    let msg: string | undefined;
+    if (field === "name" && !v) {
+      msg = "Le nom du contact est requis.";
+    } else if (field === "email" && v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) {
+      msg = "Format d'email invalide.";
+    } else if (field === "website" && v && !/^(https?:\/\/)?[\w.-]+\.[a-z]{2,}/i.test(v)) {
+      msg = "URL de site invalide (ex: https://exemple.fr).";
+    }
+    setEpErrors((prev) => ({ ...prev, [field]: msg }));
+    return !msg;
+  }
+  const [pConfig, setPConfig] = useState<ProspectionConfig>({
+    mainSector: "",
+    geoZone: "",
+    targetAudience: "",
+    mainOffer: "",
+    approachAngle: "Direct, concret, orienté valeur sans jargon commercial.",
+    keywords: "",
+    updatedAt: "",
+  });
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [analyzingTargets, setAnalyzingTargets] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState<{ text?: string; meta?: string; error?: string } | null>(null);
 
   // Formulaire rapide prospect
   const [showNewProspect, setShowNewProspect] = useState(false);
@@ -113,6 +151,8 @@ export default function CrmPanel({
       setData(crmRes);
       setSignals(sigRes.signals || []);
       setRadarStatus(statusRes);
+      getProspectionConfigApi().then((r) => setPConfig(r.config)).catch(() => {});
+      getProspectLinksApi().then((r) => setProspectLinks(r.links || {})).catch(() => {});
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -250,6 +290,10 @@ export default function CrmPanel({
     setEpEmail(p.email || "");
     setEpPhone(p.phone || "");
     setEpWebsite(p.website || "");
+    const pl = prospectLinks[String(p.id)] || {};
+    setEpInstagram(pl.instagramUrl || "");
+    setEpFacebook(pl.facebookUrl || "");
+    setEpErrors({});
     setEpCity(p.city || "");
     setEpSegment(p.segment || "tpe_artisan");
     setEpNotes(p.angle_notes || "");
@@ -257,7 +301,11 @@ export default function CrmPanel({
 
   async function handleSaveEditProspect(e: React.FormEvent) {
     e.preventDefault();
-    if (!editingProspectId || !epName.trim()) return;
+    if (!editingProspectId) return;
+    const okName = validateProspectField("name", epName);
+    const okEmail = validateProspectField("email", epEmail);
+    const okWeb = validateProspectField("website", epWebsite);
+    if (!okName || !okEmail || !okWeb) return;
     setSavingProspect(true);
     setErr(null);
     try {
@@ -272,6 +320,11 @@ export default function CrmPanel({
         segment: epSegment,
         angle_notes: epNotes.trim(),
       });
+      const lr = await saveProspectLinksApi(editingProspectId, {
+        instagramUrl: epInstagram.trim(),
+        facebookUrl: epFacebook.trim(),
+      }).catch(() => null);
+      if (lr?.links) setProspectLinks(lr.links);
       setEditingProspectId(null);
       onNotify("Prospect mis à jour", "Modifications enregistrées dans pipeline.db.", "success");
       await loadOverview();
@@ -319,18 +372,63 @@ export default function CrmPanel({
     }
   }
 
+  function normalizeUrl(raw: string | undefined, kind: "web" | "instagram" | "facebook"): string {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/^https?:\/\//i.test(s)) return s;
+    const clean = s.replace(/^@+/, "");
+    if (kind === "instagram") return `https://www.instagram.com/${clean}`;
+    if (kind === "facebook") return `https://www.facebook.com/${clean}`;
+    return `https://${clean}`;
+  }
+
+  async function handleSaveProspectionConfig(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingConfig(true);
+    try {
+      const res = await saveProspectionConfigApi(pConfig);
+      setPConfig(res.config);
+      onNotify("Paramètres enregistrés", "Secteur et critères de prospection sauvegardés.", "success");
+    } catch (err) {
+      onNotify("Erreur", err instanceof Error ? err.message : "Sauvegarde impossible.", "warning");
+    } finally {
+      setSavingConfig(false);
+    }
+  }
+
+  async function handleAnalyzeTargetsLocal() {
+    setAnalyzingTargets(true);
+    setAiAnalysis(null);
+    try {
+      await saveProspectionConfigApi(pConfig).catch(() => {});
+      const res = await analyzeProspectionTargetsApi(pConfig);
+      if (res.ok && res.analysis) {
+        setAiAnalysis({
+          text: res.analysis,
+          meta: `${res.provider || "local"} · ${res.model || ""}`,
+        });
+      } else {
+        setAiAnalysis({ error: res.error || "Analyse impossible." });
+      }
+    } catch (err) {
+      setAiAnalysis({ error: err instanceof Error ? err.message : "Erreur analyse IA locale." });
+    } finally {
+      setAnalyzingTargets(false);
+    }
+  }
+
   const filteredProspects = (data?.prospects || []).filter((p) =>
     statusFilter === "ALL" ? true : p.status === statusFilter
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
-      <div className="w-full max-w-5xl max-h-[86vh] flex flex-col rounded-lg bg-alf-panel border border-alf-border shadow-2xl overflow-hidden">
+    <div className="h-full w-full flex flex-col bg-alf-bg overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col bg-alf-panel overflow-hidden">
         {/* En-tête */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-alf-border">
           <div>
             <h3 className="text-base font-semibold text-alf-text">
-              Pipeline Prospection & Suivi de Dossiers
+              <span className="inline-flex items-center gap-2 font-heading"><IconTarget size={17} className="text-alf-accent" />Pilotage Prospection & Dossiers</span>
             </h3>
             <p className="text-xs text-alf-muted">
               Base SQLite locale (pipeline.db) · Workflow Draft-First Thunderbird
@@ -341,7 +439,7 @@ export default function CrmPanel({
               type="button"
               onClick={handleRunRadar}
               disabled={runningRadar || radarStatus?.is_running}
-              className="px-3 py-1.5 text-xs rounded border border-purple-500/50 bg-purple-950/30 text-purple-200 hover:bg-purple-900/40 disabled:opacity-50"
+              className="px-3 py-1.5 text-xs rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent disabled:opacity-50"
             >
               {runningRadar || radarStatus?.is_running
                 ? "📡 Veille en cours..."
@@ -395,7 +493,7 @@ export default function CrmPanel({
                 : "text-alf-muted hover:text-alf-text"
             }`}
           >
-            📡 Veille & Signaux ({signals.length})
+            Veille & Signaux ({signals.length})
           </button>
           <button
             type="button"
@@ -803,16 +901,18 @@ export default function CrmPanel({
                       {editingProspectId === p.id ? (
                         <form onSubmit={handleSaveEditProspect} className="space-y-2">
                           <div className="text-[11px] font-semibold text-alf-accent">
-                            ✏️ Modifier le prospect #{p.id}
+                            <span className="inline-flex items-center gap-1"><IconEdit size={12} />Modifier</span> le prospect #{p.id}
                           </div>
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                             <input
                               required
                               value={epName}
                               onChange={(e) => setEpName(e.target.value)}
+                              onBlur={(e) => validateProspectField("name", e.target.value)}
+                              aria-invalid={Boolean(epErrors.name)}
                               placeholder="Nom du contact *"
                               aria-label="Nom du prospect"
-                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                              className={`px-2.5 py-1.5 text-xs rounded bg-alf-panel border text-alf-text ${epErrors.name ? "border-alf-danger" : "border-alf-border"}`}
                             />
                             <input
                               value={epCompany}
@@ -824,9 +924,11 @@ export default function CrmPanel({
                             <input
                               value={epEmail}
                               onChange={(e) => setEpEmail(e.target.value)}
+                              onBlur={(e) => validateProspectField("email", e.target.value)}
+                              aria-invalid={Boolean(epErrors.email)}
                               placeholder="Email"
                               aria-label="Email du prospect"
-                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                              className={`px-2.5 py-1.5 text-xs rounded bg-alf-panel border text-alf-text ${epErrors.email ? "border-alf-danger" : "border-alf-border"}`}
                             />
                             <input
                               value={epPhone}
@@ -838,10 +940,31 @@ export default function CrmPanel({
                             <input
                               value={epWebsite}
                               onChange={(e) => setEpWebsite(e.target.value)}
+                              onBlur={(e) => validateProspectField("website", e.target.value)}
+                              aria-invalid={Boolean(epErrors.website)}
                               placeholder="Site web (https://...)"
                               aria-label="Site web du prospect"
+                              className={`px-2.5 py-1.5 text-xs rounded bg-alf-panel border text-alf-text ${epErrors.website ? "border-alf-danger" : "border-alf-border"}`}
+                            />
+                            <input
+                              value={epInstagram}
+                              onChange={(e) => setEpInstagram(e.target.value)}
+                              placeholder="Instagram (@handle ou https://...)"
+                              aria-label="Instagram du prospect"
                               className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
                             />
+                            <input
+                              value={epFacebook}
+                              onChange={(e) => setEpFacebook(e.target.value)}
+                              placeholder="Facebook (page ou https://...)"
+                              aria-label="Facebook du prospect"
+                              className="px-2.5 py-1.5 text-xs rounded bg-alf-panel border border-alf-border text-alf-text"
+                            />
+                            {(epErrors.name || epErrors.email || epErrors.website) && (
+                              <div className="md:col-span-3 text-[11px] text-alf-danger">
+                                {[epErrors.name, epErrors.email, epErrors.website].filter(Boolean).join(" · ")}
+                              </div>
+                            )}
                             <div className="flex gap-2">
                               <input
                                 value={epCity}
@@ -911,16 +1034,52 @@ export default function CrmPanel({
                                 {p.angle_notes}
                               </div>
                             )}
+                            {(() => {
+                              const webUrl = normalizeUrl(p.website || undefined, "web");
+                              const igUrl = normalizeUrl(prospectLinks[String(p.id)]?.instagramUrl, "instagram");
+                              const fbUrl = normalizeUrl(prospectLinks[String(p.id)]?.facebookUrl, "facebook");
+                              return (
+                                <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                                  <button
+                                    type="button"
+                                    disabled={!webUrl}
+                                    onClick={() => webUrl && openExternalUrl(webUrl)}
+                                    title={webUrl || "Aucun site renseigné (clic Modifier)"}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] rounded-full border border-alf-border bg-alf-surface/70 text-alf-text hover:border-alf-accent disabled:opacity-35 transition-colors"
+                                  >
+                                    <IconGlobe size={11} />Site
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!igUrl}
+                                    onClick={() => igUrl && openExternalUrl(igUrl)}
+                                    title={igUrl || "Aucun Instagram renseigné (clic Modifier)"}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] rounded-full border border-alf-border bg-alf-surface/70 text-alf-text hover:border-alf-accent disabled:opacity-35 transition-colors"
+                                  >
+                                    <IconInstagram size={11} />Instagram
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!fbUrl}
+                                    onClick={() => fbUrl && openExternalUrl(fbUrl)}
+                                    title={fbUrl || "Aucun Facebook renseigné (clic Modifier)"}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] rounded-full border border-alf-border bg-alf-surface/70 text-alf-text hover:border-alf-accent disabled:opacity-35 transition-colors"
+                                  >
+                                    <IconFacebook size={11} />Facebook
+                                  </button>
+                                </div>
+                              );
+                            })()}
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 shrink-0">
                             <button
                               type="button"
                               onClick={() => startEditProspect(p)}
                               title="Modifier ce prospect (nom, entreprise, email, notes...)"
                               className="px-2 py-1 text-[11px] rounded border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent/60"
                             >
-                              ✏️ Modifier
+                              <span className="inline-flex items-center gap-1"><IconEdit size={12} />Modifier</span>
                             </button>
                             <select
                               value={p.status}
@@ -953,7 +1112,7 @@ export default function CrmPanel({
                                     "prospection"
                                   );
                                 }}
-                                className="px-2.5 py-1 text-[11px] rounded border border-alf-accent/50 text-alf-accent hover:bg-alf-accent/10"
+                                className="px-2.5 py-1 text-[11px] rounded bg-alf-cta text-white font-medium hover:opacity-90 transition-opacity"
                               >
                                 Brouillon
                               </button>
@@ -1055,7 +1214,7 @@ export default function CrmPanel({
                       {editingDossierId === d.id ? (
                         <form onSubmit={handleSaveEditDossier} className="space-y-2">
                           <div className="text-[11px] font-semibold text-alf-accent">
-                            ✏️ Modifier le dossier #{d.id}
+                            <span className="inline-flex items-center gap-1"><IconEdit size={12} />Modifier</span> le dossier #{d.id}
                           </div>
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                             <input
@@ -1167,7 +1326,7 @@ export default function CrmPanel({
                               title="Modifier ce dossier (client, titre, montant, échéance, notes...)"
                               className="px-2 py-1 text-[11px] rounded border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent/60"
                             >
-                              ✏️ Modifier
+                              <span className="inline-flex items-center gap-1"><IconEdit size={12} />Modifier</span>
                             </button>
                             <select
                               value={d.status}
@@ -1207,6 +1366,136 @@ export default function CrmPanel({
               )}
             </div>
           )}
+
+          {/* === ONGLET PARAMÈTRES & CIBLES + ANALYSE IA LOCALE === */}
+          {tab === "settings" && (
+            <div className="space-y-4">
+              <form
+                onSubmit={handleSaveProspectionConfig}
+                className="p-4 rounded-xl border border-alf-border bg-alf-bg/60 space-y-3 text-xs"
+              >
+                <div>
+                  <h3 className="text-sm font-bold text-alf-text">
+                    Paramètres de prospection & secteur d'activité
+                  </h3>
+                  <p className="text-[11px] text-alf-muted mt-0.5">
+                    Adapte la prospection à ton métier. Ces paramètres servent à l'analyse IA locale et à tes brouillons.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <label className="space-y-1 text-alf-muted">
+                    Secteur d'activité principal
+                    <input
+                      type="text"
+                      value={pConfig.mainSector}
+                      onChange={(e) => setPConfig({ ...pConfig, mainSector: e.target.value })}
+                      placeholder="Ex: Communication digitale, Musique, Artisanat, Immobilier..."
+                      className="w-full px-3 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
+                    />
+                  </label>
+                  <label className="space-y-1 text-alf-muted">
+                    Zone géographique
+                    <input
+                      type="text"
+                      value={pConfig.geoZone}
+                      onChange={(e) => setPConfig({ ...pConfig, geoZone: e.target.value })}
+                      placeholder="Ex: Île-de-France, Lyon, France entière..."
+                      className="w-full px-3 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
+                    />
+                  </label>
+                  <label className="space-y-1 text-alf-muted">
+                    Cible idéale / Persona prospect
+                    <input
+                      type="text"
+                      value={pConfig.targetAudience}
+                      onChange={(e) => setPConfig({ ...pConfig, targetAudience: e.target.value })}
+                      placeholder="Ex: Gérants TPE, salles de concert, labels indépendants..."
+                      className="w-full px-3 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
+                    />
+                  </label>
+                  <label className="space-y-1 text-alf-muted">
+                    Offre / Proposition de valeur
+                    <input
+                      type="text"
+                      value={pConfig.mainOffer}
+                      onChange={(e) => setPConfig({ ...pConfig, mainOffer: e.target.value })}
+                      placeholder="Ex: Gestion réseaux sociaux + refonte visibilité locale"
+                      className="w-full px-3 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
+                    />
+                  </label>
+                </div>
+                <label className="block space-y-1 text-alf-muted">
+                  Angle & ton d'approche
+                  <input
+                    type="text"
+                    value={pConfig.approachAngle}
+                    onChange={(e) => setPConfig({ ...pConfig, approachAngle: e.target.value })}
+                    className="w-full px-3 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
+                  />
+                </label>
+                <label className="block space-y-1 text-alf-muted">
+                  Mots-clés / signaux à surveiller
+                  <input
+                    type="text"
+                    value={pConfig.keywords}
+                    onChange={(e) => setPConfig({ ...pConfig, keywords: e.target.value })}
+                    placeholder="Ex: ouverture, lancement, nouveau site, recrutement, concert..."
+                    className="w-full px-3 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
+                  />
+                </label>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="submit"
+                    disabled={savingConfig}
+                    className="px-3 py-1.5 rounded bg-alf-accent text-white font-medium hover:opacity-90 disabled:opacity-50"
+                  >
+                    {savingConfig ? "Enregistrement..." : "Enregistrer les paramètres"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={analyzingTargets}
+                    onClick={handleAnalyzeTargetsLocal}
+                    className="px-3 py-1.5 rounded border border-alf-accent/50 bg-alf-accent/15 text-alf-accent hover:bg-alf-accent/25 font-medium disabled:opacity-50"
+                  >
+                    {analyzingTargets ? "Analyse IA locale en cours..." : <span className="inline-flex items-center gap-1.5"><IconSparkles size={13} />Analyser mes cibles (IA locale)</span>}
+                  </button>
+                </div>
+              </form>
+
+              {aiAnalysis && (
+                <div className="p-4 rounded-xl border border-alf-border bg-alf-bg/60 text-xs space-y-2">
+                  {aiAnalysis.error ? (
+                    <div className="space-y-2">
+                      <div className="text-amber-300">{aiAnalysis.error}</div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onAskAlf(
+                            `Analyse mes cibles de prospection pour le secteur "${pConfig.mainSector || "non précisé"}" (zone : ${pConfig.geoZone || "France"}, cible : ${pConfig.targetAudience || "à définir"}, offre : ${pConfig.mainOffer || "à préciser"}). Propose le top 3 segments prioritaires, signaux d'opportunité, 3 angles d'accroche et erreurs à éviter.`,
+                            "prospection"
+                          );
+                        }}
+                        className="px-3 py-1.5 rounded border border-alf-accent/50 text-alf-accent hover:bg-alf-accent/10"
+                      >
+                        Lancer l'analyse dans le chat Alf
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="text-[11px] font-semibold text-alf-accent">
+                        Analyse IA locale ({aiAnalysis.meta})
+                      </div>
+                      <pre className="whitespace-pre-wrap font-sans text-xs text-alf-text leading-relaxed">
+                        {aiAnalysis.text}
+                      </pre>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
         </div>
       </div>
     </div>

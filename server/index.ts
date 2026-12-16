@@ -1,3 +1,4 @@
+import { analyzeTargetsWithLocalLlm, readProspectLinks, readProspectionConfig, upsertProspectLinks, writeProspectionConfig } from "./prospection-config.js";
 import { deleteSocialPost, exportSocialCsv, exportSocialMarkdown, generateSocialPlanBatch, readSocialPlan, upsertSocialPost } from "./social-planner.js";
 import express from "express";
 import cors from "cors";
@@ -2204,6 +2205,39 @@ async function main() {
       }
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+
+  // --- Paramètres de prospection, liens sociaux & analyse IA locale ---
+  app.get("/crm/prospection-config", (_req, res) => {
+    res.json({ config: readProspectionConfig() });
+  });
+
+  app.put("/crm/prospection-config", (req, res) => {
+    try {
+      const config = writeProspectionConfig(req.body || {});
+      res.json({ ok: true, config });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/crm/prospection-analyze", async (req, res) => {
+    const result = await analyzeTargetsWithLocalLlm(req.body || undefined);
+    res.json(result);
+  });
+
+  app.get("/crm/prospect-links", (_req, res) => {
+    res.json({ links: readProspectLinks() });
+  });
+
+  app.put("/crm/prospect-links/:id", (req, res) => {
+    try {
+      const links = upsertProspectLinks(req.params.id, req.body || {});
+      res.json({ ok: true, links });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
     }
   });
 

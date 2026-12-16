@@ -21,16 +21,16 @@ export default function ColabOffloadPanel({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-4xl max-h-[86vh] flex flex-col rounded-xl border border-cyan-500/40 bg-alf-panel shadow-2xl overflow-hidden">
+    <div className="h-full w-full flex flex-col bg-alf-bg overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col bg-alf-panel overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-alf-border bg-gradient-to-r from-cyan-950/60 via-alf-panel to-sky-950/20">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-alf-border bg-alf-panel">
           <div>
             <div className="flex items-center gap-2">
               <span className="text-base font-bold text-alf-text">
                 ⚡ Colab Offload
               </span>
-              <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/30">
+              <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-alf-accent/15 text-alf-accent border border-alf-accent/30 font-semibold">
                 GPU · Transcription · 3D
               </span>
             </div>
@@ -47,7 +47,7 @@ export default function ColabOffloadPanel({
             onClick={onClose}
             className="text-xs px-2.5 py-1.5 rounded border border-alf-border text-alf-muted hover:text-white hover:bg-alf-border transition-colors"
           >
-            ✕ Fermer
+            ← Chat
           </button>
         </div>
 

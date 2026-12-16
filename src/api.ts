@@ -711,3 +711,66 @@ export async function deleteSocialPostApi(
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Erreur suppression publication");
   return res.json();
 }
+
+// --- Paramètres Prospection & Liens sociaux prospects ---
+export interface ProspectionConfig {
+  mainSector: string;
+  geoZone: string;
+  targetAudience: string;
+  mainOffer: string;
+  approachAngle: string;
+  keywords: string;
+  updatedAt: string;
+}
+
+export interface ProspectSocialLinks {
+  instagramUrl?: string;
+  facebookUrl?: string;
+}
+
+export async function getProspectionConfigApi(): Promise<{ config: ProspectionConfig }> {
+  const res = await fetch(`${API_BASE}/crm/prospection-config`);
+  if (!res.ok) throw new Error("Impossible de charger la configuration de prospection.");
+  return res.json();
+}
+
+export async function saveProspectionConfigApi(
+  patch: Partial<ProspectionConfig>
+): Promise<{ ok: boolean; config: ProspectionConfig }> {
+  const res = await fetch(`${API_BASE}/crm/prospection-config`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error("Impossible de sauvegarder la configuration de prospection.");
+  return res.json();
+}
+
+export async function analyzeProspectionTargetsApi(
+  config?: Partial<ProspectionConfig>
+): Promise<{ ok: boolean; provider?: string; model?: string; analysis?: string; error?: string }> {
+  const res = await fetch(`${API_BASE}/crm/prospection-analyze`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(config || {}),
+  });
+  return res.json();
+}
+
+export async function getProspectLinksApi(): Promise<{ links: Record<string, ProspectSocialLinks> }> {
+  const res = await fetch(`${API_BASE}/crm/prospect-links`);
+  if (!res.ok) return { links: {} };
+  return res.json();
+}
+
+export async function saveProspectLinksApi(
+  id: number | string,
+  links: ProspectSocialLinks
+): Promise<{ ok: boolean; links: Record<string, ProspectSocialLinks> }> {
+  const res = await fetch(`${API_BASE}/crm/prospect-links/${encodeURIComponent(String(id))}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(links),
+  });
+  return res.json();
+}
