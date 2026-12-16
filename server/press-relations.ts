@@ -1575,7 +1575,7 @@ export function exportPressDeliverableHtml(
       flushParagraph();
       const itemText = trimmed.replace(/^[•\-]\s+/, "");
       const formatted = escHtml(itemText).replace(
-        /(https?:\/\/[^\s<]+)/g,
+        /(https?:\/\/[^\s<&"]+)/g,
         '<a href="$1" target="_blank" rel="noreferrer">$1</a>'
       );
       if (inHighlightedBox) {

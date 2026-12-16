@@ -2411,8 +2411,9 @@ async function main() {
       res.status(404).send("Campagne introuvable.");
       return;
     }
+    const safeId = camp.id.replace(/[^a-zA-Z0-9._-]/g, "_");
     res.setHeader("Content-Type", "text/markdown; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="bilan_rp_${camp.id}.md"`);
+    res.setHeader("Content-Disposition", `attachment; filename="bilan_rp_${safeId}.md"`);
     res.send(exportPressReportMarkdown(camp, store.contacts));
   });
 
@@ -2461,8 +2462,9 @@ async function main() {
       res.status(404).send("Campagne introuvable.");
       return;
     }
+    const safeId = camp.id.replace(/[^a-zA-Z0-9._-]/g, "_");
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="suivi_campagne_rp_${camp.id}.csv"`);
+    res.setHeader("Content-Disposition", `attachment; filename="suivi_campagne_rp_${safeId}.csv"`);
     res.send(exportTrackingCsv(camp, store.contacts));
   });
 
