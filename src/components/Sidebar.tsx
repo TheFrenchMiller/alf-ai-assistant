@@ -22,6 +22,7 @@ interface SidebarProps {
   pendingCsvBadge: number;
   onOpenCrm: () => void;
   newSignalsBadge: number;
+  onOpenColab: () => void;
   onOpenMemory: () => void;
   onOpenSettings: () => void;
   hardwareBadge: string;
@@ -60,6 +61,7 @@ export default function Sidebar({
   pendingCsvBadge,
   onOpenCrm,
   newSignalsBadge,
+  onOpenColab,
   onOpenMemory,
   onOpenSettings,
   hardwareBadge,
@@ -368,9 +370,14 @@ export default function Sidebar({
           <button
             type="button"
             onClick={onOpenReporting}
-            className="w-full text-left text-xs px-3 py-2.5 rounded-md border border-alf-border bg-alf-bg/70 text-alf-text hover:border-amber-400/60 hover:bg-amber-500/5 transition-colors flex items-center justify-between gap-2"
+            className="w-full text-left text-xs px-3 py-2 rounded-md border border-alf-border bg-alf-bg/70 text-alf-text hover:border-amber-400/60 hover:bg-amber-500/5 transition-colors flex items-center justify-between gap-2"
           >
-            <span className="truncate font-medium">{t.clientsReporting}</span>
+            <div className="min-w-0 flex flex-col">
+              <span className="truncate font-medium">🏢 {t.clientsReporting}</span>
+              <span className="truncate text-[10px] text-alf-muted leading-tight mt-0.5">
+                {t.clientsReportingSub}
+              </span>
+            </div>
             {pendingCsvBadge > 0 && (
               <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-500 text-black shrink-0">
                 {pendingCsvBadge}
@@ -389,6 +396,19 @@ export default function Sidebar({
                 {newSignalsBadge}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenColab}
+            className="w-full text-left text-xs px-3 py-2 rounded-md border border-alf-border bg-alf-bg/70 text-alf-text hover:border-cyan-400/60 hover:bg-cyan-500/5 transition-colors flex items-center justify-between gap-2"
+          >
+            <div className="min-w-0 flex flex-col">
+              <span className="truncate font-medium">⚡ {t.colabOffload}</span>
+              <span className="truncate text-[10px] text-alf-muted leading-tight mt-0.5">
+                {t.colabOffloadSub}
+              </span>
+            </div>
           </button>
         </div>
       </div>

@@ -1,0 +1,436 @@
+import { useEffect, useState } from "react";
+import {
+  deleteSocialPostApi,
+  generateSocialPlanApi,
+  getSocialPlanApi,
+  upsertSocialPostApi,
+  type SocialNetwork,
+  type SocialPlan,
+  type SocialPost,
+  type SocialStatus,
+} from "../api";
+
+interface SocialPlannerTabProps {
+  clientFolderName: string;
+  clientDisplayName: string;
+  clientSector?: string;
+  clientTone?: string;
+  onLaunchPrompt: (prompt: string) => void;
+  onNotify: (title: string, msg: string, kind: "success" | "warning" | "info") => void;
+}
+
+const NETWORKS: SocialNetwork[] = ["Instagram", "Facebook", "LinkedIn", "TikTok"];
+const STATUSES: SocialStatus[] = ["Idée", "Brouillon", "À valider", "Validé", "Publié"];
+const FORMATS = ["Post", "Carrousel", "Reel", "Script vidéo", "Story"];
+
+const NET_BADGE: Record<SocialNetwork, string> = {
+  Instagram: "border-pink-500/50 text-pink-300 bg-pink-500/10",
+  Facebook: "border-blue-500/50 text-blue-300 bg-blue-500/10",
+  LinkedIn: "border-sky-500/50 text-sky-300 bg-sky-500/10",
+  TikTok: "border-zinc-400/50 text-zinc-200 bg-zinc-500/10",
+};
+
+export default function SocialPlannerTab({
+  clientFolderName,
+  clientDisplayName,
+  clientSector,
+  clientTone,
+  onLaunchPrompt,
+  onNotify,
+}: SocialPlannerTabProps) {
+  const [plan, setPlan] = useState<SocialPlan | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [view, setView] = useState<"cards" | "kanban" | "table">("cards");
+  const [filterNetwork, setFilterNetwork] = useState<string>("");
+  const [filterStatus, setFilterStatus] = useState<string>("");
+  const [showGen, setShowGen] = useState(false);
+  const [genTopics, setGenTopics] = useState("");
+  const [genStart, setGenStart] = useState(new Date().toISOString().slice(0, 10));
+  const [genCadence, setGenCadence] = useState(2);
+  const [editing, setEditing] = useState<Partial<SocialPost> | null>(null);
+
+  async function refresh() {
+    if (!clientFolderName) return;
+    setLoading(true);
+    try {
+      const data = await getSocialPlanApi(clientFolderName);
+      setPlan(data.plan);
+    } catch (err) {
+      onNotify("Planning Social", err instanceof Error ? err.message : "Erreur de chargement", "warning");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void refresh();
+  }, [clientFolderName]);
+
+  const posts = (plan?.posts || [])
+    .filter((p) => (!filterNetwork || p.network === filterNetwork) && (!filterStatus || p.status === filterStatus))
+    .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+
+  async function handleGenerate() {
+    const topics = genTopics.split("\n").map((s) => s.trim()).filter(Boolean);
+    try {
+      const res = await generateSocialPlanApi(clientFolderName, {
+        topics,
+        startDate: genStart,
+        cadenceDays: genCadence,
+      });
+      setPlan(res.plan);
+      setShowGen(false);
+      setGenTopics("");
+      onNotify("Planning généré", `${res.createdCount} publication(s) créée(s) pour ${clientDisplayName}.`, "success");
+    } catch (err) {
+      onNotify("Erreur", err instanceof Error ? err.message : "Génération impossible", "warning");
+    }
+  }
+
+  async function handleSavePost() {
+    if (!editing) return;
+    try {
+      const res = await upsertSocialPostApi(clientFolderName, editing);
+      setPlan(res.plan);
+      setEditing(null);
+      onNotify("Enregistré", "Publication sauvegardée dans SOCIAL_PLANNER/plan.json.", "success");
+    } catch (err) {
+      onNotify("Erreur", err instanceof Error ? err.message : "Sauvegarde impossible", "warning");
+    }
+  }
+
+  async function handleDeletePost(id: string) {
+    try {
+      const res = await deleteSocialPostApi(clientFolderName, id);
+      setPlan(res.plan);
+      setEditing(null);
+      onNotify("Supprimé", "Publication retirée du planning.", "info");
+    } catch (err) {
+      onNotify("Erreur", err instanceof Error ? err.message : "Suppression impossible", "warning");
+    }
+  }
+
+  function handleDraftWithAlf() {
+    const prompt = [
+      `Utilise les outils pack-social-planner pour enrichir le planning social media (Instagram, Facebook, LinkedIn, TikTok) du client "${clientDisplayName}" (dossier : ${clientFolderName}).`,
+      clientSector ? `Secteur : ${clientSector}.` : "",
+      clientTone ? `Ton souhaité : ${clientTone}.` : "",
+      "Inspecte d'abord le dossier client (social_client_inspect) et son planning actuel (social_plan_get), puis propose des hooks, corps de posts et CTA prêts à publier adaptés à chaque réseau.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    onLaunchPrompt(prompt);
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-alf-border bg-alf-bg/60">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-alf-border bg-alf-panel p-0.5">
+            {(
+              [
+                { id: "cards", label: "Cartes" },
+                { id: "kanban", label: "Kanban" },
+                { id: "table", label: "Tableau" },
+              ] as const
+            ).map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setView(v.id)}
+                className={`text-xs px-2.5 py-1 rounded-md transition-colors ${
+                  view === v.id ? "bg-purple-700 text-white" : "text-alf-muted hover:text-alf-text"
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+          <select
+            value={filterNetwork}
+            onChange={(e) => setFilterNetwork(e.target.value)}
+            className="text-xs px-2 py-1.5 rounded-md bg-alf-panel border border-alf-border text-alf-text"
+          >
+            <option value="">Tous les réseaux</option>
+            {NETWORKS.map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </select>
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            className="text-xs px-2 py-1.5 rounded-md bg-alf-panel border border-alf-border text-alf-text"
+          >
+            <option value="">Tous les statuts</option>
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowGen((v) => !v)}
+            className="text-xs px-2.5 py-1.5 rounded-md bg-purple-700 hover:bg-purple-600 text-white font-medium"
+          >
+            + Générer planning
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setEditing({
+                date: new Date().toISOString().slice(0, 10),
+                time: "10:00",
+                network: "Instagram",
+                format: "Post",
+                status: "Brouillon",
+                pillar: "Éducation",
+              })
+            }
+            className="text-xs px-2.5 py-1.5 rounded-md border border-alf-border bg-alf-panel text-alf-text hover:border-purple-400/60"
+          >
+            + Publication
+          </button>
+          <button
+            type="button"
+            onClick={handleDraftWithAlf}
+            className="text-xs px-2.5 py-1.5 rounded-md border border-amber-400/50 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20"
+          >
+            ✨ Rédiger via Alf
+          </button>
+          <a
+            href={`http://127.0.0.1:3001/social-planner/clients/${encodeURIComponent(clientFolderName)}/export?format=csv`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs px-2 py-1.5 rounded-md border border-alf-border text-alf-muted hover:text-alf-text"
+          >
+            CSV
+          </a>
+          <a
+            href={`http://127.0.0.1:3001/social-planner/clients/${encodeURIComponent(clientFolderName)}/export?format=md`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs px-2 py-1.5 rounded-md border border-alf-border text-alf-muted hover:text-alf-text"
+          >
+            MD
+          </a>
+        </div>
+      </div>
+
+      {showGen && (
+        <div className="p-4 rounded-xl border border-purple-500/40 bg-purple-950/20 space-y-3">
+          <div className="text-xs font-semibold text-alf-text">
+            Générer un lot Instagram · Facebook · LinkedIn · TikTok
+          </div>
+          <textarea
+            value={genTopics}
+            onChange={(e) => setGenTopics(e.target.value)}
+            rows={3}
+            placeholder={"1 sujet / problématique par ligne (laisse vide pour utiliser les problématiques par défaut)"}
+            className="w-full px-3 py-2 text-xs rounded-md bg-alf-bg border border-alf-border text-alf-text"
+          />
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="text-[11px] text-alf-muted flex items-center gap-1.5">
+              Départ
+              <input
+                type="date"
+                value={genStart}
+                onChange={(e) => setGenStart(e.target.value)}
+                className="px-2 py-1 text-xs rounded bg-alf-bg border border-alf-border text-alf-text"
+              />
+            </label>
+            <label className="text-[11px] text-alf-muted flex items-center gap-1.5">
+              Intervalle (j)
+              <input
+                type="number"
+                min={1}
+                value={genCadence}
+                onChange={(e) => setGenCadence(Number(e.target.value) || 2)}
+                className="w-16 px-2 py-1 text-xs rounded bg-alf-bg border border-alf-border text-alf-text"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={handleGenerate}
+              className="text-xs px-3 py-1.5 rounded-md bg-purple-700 hover:bg-purple-600 text-white font-medium"
+            >
+              Créer les brouillons
+            </button>
+          </div>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="text-xs text-alf-muted p-6 text-center">Chargement du planning…</div>
+      ) : posts.length === 0 ? (
+        <div className="p-8 rounded-xl border border-dashed border-alf-border text-center text-xs text-alf-muted">
+          Aucune publication dans le planning de <strong>{clientDisplayName}</strong>. Clique sur « + Générer planning » ou « + Publication ».
+        </div>
+      ) : view === "cards" ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {posts.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setEditing({ ...p })}
+              className="text-left p-3 rounded-xl border border-alf-border bg-alf-bg/60 hover:border-purple-400/60 transition-colors space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px] text-alf-muted">
+                <span>{p.date} · {p.time}</span>
+                <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${NET_BADGE[p.network]}`}>
+                  {p.network}
+                </span>
+              </div>
+              <div className="text-xs font-semibold text-alf-text line-clamp-2">
+                {p.hook || p.topic || "(sans titre)"}
+              </div>
+              <div className="text-[11px] text-alf-muted">
+                {p.format} · {p.status}
+              </div>
+            </button>
+          ))}
+        </div>
+      ) : view === "kanban" ? (
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-2 overflow-x-auto">
+          {STATUSES.map((st) => {
+            const col = posts.filter((p) => p.status === st);
+            return (
+              <div key={st} className="p-2.5 rounded-xl border border-alf-border bg-alf-bg/40 space-y-2 min-h-[180px]">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-alf-text">
+                  <span>{st}</span>
+                  <span className="text-alf-muted">{col.length}</span>
+                </div>
+                {col.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setEditing({ ...p })}
+                    className="w-full text-left p-2 rounded-lg border border-alf-border bg-alf-panel hover:border-purple-400/60 space-y-1"
+                  >
+                    <div className="flex items-center justify-between text-[10px] text-alf-muted">
+                      <span>{p.date}</span>
+                      <span className={`px-1.5 rounded border ${NET_BADGE[p.network]}`}>{p.network}</span>
+                    </div>
+                    <div className="text-[11px] font-medium text-alf-text line-clamp-2">
+                      {p.hook || p.topic}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-alf-border">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-alf-bg/80 text-alf-muted">
+              <tr>
+                <th className="p-2.5">Date</th>
+                <th className="p-2.5">Réseau</th>
+                <th className="p-2.5">Format</th>
+                <th className="p-2.5">Statut</th>
+                <th className="p-2.5">Hook / Sujet</th>
+              </tr>
+            </thead>
+            <tbody>
+              {posts.map((p) => (
+                <tr
+                  key={p.id}
+                  onClick={() => setEditing({ ...p })}
+                  className="border-t border-alf-border hover:bg-purple-500/5 cursor-pointer"
+                >
+                  <td className="p-2.5 whitespace-nowrap">{p.date} {p.time}</td>
+                  <td className="p-2.5">
+                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${NET_BADGE[p.network]}`}>
+                      {p.network}
+                    </span>
+                  </td>
+                  <td className="p-2.5">{p.format}</td>
+                  <td className="p-2.5">{p.status}</td>
+                  <td className="p-2.5">{p.hook || p.topic}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {editing && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-xl max-h-[85vh] flex flex-col rounded-xl border border-purple-500/40 bg-alf-panel shadow-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-alf-border flex items-center justify-between">
+              <span className="text-sm font-bold text-alf-text">
+                {editing.id ? "Modifier la publication" : "Nouvelle publication"}
+              </span>
+              <button type="button" onClick={() => setEditing(null)} className="text-xs text-alf-muted hover:text-alf-text">✕</button>
+            </div>
+            <div className="p-4 overflow-y-auto space-y-2.5 text-xs">
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="space-y-1 text-alf-muted">
+                  Date
+                  <input type="date" value={editing.date || ""} onChange={(e) => setEditing({ ...editing, date: e.target.value })} className="w-full px-2 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                </label>
+                <label className="space-y-1 text-alf-muted">
+                  Heure
+                  <input type="time" value={editing.time || ""} onChange={(e) => setEditing({ ...editing, time: e.target.value })} className="w-full px-2 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                </label>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <label className="space-y-1 text-alf-muted">
+                  Réseau
+                  <select value={editing.network || "Instagram"} onChange={(e) => setEditing({ ...editing, network: e.target.value as SocialNetwork })} className="w-full px-2 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text">
+                    {NETWORKS.map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </label>
+                <label className="space-y-1 text-alf-muted">
+                  Format
+                  <select value={editing.format || "Post"} onChange={(e) => setEditing({ ...editing, format: e.target.value })} className="w-full px-2 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text">
+                    {FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
+                  </select>
+                </label>
+                <label className="space-y-1 text-alf-muted">
+                  Statut
+                  <select value={editing.status || "Brouillon"} onChange={(e) => setEditing({ ...editing, status: e.target.value as SocialStatus })} className="w-full px-2 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text">
+                    {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </label>
+              </div>
+              <label className="block space-y-1 text-alf-muted">
+                Hook / Accroche
+                <input type="text" value={editing.hook || ""} onChange={(e) => setEditing({ ...editing, hook: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
+              </label>
+              <label className="block space-y-1 text-alf-muted">
+                Corps / Script
+                <textarea rows={4} value={editing.body || ""} onChange={(e) => setEditing({ ...editing, body: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
+              </label>
+              <label className="block space-y-1 text-alf-muted">
+                CTA
+                <input type="text" value={editing.cta || ""} onChange={(e) => setEditing({ ...editing, cta: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
+              </label>
+              <label className="block space-y-1 text-alf-muted">
+                Hashtags
+                <input type="text" value={editing.hashtags || ""} onChange={(e) => setEditing({ ...editing, hashtags: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
+              </label>
+              <label className="block space-y-1 text-alf-muted">
+                Notes visuelles / montage
+                <input type="text" value={editing.visualNotes || ""} onChange={(e) => setEditing({ ...editing, visualNotes: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
+              </label>
+            </div>
+            <div className="px-4 py-3 border-t border-alf-border flex items-center justify-between">
+              {editing.id ? (
+                <button type="button" onClick={() => handleDeletePost(editing.id!)} className="text-xs px-2.5 py-1.5 rounded border border-red-500/50 text-red-300 hover:bg-red-500/10">
+                  Supprimer
+                </button>
+              ) : <span />}
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setEditing(null)} className="text-xs px-3 py-1.5 rounded border border-alf-border text-alf-muted">Annuler</button>
+                <button type="button" onClick={handleSavePost} className="text-xs px-3 py-1.5 rounded bg-purple-700 hover:bg-purple-600 text-white font-medium">Enregistrer</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

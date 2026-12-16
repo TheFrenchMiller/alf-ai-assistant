@@ -628,3 +628,86 @@ export async function setLlmConfig(payload: {
   }
   return data;
 }
+
+// --- Social Planner (Client & Communication) ---
+export type SocialNetwork = "Instagram" | "Facebook" | "LinkedIn" | "TikTok";
+export type SocialStatus = "Idée" | "Brouillon" | "À valider" | "Validé" | "Publié";
+
+export interface SocialPost {
+  id: string;
+  date: string;
+  time: string;
+  network: SocialNetwork;
+  format: string;
+  pillar: string;
+  status: SocialStatus;
+  topic: string;
+  problematic: string;
+  hook: string;
+  body: string;
+  cta: string;
+  hashtags: string;
+  visualNotes: string;
+  mediaRef: string;
+  updatedAt: string;
+}
+
+export interface SocialPlan {
+  version: number;
+  client: { slug: string; name: string; folder: string };
+  profile: {
+    secteur: string;
+    cible: string;
+    ton: string;
+    piliers: string[];
+    problematiques: string[];
+    cta: string;
+    interdits: string[];
+  };
+  posts: SocialPost[];
+  updatedAt: string;
+}
+
+export async function getSocialPlanApi(clientFolderName: string): Promise<{ plan: SocialPlan; planPath: string }> {
+  const res = await fetch(`${API_BASE}/social-planner/clients/${encodeURIComponent(clientFolderName)}/plan`);
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Erreur chargement planning social");
+  return res.json();
+}
+
+export async function generateSocialPlanApi(
+  clientFolderName: string,
+  payload: { topics?: string[]; startDate?: string; cadenceDays?: number; replaceExisting?: boolean }
+): Promise<{ plan: SocialPlan; createdCount: number }> {
+  const res = await fetch(`${API_BASE}/social-planner/clients/${encodeURIComponent(clientFolderName)}/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Erreur génération planning");
+  return res.json();
+}
+
+export async function upsertSocialPostApi(
+  clientFolderName: string,
+  post: Partial<SocialPost>
+): Promise<{ plan: SocialPlan; post: SocialPost }> {
+  const res = await fetch(`${API_BASE}/social-planner/clients/${encodeURIComponent(clientFolderName)}/posts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(post),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Erreur sauvegarde publication");
+  return res.json();
+}
+
+export async function deleteSocialPostApi(
+  clientFolderName: string,
+  postId: string
+): Promise<{ plan: SocialPlan }> {
+  const res = await fetch(
+    `${API_BASE}/social-planner/clients/${encodeURIComponent(clientFolderName)}/posts/${encodeURIComponent(postId)}`,
+    { method: "DELETE" }
+  );
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Erreur suppression publication");
+  return res.json();
+}

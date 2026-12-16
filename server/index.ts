@@ -1,3 +1,4 @@
+import { deleteSocialPost, exportSocialCsv, exportSocialMarkdown, generateSocialPlanBatch, readSocialPlan, upsertSocialPost } from "./social-planner.js";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -2148,6 +2149,64 @@ async function main() {
   });
 
   // --- Démarrage du serveur (boucle locale 127.0.0.1 uniquement : jamais exposé sur le réseau LAN/Wi-Fi) ---
+
+  // --- Routes Social Planner (greffées dans Client & Communication) ---
+  app.get("/social-planner/clients/:folder/plan", (req, res) => {
+    try {
+      res.json(readSocialPlan(String(req.params.folder || "")));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/social-planner/clients/:folder/generate", (req, res) => {
+    try {
+      const body = (req.body || {}) as {
+        topics?: string[];
+        startDate?: string;
+        cadenceDays?: number;
+        replaceExisting?: boolean;
+      };
+      res.json(generateSocialPlanBatch(String(req.params.folder || ""), body));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/social-planner/clients/:folder/posts", (req, res) => {
+    try {
+      res.json(upsertSocialPost(String(req.params.folder || ""), req.body || {}));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.delete("/social-planner/clients/:folder/posts/:id", (req, res) => {
+    try {
+      res.json(deleteSocialPost(String(req.params.folder || ""), String(req.params.id || "")));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get("/social-planner/clients/:folder/export", (req, res) => {
+    try {
+      const { plan } = readSocialPlan(String(req.params.folder || ""));
+      const fmt = req.query.format === "md" ? "md" : "csv";
+      if (fmt === "md") {
+        res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="planning_${plan.client.slug}.md"`);
+        res.send(exportSocialMarkdown(plan));
+      } else {
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="planning_${plan.client.slug}.csv"`);
+        res.send(exportSocialCsv(plan));
+      }
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   const server = app.listen(PORT, "127.0.0.1", () => {
     console.log(`[Orchestrateur] API disponible sur http://localhost:${PORT}`);
     console.log(`[Orchestrateur] ${mcp.getAllTools().length} outil(s) chargé(s)`);

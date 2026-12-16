@@ -1,3 +1,4 @@
+import SocialPlannerTab from "./SocialPlannerTab";
 import { useEffect, useState } from "react";
 import {
   getReportingClients,
@@ -81,7 +82,7 @@ export default function ReportingPanel({
   const [agencyBilling, setAgencyBilling] = useState<AgencyBillingProfile | null>(null);
   const [selectedFolder, setSelectedFolder] = useState<string>("");
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"launch" | "com" | "billing" | "settings">("launch");
+  const [activeTab, setActiveTab] = useState<"launch" | "com" | "social" | "billing" | "settings">("launch");
   const [showNewClientForm, setShowNewClientForm] = useState(false);
 
   // Sélecteur de période pour le lancement reporting
@@ -534,14 +535,14 @@ export default function ReportingPanel({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-base font-bold text-alf-text">
-                🏢 Espace Clients, Reporting & Facturation
+                🏢 Client & Communication
               </span>
               <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-400/30">
-                The French Miller
+                Pilotage Digital
               </span>
             </div>
             <p className="text-xs text-alf-muted mt-0.5">
-              Pilote chaque client : reporting mensuel, champ sémantique, templates récurrents, préférences de com et facturation dans 01_ADMIN_&_FINANCE.
+              Pilote chaque client : reporting mensuel, planning social (Instagram, Facebook, LinkedIn, TikTok), champ sémantique, templates et facturation.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -728,6 +729,7 @@ export default function ReportingPanel({
                       [
                         { id: "launch", label: "🚀 Reporting" },
                         { id: "com", label: "💬 Com & Templates" },
+                        { id: "social", label: "📅 Planning Social" },
                         { id: "billing", label: currentClient.billing_due ? "🧾 Facturation ●" : "🧾 Facturation" },
                         { id: "settings", label: "⚙ Fiche Client" },
                       ] as const
@@ -1170,6 +1172,21 @@ export default function ReportingPanel({
                         </div>
                       </div>
                     </>
+                  )}
+
+                  {/* === ONGLET SOCIAL PLANNER === */}
+                  {activeTab === "social" && (
+                    <SocialPlannerTab
+                      clientFolderName={currentClient.folder_name}
+                      clientDisplayName={editDisplayName || currentClient.display_name}
+                      clientSector={editSector}
+                      clientTone={editTone}
+                      onLaunchPrompt={(prompt) => {
+                        onLaunchReporting(prompt, "general");
+                        onClose();
+                      }}
+                      onNotify={onNotify}
+                    />
                   )}
 
                   {/* === ONGLET 3 : FACTURATION MENSUELLE & ADMIN === */}

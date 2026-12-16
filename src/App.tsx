@@ -5,6 +5,7 @@ import ChatPanel from "./components/ChatPanel";
 import ActionPanel from "./components/ActionPanel";
 import CrmPanel from "./components/CrmPanel";
 import ReportingPanel from "./components/ReportingPanel";
+import ColabOffloadPanel from "./components/ColabOffloadPanel";
 import MemoryModal from "./components/MemoryModal";
 import {
   SETTINGS_TABS,
@@ -161,6 +162,7 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("ia");
   const [showCrmPanel, setShowCrmPanel] = useState(false);
   const [showReportingPanel, setShowReportingPanel] = useState(false);
+  const [showColabPanel, setShowColabPanel] = useState(false);
   const [actionsExpanded, setActionsExpanded] = useState(false);
   const [pendingCsvBadge, setPendingCsvBadge] = useState(0);
   const [notifications, setNotifications] = useState<AlfNotification[]>([]);
@@ -896,6 +898,17 @@ export default function App() {
         />
       )}
 
+      {/* Panneau Colab Offload (GPU · Transcription · 3D · Tunnel Ollama) */}
+      {showColabPanel && (
+        <ColabOffloadPanel
+          onClose={() => setShowColabPanel(false)}
+          onAskAlf={(prompt, mode) => {
+            setActiveMode(mode);
+            handleSend(prompt, mode);
+          }}
+        />
+      )}
+
       {/* Modal Mémoire persistante (4 onglets distincts — D2) */}
       {showMemoryModal && (
         <MemoryModal
@@ -1308,6 +1321,7 @@ export default function App() {
             pendingCsvBadge={pendingCsvBadge}
             onOpenCrm={() => setShowCrmPanel(true)}
             newSignalsBadge={newSignalsBadge}
+            onOpenColab={() => setShowColabPanel(true)}
             onOpenMemory={handleOpenMemory}
             onOpenSettings={handleOpenSettings}
             hardwareBadge={hardwareBadge}
