@@ -416,8 +416,8 @@ function generateDemoResponse(prompt: string, conversationId = "demo-conv"): Cha
   }
 
   const response = isEn
-    ? `Welcome to the **Alf 2.1.0 — ASUS Agent Computer Challenge** Demonstrator. I received your message: "${prompt}". Explore our 8 MCP servers (65+ tools), local persistent memory, Prompt Injection Sandbox, zero-API-key Client Analytics & Billing Hub (top button **🏢 Clients & Reporting**), and local SQLite CRM (**🎯 Pipeline & Dossiers**). Click any quick scenario or enter a Gemini API key in Settings to switch to live mode.`
-    : `Bienvenue dans le démonstrateur **Alf 2.1.0 — ASUS Agent Computer Challenge**. J'ai bien reçu votre message : "${prompt}". Vous pouvez tester immédiatement les scénarios guidés, ouvrir **🏢 Clients & Reporting** (dashboards SVG, templates, facturation A4) ou **🎯 Pipeline & Dossiers** (CRM & Social Radar), ou renseigner une clé API dans les paramètres pour passer en direct.`;
+    ? `Welcome to **Alf 2.2.1** Demo Mode. I received your message: "${prompt}". Explore the MCP ecosystem, local persistent memory, Prompt Injection Sandbox, **Client & Communication** (Social Planner, reporting & billing), **Pilotage Prospection**, and **Colab Offload** — or enter an API key / connect a local LLM in Settings to switch to live mode.`
+    : `Bienvenue dans le mode démo d'**Alf 2.2.1**. J'ai bien reçu votre message : "${prompt}". Vous pouvez tester les scénarios guidés, ouvrir **Client & Communication** (Planning Social, reporting, facturation A4), **Pilotage Prospection** ou **Colab Offload**, ou renseigner une clé API / connecter un LLM local dans les paramètres pour passer en direct.`;
 
   return {
     conversationId,
@@ -431,7 +431,7 @@ async function main() {
   if (!apiKey) {
     forceDemoMode = true;
     console.warn(
-      `[Orchestrateur] Clé GEMINI_API_KEY non détectée sur ${envPath}. Activation automatique du Mode Démonstration ASUS.`
+      `[Orchestrateur] Clé GEMINI_API_KEY non détectée sur ${envPath}. Activation automatique du Mode Démonstration.`
     );
   } else {
     console.log("[Orchestrateur] Clé GEMINI_API_KEY détectée avec succès.");
@@ -1978,7 +1978,7 @@ async function main() {
     }
 
     if (forceDemoMode || !orchestrator) {
-      res.json({ text: "Transcription de démonstration ASUS prête." });
+      res.json({ text: "Transcription de démonstration prête." });
       return;
     }
 
@@ -2008,7 +2008,7 @@ async function main() {
 
     if (forceDemoMode || !orchestrator) {
       res.json({
-        result: `Action ${toolName} simulée avec succès dans le mode démonstration ASUS.`,
+        result: `Action ${toolName} simulée avec succès dans le mode démonstration.`,
       });
       return;
     }

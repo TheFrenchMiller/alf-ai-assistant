@@ -1,5 +1,5 @@
 /**
- * Données et rendus 100 % fictifs pour le Mode Démonstration ASUS Agent Computer Challenge.
+ * Données et rendus 100 % fictifs pour le Mode Démonstration autonome d'Alf.
  * Permet au jury d'explorer TOUTES les interfaces d'Alf v2.1 (Chat, Reporting Clients,
  * Dashboards SVG, Facturation A4, CRM & Social Radar) en 1 clic, hors-ligne et sans clé API.
  */
@@ -29,7 +29,7 @@ export function getDemoClientsHubResponse(port: number) {
         platforms: ["instagram", "facebook", "youtube"],
         followers: { instagram: 4280, facebook: 2910, youtube: 1640 },
         notes:
-          "Client fictif de démonstration ASUS : sortie d'album prévue le mois prochain, focus sur les Reels et la conversion streaming.",
+          "Client fictif de démonstration : sortie d'album prévue le mois prochain, focus sur les Reels et la conversion streaming.",
         semantic_field: {
           tone: "Authentique, cinématographique et direct (bilingue FR/EN)",
           keywords: "live sessions, analog synth, coulisses studio, vinyle édition limitée",
@@ -99,7 +99,7 @@ export function getDemoClientsHubResponse(port: number) {
           {
             id: 9901,
             period: "2026-11",
-            title: "Reporting STUDIO NOVA — Novembre 2026 (Démo ASUS)",
+            title: "Reporting STUDIO NOVA — Novembre 2026 (Démo)",
             preview_url: `http://localhost:${port}/reports/view/9901`,
             created_at: new Date().toISOString(),
           },
@@ -159,7 +159,7 @@ export function getDemoDashboardHtml(): string {
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <title>Reporting Social Media — STUDIO NOVA (Démo ASUS) | Alf 2.1</title>
+  <title>Reporting Social Media — STUDIO NOVA (Démo) | Alf 2.1</title>
   <style>
     body { background: #0a030d; color: #f8fafc; font-family: "Segoe UI", system-ui, sans-serif; padding: 32px 20px; }
     .wrap { max-width: 980px; margin: 0 auto; }
@@ -181,7 +181,7 @@ export function getDemoDashboardHtml(): string {
 <body>
   <div class="wrap">
     <button class="btn" onclick="window.print()">🖨 Exporter en PDF</button>
-    <div class="eyebrow">⚡ ALF 2.1 · ASUS AGENT COMPUTER CHALLENGE DEMO</div>
+    <div class="eyebrow">ALF 2.2.1 · MODE DÉMO</div>
     <h1>STUDIO NOVA — <span>Novembre 2026</span></h1>
     <div class="kpis">
       <div class="card"><div class="lbl">Portée &amp; Vues</div><div class="val">18 420</div><span class="delta">▲ +34.2% vs M-1</span></div>
@@ -207,7 +207,7 @@ export function getDemoInvoiceHtml(): string {
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <title>Facture #111 — STUDIO NOVA (Démo ASUS)</title>
+  <title>Facture #111 — STUDIO NOVA (Démo)</title>
   <style>
     body { font-family: "Segoe UI", Arial, sans-serif; background: #efedf4; padding: 24px; color: #351c75; }
     .page { max-width: 780px; margin: 0 auto; background: #fff; padding: 48px; box-shadow: 0 12px 36px rgba(53,28,117,0.14); }
@@ -227,7 +227,7 @@ export function getDemoInvoiceHtml(): string {
 <body>
   <div class="page">
     <div class="top">
-      <div><div class="title">FACTURE</div><div class="num">#111 (MODE DÉMO ASUS)</div><div style="margin-top:8px;font-size:13px;">Date : 01/12/2026 · Échéance : 31/12/2026</div></div>
+      <div><div class="title">FACTURE</div><div class="num">#111 (MODE DÉMO)</div><div style="margin-top:8px;font-size:13px;">Date : 01/12/2026 · Échéance : 31/12/2026</div></div>
       <div class="brand"><div style="font-size:22px;">ALF DEMO STUDIO</div><div style="font-size:11px;">DIGITAL CONSULTANT</div></div>
     </div>
     <table>
@@ -299,7 +299,7 @@ const demoDossiersStore: Array<Record<string, unknown>> = [
     next_action: "Livrer bilan Novembre + Facture #111",
     next_action_at: "2026-12-07",
     priority: "haute",
-    notes: "Client actif mode démo ASUS.",
+    notes: "Client actif mode démo.",
     updated_at: demoNowIso,
   },
 ];

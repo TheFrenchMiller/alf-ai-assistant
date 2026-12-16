@@ -9,7 +9,7 @@ const SECTION_HEADINGS: Record<MemoryCategory, string> = {
   journal: "## 5. Journal des Sessions",
   directives: "## 3. Directives Éditoriales et Habitudes de Travail",
   ecosysteme: "## 2. Écosystème Connecté",
-  jalons: "## 4. Jalons Techniques et Concours ASUS",
+  jalons: "## 4. Jalons Techniques & Évolutions",
 };
 
 const DEFAULT_MEMORY_TEMPLATE = `# Carnet de Mémoire Persistante d'Alf
@@ -17,7 +17,7 @@ const DEFAULT_MEMORY_TEMPLATE = `# Carnet de Mémoire Persistante d'Alf
 Ce document constitue la mémoire à long terme d'Alf. Il est rechargé automatiquement entre les sessions et enrichi au fil de vos échanges grâce à l'outil intégré \`memoriser_note\`.
 
 ## 1. Profil et Identité
-- Assistant personnel autonome local-first (Alf 2.1.1 — Tauri v2, MCP, Hybrid Cloud / Local AI).
+- Assistant personnel autonome local-first (Alf 2.2.1 — Tauri v2, MCP, Hybrid Cloud / Local AI).
 
 ## 2. Écosystème Connecté
 - Architecture modulaire Model Context Protocol (MCP) avec validation humaine (Human-in-the-Loop) et bac à sable anti-injection.
@@ -26,11 +26,11 @@ Ce document constitue la mémoire à long terme d'Alf. Il est rechargé automati
 - Validation humaine systématique avant tout envoi d'email ou action d'écriture externe.
 - Réponses claires, factuelles, structurées et bilingues (FR / EN).
 
-## 4. Jalons Techniques et Concours ASUS
-- Version 2.1.1 : moteur Hybride Cloud ↔ IA Locale (Ollama / LM Studio / vLLM), diagnostic GPU/VRAM, synthèse vocale neuronale accélérée (8 voix Pocket TTS), Hub Clients & Facturation, CRM SQLite & Radar Veille, suite QA Playwright & Benchmark.
+## 4. Jalons Techniques & Évolutions
+- Version 2.2.1 : moteur Hybride Cloud ↔ IA Locale (Ollama / LM Studio / vLLM), diagnostic GPU/VRAM, synthèse vocale neuronale accélérée (8 voix Pocket TTS), Hub Clients & Facturation, CRM SQLite & Radar Veille, suite QA Playwright & Benchmark.
 
 ## 5. Journal des Sessions
-- ${formatFrenchDate(new Date())} : initialisation du carnet de mémoire persistante locale d'Alf 2.1.1.
+- ${formatFrenchDate(new Date())} : initialisation du carnet de mémoire persistante locale d'Alf 2.2.1.
 `;
 
 export function formatFrenchDate(date: Date): string {

@@ -166,7 +166,7 @@ export default function Sidebar({
 
   return (
     <div className="h-full flex flex-col bg-alf-panel border-r border-alf-border">
-      {/* 0. Identité Alf 2.1.1 + Badge ASUS AI Ready calé à gauche (colonne fermée jusqu'en haut) */}
+      {/* 0. Identité Alf 2.1.1 + Badge Local AI Ready calé à gauche (colonne fermée jusqu'en haut) */}
       <div className="px-4 py-3.5 border-b border-alf-border space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-lg font-bold tracking-tight text-alf-text leading-none">

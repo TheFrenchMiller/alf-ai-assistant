@@ -763,7 +763,7 @@ export default function App() {
       await toggleDemoMode(nextMode);
       setConfigFeedback(
         nextMode
-          ? "Mode Démonstration ASUS activé."
+          ? "Mode Démonstration activé."
           : "Mode Écosystème Réel activé."
       );
     } catch {
@@ -813,8 +813,8 @@ export default function App() {
     llmProvider === "local" && !isDemoMode
       ? `🖥️ Local AI · ${localModel}`
       : hardwareInfo?.gpuName
-        ? `ASUS AI Ready · ${hardwareInfo.vramGb ? `${hardwareInfo.vramGb} Go VRAM` : "Edge"}`
-        : "ASUS AI Ready · NPU & GPU RTX";
+        ? `Local AI Ready · ${hardwareInfo.vramGb ? `${hardwareInfo.vramGb} Go VRAM` : "Edge"}`
+        : "Local AI Ready · GPU & Colab";
 
   const voiceEngineLabel =
     voiceEngine === "instant"
@@ -1066,7 +1066,7 @@ export default function App() {
                     onClick={handleToggleDemo}
                     className="px-2.5 py-1 rounded border border-alf-border text-alf-accent hover:border-alf-accent"
                   >
-                    Basculer vers {isDemoMode ? "Mode Réel" : "Mode Démo ASUS"}
+                    Basculer vers {isDemoMode ? "Mode Réel" : "Mode Démo"}
                   </button>
                 </div>
 

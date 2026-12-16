@@ -41,7 +41,7 @@ let cachedHardware: { data: HardwareTelemetry; ts: number } | null = null;
 
 /**
  * Détecte localement CPU, RAM, GPU et VRAM disponible (via nvidia-smi ou WMI Windows)
- * pour calibrer l'exécution Local AI sur matériel ASUS (RTX / Radeon AI PRO / NPU).
+ * pour calibrer l'exécution Local AI sur matériel local (RTX / Radeon / NPU).
  */
 export function detectHardwareTelemetry(forceRefresh = false): HardwareTelemetry {
   if (!forceRefresh && cachedHardware && Date.now() - cachedHardware.ts < 30000) {
@@ -110,7 +110,7 @@ export function detectHardwareTelemetry(forceRefresh = false): HardwareTelemetry
 
   let tier: HardwareTelemetry["tier"] = "hybrid";
   let recommendation =
-    "VRAM limitée (< 6 Go) : mode hybride recommandé (Outils, CRM & Voix 100 % locaux + LLM Cloud). Passez à 16 Go+ VRAM (ex. ASUS RTX 5080) pour un raisonnement 100 % hors-ligne.";
+    "VRAM limitée (< 6 Go) : mode hybride recommandé (Outils, CRM & Voix 100 % locaux + LLM Cloud). Passez à 16 Go+ VRAM (ex. RTX 5080 / Colab L4) pour un raisonnement 100 % hors-ligne.";
 
   if (vramGb !== null && vramGb >= 24) {
     tier = "ultra";

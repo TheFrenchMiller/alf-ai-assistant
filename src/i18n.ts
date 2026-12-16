@@ -74,7 +74,7 @@ export const MODE_OPTIONS_I18N: Record<
 
 export const UI_TEXT = {
   fr: {
-    subtitleDemoLine1: "Démonstrateur autonome ASUS",
+    subtitleDemoLine1: "Démonstrateur autonome",
     subtitleDemoLine2: "avec mémoire persistante",
     subtitleLiveLine1: "Assistant personnel autonome",
     subtitleLiveLine2: "The French Miller & WARM-TV",
@@ -91,7 +91,7 @@ export const UI_TEXT = {
     colabOffloadSub: "GPU · Transcription · 3D",
     memory: "Mémoire",
     settings: "Paramètres",
-    demoMode: "Mode Démo ASUS",
+    demoMode: "Mode Démo",
     liveMode: "Mode réel actif",
     voiceOn: "Voix active",
     voiceOff: "Voix coupée",
@@ -131,14 +131,14 @@ export const UI_TEXT = {
         prompt: "Rédige une chronique pour WARM-TV sur le nouvel album de Gojira.",
       },
       {
-        title: "💻 Analyser l'architecture & le matériel ASUS",
+        title: "Analyser l'architecture & le matériel local",
         desc: "Évaluer la mémoire persistante, le moteur Local AI et l'accélération NPU / GPU RTX",
-        prompt: "Analyse l'architecture du projet Alf 2.1.1 et les optimisations pour ASUS NPU & RTX.",
+        prompt: "Analyse l'architecture du projet Alf 2.2.1 et les optimisations pour GPU local & Colab.",
       },
     ],
   },
   en: {
-    subtitleDemoLine1: "ASUS Autonomous Demonstrator",
+    subtitleDemoLine1: "Autonomous Demonstrator",
     subtitleDemoLine2: "with local persistent memory",
     subtitleLiveLine1: "Autonomous Personal Copilot",
     subtitleLiveLine2: "The French Miller & WARM-TV",
@@ -155,7 +155,7 @@ export const UI_TEXT = {
     colabOffloadSub: "GPU · Transcription · 3D",
     memory: "Memory",
     settings: "Settings",
-    demoMode: "ASUS Demo Mode",
+    demoMode: "Demo Mode",
     liveMode: "Live mode active",
     voiceOn: "Voice ON",
     voiceOff: "Voice OFF",
@@ -195,9 +195,9 @@ export const UI_TEXT = {
         prompt: "Write a WARM-TV album review for Gojira's latest release with SEO tags.",
       },
       {
-        title: "💻 Audit Codebase & ASUS Edge Hardware",
-        desc: "Inspect persistent memory, Local AI engine (Ollama/vLLM) & ASUS NPU/RTX acceleration",
-        prompt: "Inspect the Alf 2.1.1 architecture and suggest optimizations for ASUS NPU & RTX hardware.",
+        title: "Audit Codebase & Local AI Hardware",
+        desc: "Inspect persistent memory, Local AI engine (Ollama/vLLM) & GPU/Colab acceleration",
+        prompt: "Inspect the Alf 2.2.1 architecture and suggest optimizations for local GPU & Colab hardware.",
       },
     ],
   },
