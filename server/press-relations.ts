@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import os from "os";
 import { dirname, join, resolve } from "path";
+import { TFM_GOLD_LOGO_DATA_URL } from "./assets/logo-gold.js";
 import {
   buildDefaultEmailConfig,
   buildDefaultRetroplanningBoard,
@@ -823,9 +824,19 @@ export function auditPressText(text: string, kind: PressDeliverable["kind"] = "c
     }
   } else if (kind === "communique") {
     if (words > 550) {
-      warnings.push(`Communiqué long (${words} mots) — règle d'or : 1 page maximum (~350-450 mots).`);
+      warnings.push(`Communiqué long (${words} mots) — règle d'or : 1 page A4 maximum (~350-450 mots).`);
     } else if (words >= 80) {
-      okChecks.push(`Format 1 page respecté (${words} mots).`);
+      okChecks.push(`Format 1 page A4 respecté (${words} mots).`);
+    }
+    if (/\d/.test(raw)) {
+      okChecks.push("Repère chiffré (« Combien ») présent.");
+    } else {
+      warnings.push("Ajouter un chiffre concret (« Combien » des 5W : date, nombre de titres/dates, jauge ou tarif).");
+    }
+    if (/jpeg|visuels?\s*&?\s*droits|newsroom/i.test(raw)) {
+      okChecks.push("Bloc Visuels & téléchargement JPEG Print/Web présent.");
+    } else {
+      warnings.push("Ajouter le bloc « Visuels & Droits d'utilisation » pointant vers des photos JPEG (Print & Web).");
     }
     if (!/@/.test(raw)) {
       warnings.push("Ajouter un email de contact presse clairement visible.");
@@ -1478,6 +1489,218 @@ function escHtml(val: unknown): string {
     .replace(/"/g, "&quot;");
 }
 
+export function exportPressDeliverableHtml(
+  campaign: PressCampaign,
+  deliverable: PressDeliverable
+): string {
+  const rawLines = String(deliverable.content || "").split(/\r?\n/);
+  const bodyBlocks: string[] = [];
+  let paragraphBuf: string[] = [];
+  let inHighlightedBox = false;
+  let boxLines: string[] = [];
+
+  const flushParagraph = () => {
+    if (paragraphBuf.length === 0) return;
+    const text = paragraphBuf.join(" ").trim();
+    paragraphBuf = [];
+    if (!text) return;
+    if (/^(POUR DIFFUSION IMMÉDIATE|Contact Presse\s*:|Web\s*:)/i.test(text)) {
+      bodyBlocks.push(`<div class="kicker">${escHtml(text)}</div>`);
+      return;
+    }
+    if (/^À propos de /i.test(text)) {
+      const idx = text.indexOf(":");
+      if (idx > 0) {
+        bodyBlocks.push(
+          `<p class="about"><strong>${escHtml(text.slice(0, idx + 1))}</strong>${escHtml(text.slice(idx + 1))}</p>`
+        );
+        return;
+      }
+    }
+    // Premier paragraphe narratif long (chapô 5W) mis en encadré Fumée Chaud
+    if (
+      deliverable.kind === "communique" &&
+      !bodyBlocks.some((b) => b.includes('class="lead-box"')) &&
+      text.length > 90 &&
+      !/^[A-ZÀ-ÖØ-Þ0-9\s«»—:'"\-(),]{12,}$/.test(text)
+    ) {
+      bodyBlocks.push(`<div class="lead-box">${escHtml(text)}</div>`);
+      return;
+    }
+    if (
+      /^[A-ZÀ-ÖØ-Þ0-9\s«»—:'"\-(),\[\]]{12,}$/.test(text) &&
+      !text.startsWith("http") &&
+      text.length < 180
+    ) {
+      bodyBlocks.push(`<h1>${escHtml(text)}</h1>`);
+      return;
+    }
+    bodyBlocks.push(`<p>${escHtml(text)}</p>`);
+  };
+
+  const flushBox = () => {
+    if (boxLines.length === 0) return;
+    bodyBlocks.push(`<div class="info-box">${boxLines.join("")}</div>`);
+    boxLines = [];
+    inHighlightedBox = false;
+  };
+
+  for (const line of rawLines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      flushParagraph();
+      if (inHighlightedBox) flushBox();
+      continue;
+    }
+    if (trimmed.startsWith("# ")) {
+      flushParagraph();
+      flushBox();
+      bodyBlocks.push(`<h1>${escHtml(trimmed.slice(2))}</h1>`);
+      continue;
+    }
+    if (trimmed.startsWith("## ") || trimmed.startsWith("### ")) {
+      flushParagraph();
+      flushBox();
+      bodyBlocks.push(`<h2>${escHtml(trimmed.replace(/^#{2,3}\s+/, ""))}</h2>`);
+      continue;
+    }
+    if (/^(VISUELS\s*&|LIENS DIRECTS|INFORMATIONS PRATIQUES|RESSOURCES\s*&)/i.test(trimmed)) {
+      flushParagraph();
+      flushBox();
+      inHighlightedBox = true;
+      boxLines.push(`<div class="box-title">${escHtml(trimmed)}</div>`);
+      continue;
+    }
+    if (/^[•\-]\s+/.test(trimmed)) {
+      flushParagraph();
+      const itemText = trimmed.replace(/^[•\-]\s+/, "");
+      const formatted = escHtml(itemText).replace(
+        /(https?:\/\/[^\s<]+)/g,
+        '<a href="$1" target="_blank" rel="noreferrer">$1</a>'
+      );
+      if (inHighlightedBox) {
+        boxLines.push(`<div class="box-item">• ${formatted}</div>`);
+      } else {
+        bodyBlocks.push(`<div class="bullet">• ${formatted}</div>`);
+      }
+      continue;
+    }
+    if (inHighlightedBox) {
+      boxLines.push(`<div class="box-item">${escHtml(trimmed)}</div>`);
+      continue;
+    }
+    paragraphBuf.push(trimmed);
+  }
+  flushParagraph();
+  flushBox();
+
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escHtml(deliverable.title)} — The French Miller</title>
+  <style>
+    @page { size: A4 portrait; margin: 11mm 13mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Inter", "Segoe UI", Arial, sans-serif;
+      color: #2D2D2D;
+      background: #eceae4;
+      font-size: 10.5pt;
+      line-height: 1.45;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .toolbar {
+      position: sticky; top: 0; z-index: 10;
+      background: #111111; color: #ffffff;
+      border-bottom: 3px solid #D4AF37;
+      padding: 10px 22px; display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px;
+    }
+    .toolbar button {
+      background: #D4AF37; color: #111111; border: 0;
+      padding: 8px 15px; border-radius: 6px; font-weight: 700; cursor: pointer;
+    }
+    .sheet {
+      max-width: 210mm; min-height: 274mm; margin: 18px auto;
+      background: #FFFFFF; box-shadow: 0 10px 30px rgba(0,0,0,.14);
+      overflow: hidden;
+    }
+    .header-band {
+      background: #111111;
+      border-bottom: 3px solid #D4AF37;
+      padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center; gap: 18px;
+      color: #ffffff;
+    }
+    .logo-wrap { padding: 4px; display: flex; align-items: center; gap: 14px; }
+    .logo-wrap img { height: 54px; width: 54px; object-fit: contain; display: block; }
+    .agency-name { font-size: 12px; font-weight: 800; letter-spacing: .1em; color: #D4AF37; text-transform: uppercase; }
+    .agency-sub { font-size: 10px; color: #e5e7eb; margin-top: 2px; }
+    .contact-block { text-align: right; font-size: 9pt; line-height: 1.4; color: #e5e7eb; }
+    .contact-block strong { color: #D4AF37; }
+    .content { padding: 18px 26px 20px; }
+    .kicker { font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #B8860B; margin-bottom: 4px; }
+    h1 { font-size: 16pt; line-height: 1.22; color: #181818; margin: 6px 0 12px; font-weight: 800; }
+    h2 { font-size: 12pt; color: #B8860B; margin: 14px 0 6px; border-bottom: 1px solid #e7e2d8; padding-bottom: 3px; }
+    p { margin: 0 0 9px; text-align: left; }
+    p.about { font-size: 9pt; color: #444444; margin-top: 8px; }
+    .lead-box {
+      background: #F7F5F0; border-left: 3px solid #D4AF37;
+      padding: 10px 14px; margin: 10px 0 12px; font-weight: 500; color: #181818;
+    }
+    .info-box {
+      background: #F7F5F0; border-left: 3px solid #D4AF37;
+      padding: 9px 13px; margin: 10px 0; font-size: 9.5pt;
+    }
+    .box-title { font-size: 8.5pt; font-weight: 800; color: #B8860B; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
+    .box-item, .bullet { margin: 2px 0; }
+    a { color: #B8860B; text-decoration: none; font-weight: 600; word-break: break-all; }
+    .doc-foot {
+      border-top: 1px solid #e5e0d5; margin-top: 14px; padding-top: 8px;
+      display: flex; justify-content: space-between; font-size: 8pt; color: #666666;
+    }
+    @media print {
+      body { background: #FFFFFF; }
+      .toolbar { display: none; }
+      .sheet { margin: 0; box-shadow: none; max-width: none; min-height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div><strong>Charte « Scène &amp; Lumière »</strong> · ${escHtml(deliverable.title)}</div>
+    <button onclick="window.print()">Imprimer / Enregistrer en PDF (A4)</button>
+  </div>
+  <article class="sheet">
+    <header class="header-band">
+      <div class="logo-wrap">
+        <img src="${TFM_GOLD_LOGO_DATA_URL}" alt="The French Miller" />
+        <div>
+          <div class="agency-name">The French Miller</div>
+          <div class="agency-sub">Agence Digitale Rock &amp; Pro · Sésame Médiatique × Frappe Digitale</div>
+        </div>
+      </div>
+      <div class="contact-block">
+        <div><strong>Contact Presse :</strong> ${escHtml(campaign.pressContactName || "Erwan Meunier")}</div>
+        <div>${escHtml(campaign.pressContactEmail || "www.thefrenchmiller.com")}${campaign.pressContactPhone ? ` · ${escHtml(campaign.pressContactPhone)}` : ""}</div>
+        <div>https://www.thefrenchmiller.com/</div>
+      </div>
+    </header>
+    <div class="content">
+      ${bodyBlocks.join("\n      ")}
+      <footer class="doc-foot">
+        <span><strong>The French Miller</strong> | Agence Digitale Rock &amp; Pro — « À Chacun sa Lumière ! »</span>
+        <span>${escHtml(campaign.projectName)}</span>
+      </footer>
+    </div>
+  </article>
+</body>
+</html>`;
+}
+
 export function exportPressReportHtml(campaign: PressCampaign, contacts: PressContact[]): string {
   const m = computePressReportMetrics(campaign, contacts);
   const r = normalizeReport(campaign.report, campaign.type, campaign.targetDate);
@@ -1540,103 +1763,118 @@ export function exportPressReportHtml(campaign: PressCampaign, contacts: PressCo
   <title>Bilan RP & Revue de Presse — ${escHtml(campaign.clientName || campaign.projectName)}</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --accent: #ea580c;
-      --ink: #0f172a;
-      --muted: #475569;
-      --line: #e2e8f0;
-      --soft: #f8fafc;
+      --bg: #111111;
+      --ink-title: #181818;
+      --gold: #D4AF37;
+      --amber: #B8860B;
+      --ink: #2D2D2D;
+      --muted: #57534e;
+      --line: #e5e0d5;
+      --soft: #F7F5F0;
       --pos: #15803d;
       --neg: #b91c1c;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
       color: var(--ink);
-      background: #f1f5f9;
+      background: #eceae4;
       line-height: 1.5;
       font-size: 13px;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
     .toolbar {
       position: sticky; top: 0; z-index: 10;
       background: var(--bg); color: #fff;
       padding: 10px 24px; display: flex; justify-content: space-between; align-items: center;
-      border-bottom: 2px solid var(--accent);
+      border-bottom: 3px solid var(--gold);
     }
     .toolbar button {
-      background: var(--accent); color: #fff; border: 0; padding: 8px 14px;
-      border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 12px;
+      background: var(--gold); color: #111111; border: 0; padding: 8px 14px;
+      border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 12px;
     }
     .page {
-      max-width: 1020px; margin: 24px auto; background: #fff;
-      padding: 36px 42px; border-radius: 12px; box-shadow: 0 8px 30px rgba(15,23,42,.08);
+      max-width: 1040px; margin: 24px auto; background: #FFFFFF;
+      border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.12); overflow: hidden;
     }
-    .hero {
-      border-bottom: 2px solid var(--ink); padding-bottom: 16px; margin-bottom: 24px;
-      display: flex; justify-content: space-between; gap: 16px; align-items: flex-end;
+    .hero-banner {
+      background: #111111; color: #FFFFFF;
+      border-bottom: 3px solid var(--gold);
+      padding: 22px 34px; display: flex; justify-content: space-between; align-items: center; gap: 20px;
     }
-    .brand { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
-    h1 { margin: 4px 0 6px; font-size: 24px; line-height: 1.2; }
-    .meta { color: var(--muted); font-size: 12px; }
+    .hero-brand { display: flex; align-items: center; gap: 16px; }
+    .hero-logo { height: 64px; width: 64px; object-fit: contain; flex-shrink: 0; }
+    .brand { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); font-weight: 800; }
+    .hero-banner h1 { margin: 4px 0 6px; font-size: 22px; line-height: 1.2; color: #FFFFFF; }
+    .hero-banner .meta { color: #d6d3d1; font-size: 12px; }
+    .hero-banner .meta strong { color: #ffffff; }
+    .page-body { padding: 26px 36px 34px; }
     .kpis {
-      display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 20px 0 26px;
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 4px 0 24px;
     }
     .kpi {
-      background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+      background: var(--soft); border: 1px solid var(--line); border-top: 3px solid var(--gold);
+      border-radius: 8px; padding: 12px 14px;
     }
-    .kpi-label { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
-    .kpi-val { font-size: 22px; font-weight: 800; color: var(--ink); margin-top: 4px; }
+    .kpi-label { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--amber); font-weight: 700; }
+    .kpi-val { font-size: 22px; font-weight: 800; color: var(--ink-title); margin-top: 4px; }
     .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
-    h2 { font-size: 16px; margin: 28px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--ink); }
-    h3 { font-size: 13px; margin: 16px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    h2 { font-size: 15.5px; margin: 26px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--line); color: var(--ink-title); }
+    h3 { font-size: 12px; margin: 16px 0 8px; color: var(--amber); text-transform: uppercase; letter-spacing: .05em; }
     table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 12px; }
     th, td { border-bottom: 1px solid var(--line); padding: 8px 8px; text-align: left; vertical-align: top; }
-    th { background: var(--soft); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    th { background: #111111; font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: #FFFFFF; }
+    tbody tr:nth-child(even) { background: #faf8f4; }
     .num { text-align: right; white-space: nowrap; }
     .nowrap { white-space: nowrap; }
     .sub { font-size: 11px; color: var(--muted); }
     .muted { color: var(--muted); font-style: italic; }
-    .box { background: var(--soft); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 12px 14px; margin: 10px 0; }
+    .box { background: var(--soft); border: 1px solid var(--line); border-left: 3px solid var(--gold); border-radius: 6px; padding: 12px 14px; margin: 10px 0; }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     .badge { display: inline-block; padding: 2px 7px; border-radius: 99px; font-size: 10px; font-weight: 700; }
     .badge-pos { background: #dcfce7; color: var(--pos); }
-    .badge-neu { background: #e2e8f0; color: #334155; }
+    .badge-neu { background: #e7e5e4; color: #2D2D2D; }
     .badge-neg { background: #fee2e2; color: var(--neg); }
-    .chip { display: inline-block; background: #fff7ed; color: var(--accent); border: 1px solid #fed7aa; border-radius: 99px; padding: 1px 6px; font-size: 10px; font-weight: 600; }
-    blockquote { margin: 8px 0; padding: 10px 14px; background: var(--soft); border-left: 3px solid var(--ink); border-radius: 6px; }
-    blockquote footer { font-size: 11px; color: var(--muted); margin-top: 4px; font-weight: 600; }
-    footer.doc-footer { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
-    a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    .chip { display: inline-block; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; border-radius: 99px; padding: 1px 6px; font-size: 10px; font-weight: 700; }
+    blockquote { margin: 8px 0; padding: 10px 14px; background: var(--soft); border-left: 3px solid var(--gold); border-radius: 6px; }
+    blockquote footer { font-size: 11px; color: var(--amber); margin-top: 4px; font-weight: 700; }
+    footer.doc-footer { margin-top: 30px; padding-top: 14px; border-top: 2px solid var(--gold); display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+    a { color: var(--amber); text-decoration: none; font-weight: 600; }
     @media print {
-      body { background: #fff; }
+      body { background: #FFFFFF; }
       .toolbar { display: none; }
-      .page { margin: 0; box-shadow: none; border-radius: 0; padding: 16px; max-width: none; }
+      .page { margin: 0; box-shadow: none; border-radius: 0; max-width: none; }
     }
   </style>
 </head>
 <body>
   <div class="toolbar">
-    <div><strong>Bilan RP & Revue de Presse</strong> · ${escHtml(campaign.clientName || campaign.projectName)}</div>
+    <div><strong>Bilan RP &amp; Revue de Presse (Charte Scène &amp; Lumière)</strong> · ${escHtml(campaign.clientName || campaign.projectName)}</div>
     <button onclick="window.print()">Imprimer / Enregistrer en PDF</button>
   </div>
   <main class="page">
-    <header class="hero">
-      <div>
-        <div class="brand">The French Miller · Agence Digitale Rock & Pro</div>
-        <h1>Bilan RP & Revue de Presse — ${escHtml(campaign.clientName || campaign.projectName)}</h1>
-        <div class="meta">
-          <strong>Campagne :</strong> ${escHtml(campaign.projectName)}${campaign.city ? ` (${escHtml(campaign.city)})` : ""} ·
-          <strong>Période :</strong> ${escHtml(periodLabel)} ·
-          <strong>Format :</strong> ${escHtml(r.supportFormat)} ·
-          <strong>Pôle :</strong> ${escHtml(r.pole)}
+    <header class="hero-banner">
+      <div class="hero-brand">
+        <img src="${TFM_GOLD_LOGO_DATA_URL}" alt="The French Miller" class="hero-logo" />
+        <div>
+          <div class="brand">The French Miller · Agence Digitale Rock &amp; Pro</div>
+          <h1>Bilan RP &amp; Revue de Presse — ${escHtml(campaign.clientName || campaign.projectName)}</h1>
+          <div class="meta">
+            <strong>Campagne :</strong> ${escHtml(campaign.projectName)}${campaign.city ? ` (${escHtml(campaign.city)})` : ""} ·
+            <strong>Période :</strong> ${escHtml(periodLabel)} ·
+            <strong>Format :</strong> ${escHtml(r.supportFormat)} ·
+            <strong>Pôle :</strong> ${escHtml(r.pole)}
+          </div>
         </div>
       </div>
-      <div class="meta" style="text-align:right">
+      <div class="meta" style="text-align:right;flex-shrink:0;">
         <div><strong>Pilotage :</strong> ${escHtml(campaign.pressContactName)}</div>
-        <div>Déclaration de Barcelone (sans EVP brute)</div>
+        <div style="color:#D4AF37;font-weight:600;">Déclaration de Barcelone (sans EVP brute)</div>
       </div>
     </header>
+    <div class="page-body">
 
     <section class="kpis">
       <div class="kpi">
@@ -1752,26 +1990,32 @@ export function exportPressReportHtml(campaign: PressCampaign, contacts: PressCo
       </div>
     </div>
 
-    <h2>5. Veille, méthodologie (Principe 7 Barcelone) & recommandations</h2>
+    <h2>5. Veille, signaux faibles et e-réputation</h2>
+    <div class="box">
+      <div><strong>Tonalité des échanges communautaires :</strong> ${escHtml(r.communityToneNotes || "Non renseigné.")}</div>
+      <div><strong>Temps de réponse &amp; modération (SLA &lt; 48h neutre/pos · &lt; 12h question · &lt; 1h plainte/crise/troll) :</strong> ${escHtml(r.moderationSlaNotes || "Non renseigné.")}</div>
+      <div><strong>Signaux faibles ou sujets sensibles :</strong> ${escHtml(r.weakSignalsNotes || "Aucun signal sensible.")}</div>
+    </div>
+
+    <h2>6. Transparence méthodologique (Principe 7 Barcelone) &amp; retour d'expérience</h2>
     <div class="grid2">
       <div>
-        <div><strong>Veille & modération :</strong> ${escHtml(r.communityToneNotes || "—")} ${r.moderationSlaNotes ? `· ${escHtml(r.moderationSlaNotes)}` : ""}</div>
-        <div><strong>Signaux faibles :</strong> ${escHtml(r.weakSignalsNotes || "Aucun.")}</div>
-        <div><strong>Collecte :</strong> ${escHtml(r.methodologyScope || "—")}</div>
-        <div><strong>Limites :</strong> ${escHtml(r.measurementLimits || "—")}</div>
+        <div><strong>Périmètre &amp; méthode de collecte :</strong> ${escHtml(r.methodologyScope || "Veille manuelle + alertes + vérification print locale + analytics")}</div>
+        <div><strong>Limites éventuelles de la mesure :</strong> ${escHtml(r.measurementLimits || "—")}</div>
       </div>
       <div>
         <div><strong>Ce qui a le mieux fonctionné :</strong> ${escHtml(r.whatWorkedBest || "—")}</div>
         <div><strong>Relances J+15/J+30 :</strong> ${escHtml(r.nextStepsFollowup || "—")}</div>
         <div><strong>Mise à jour EPK :</strong> ${escHtml(r.nextStepsEpk || "—")}</div>
-        <div><strong>Recyclage contenus :</strong> ${escHtml(r.nextStepsRecycle || "—")}</div>
+        <div><strong>Recyclage contenus (Reels / TikTok / Shorts) :</strong> ${escHtml(r.nextStepsRecycle || "—")}</div>
       </div>
     </div>
 
     <footer class="doc-footer">
-      <div><strong>The French Miller | Agence Digitale Rock & Pro</strong> — https://www.thefrenchmiller.com/</div>
+      <div><strong>The French Miller | Agence Digitale Rock &amp; Pro</strong> — https://www.thefrenchmiller.com/</div>
       <div><em>« À Chacun sa Lumière ! »</em></div>
     </footer>
+    </div>
   </main>
 </body>
 </html>`;

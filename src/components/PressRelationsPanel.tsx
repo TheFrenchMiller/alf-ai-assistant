@@ -761,7 +761,7 @@ export default function PressRelationsPanel({
               </span>
             </div>
             <p className="text-xs text-alf-muted mt-0.5">
-              Protocole The French Miller (5W, zéro superlatif, visuels JPEG Print/Web) · Base presse 21 catégories · Tear Sheets & Bilan Déclaration de Barcelone.
+              Charte Scène &amp; Lumière (5W+Combien, zéro superlatif, visuels JPEG Print/Web) · Base presse 21 catégories · Nétiquette/Crise · Tear Sheets &amp; Bilan Barcelone.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -1763,7 +1763,19 @@ export default function PressRelationsPanel({
                                 onClick={handleAuditDeliverable}
                                 className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded border border-alf-accent/50 bg-alf-accent/10 text-alf-accent font-medium hover:bg-alf-accent/20"
                               >
-                                <IconSparkles size={13} />Auditer (5W · superlatifs · longueur)
+                                <IconSparkles size={13} />Auditer (5W+Combien · superlatifs · JPEG)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openExternalUrl(
+                                    `http://127.0.0.1:3001/press/campaigns/${encodeURIComponent(currentCampaign.id)}/deliverables/${encodeURIComponent(activeDeliverable.id)}/export-html`
+                                  )
+                                }
+                                title="Aperçu imprimable A4 aux couleurs officielles Scène & Lumière (Enregistrer d'abord si modifié)"
+                                className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent"
+                              >
+                                <IconFileText size={13} />Aperçu A4 / PDF
                               </button>
                               <button
                                 type="button"

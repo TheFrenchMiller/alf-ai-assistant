@@ -1,4 +1,4 @@
-import { auditPressText, deletePressCampaign, deletePressContact, exportPressContactsCsv, exportPressReportHtml, exportPressReportMarkdown, extractContactEmails, generateCampaignDeliverable, getConfiguredPressEmailAccounts, importPressContactsCsv, readPressStore, recordPressEmailBatch, renderPressEmailTemplate, upsertPressCampaign, upsertPressContact, type PitchStatus, type PressEmailAccount, type PressEmailLog, type PressEmailMode } from "./press-relations.js";
+import { auditPressText, deletePressCampaign, deletePressContact, exportPressContactsCsv, exportPressDeliverableHtml, exportPressReportHtml, exportPressReportMarkdown, extractContactEmails, generateCampaignDeliverable, getConfiguredPressEmailAccounts, importPressContactsCsv, readPressStore, recordPressEmailBatch, renderPressEmailTemplate, upsertPressCampaign, upsertPressContact, type PitchStatus, type PressEmailAccount, type PressEmailLog, type PressEmailMode } from "./press-relations.js";
 import { buildPressEmailHtml, exportRetroplanningHtml, exportTrackingCsv, type PressContactTracking, type PressEmailConfig } from "./press-studio.js";
 import {
   canActiveProfileAccessModule,
@@ -2425,6 +2425,22 @@ async function main() {
     }
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(exportPressReportHtml(camp, store.contacts));
+  });
+
+  app.get("/press/campaigns/:id/deliverables/:delId/export-html", (req, res) => {
+    const store = readPressStore();
+    const camp = store.campaigns.find((x) => x.id === req.params.id);
+    if (!camp) {
+      res.status(404).send("Campagne introuvable.");
+      return;
+    }
+    const deliv = camp.deliverables.find((d) => d.id === req.params.delId);
+    if (!deliv) {
+      res.status(404).send("Livrable introuvable.");
+      return;
+    }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.send(exportPressDeliverableHtml(camp, deliv));
   });
 
   app.get("/press/campaigns/:id/retro-html", (req, res) => {

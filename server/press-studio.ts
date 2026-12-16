@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { TFM_GOLD_LOGO_DATA_URL } from "./assets/logo-gold.js";
 import type { PressCampaign, PressCampaignType, PressContact } from "./press-relations.js";
 
 // ============================================================================
@@ -692,10 +693,10 @@ export function buildPressEmailHtml(
   const pitchHtml = escHtml(pitch).replace(/\r?\n/g, "<br/>");
   const buttonsHtml = [
     btn1Url && /^https?:\/\//i.test(btn1Url)
-      ? `<a href="${escHtml(btn1Url)}" target="_blank" style="display:inline-block;background:#ea580c;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:11px 18px;border-radius:6px;margin:4px 8px 4px 0;">${escHtml(btn1Text || "Écouter en avant-première")}</a>`
+      ? `<a href="${escHtml(btn1Url)}" target="_blank" style="display:inline-block;background:#D4AF37;color:#111111;text-decoration:none;font-weight:700;font-size:13px;padding:11px 18px;border-radius:6px;margin:4px 8px 4px 0;">${escHtml(btn1Text || "Écouter en avant-première")}</a>`
       : "",
     btn2Url && /^https?:\/\//i.test(btn2Url)
-      ? `<a href="${escHtml(btn2Url)}" target="_blank" style="display:inline-block;background:#1e293b;color:#f8fafc;text-decoration:none;font-weight:600;font-size:13px;padding:11px 18px;border-radius:6px;border:1px solid #334155;margin:4px 0;">${escHtml(btn2Text || "Kit Presse & Photos HD")}</a>`
+      ? `<a href="${escHtml(btn2Url)}" target="_blank" style="display:inline-block;background:#181818;color:#F7F5F0;text-decoration:none;font-weight:600;font-size:13px;padding:11px 18px;border-radius:6px;border:1px solid #D4AF37;margin:4px 0;">${escHtml(btn2Text || "Kit Presse & Photos HD")}</a>`
       : "",
   ]
     .filter(Boolean)
@@ -703,15 +704,15 @@ export function buildPressEmailHtml(
 
   const heroImgHtml =
     imgUrl && /^https?:\/\//i.test(imgUrl)
-      ? `<tr><td style="padding:0 28px 20px;"><img src="${escHtml(imgUrl)}" alt="${escHtml(titre)}" style="display:block;width:100%;max-height:340px;object-fit:cover;border-radius:8px;border:1px solid #1e293b;" /></td></tr>`
+      ? `<tr><td style="padding:0 28px 20px;"><img src="${escHtml(imgUrl)}" alt="${escHtml(titre)}" style="display:block;width:100%;max-height:340px;object-fit:cover;border-radius:8px;border:1px solid #2D2D2D;" /></td></tr>`
       : "";
 
   const encartHtml =
     encartLignes.length > 0
       ? `<tr><td style="padding:0 28px 20px;">
-          <div style="background:#0f172a;border:1px solid #1e293b;border-left:3px solid #ea580c;border-radius:8px;padding:14px 16px;">
-            ${encartTitre ? `<div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#fb923c;margin-bottom:8px;">${escHtml(encartTitre)}</div>` : ""}
-            <div style="font-size:13px;color:#e2e8f0;line-height:1.6;">${encartLignes.map((l) => `<div>${escHtml(l)}</div>`).join("")}</div>
+          <div style="background:#181818;border:1px solid #2D2D2D;border-left:3px solid #D4AF37;border-radius:8px;padding:14px 16px;">
+            ${encartTitre ? `<div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#D4AF37;margin-bottom:8px;">${escHtml(encartTitre)}</div>` : ""}
+            <div style="font-size:13px;color:#F7F5F0;line-height:1.6;">${encartLignes.map((l) => `<div>${escHtml(l)}</div>`).join("")}</div>
           </div>
         </td></tr>`
       : "";
@@ -719,13 +720,13 @@ export function buildPressEmailHtml(
   const galleryHtml =
     galleryUrls.length > 0
       ? `<tr><td style="padding:0 28px 20px;">
-          <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;margin-bottom:8px;">Visuels HD (téléchargement direct Print & Web — JPEG)</div>
+          <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#D4AF37;margin-bottom:8px;">Visuels HD (téléchargement direct Print & Web — JPEG)</div>
           <table role="presentation" width="100%" cellspacing="0" cellpadding="4"><tr>
             ${galleryUrls
               .slice(0, 3)
               .map(
                 (u) =>
-                  `<td width="33%" style="vertical-align:top;"><a href="${escHtml(u)}" target="_blank"><img src="${escHtml(u)}" alt="Visuel presse" style="display:block;width:100%;height:110px;object-fit:cover;border-radius:6px;border:1px solid #1e293b;" /></a></td>`
+                  `<td width="33%" style="vertical-align:top;"><a href="${escHtml(u)}" target="_blank"><img src="${escHtml(u)}" alt="Visuel presse" style="display:block;width:100%;height:110px;object-fit:cover;border-radius:6px;border:1px solid #2D2D2D;" /></a></td>`
               )
               .join("")}
           </tr></table>
@@ -735,17 +736,26 @@ export function buildPressEmailHtml(
   const html = `<!DOCTYPE html>
 <html lang="fr">
 <head><meta charset="UTF-8" /><title>${escHtml(subject)}</title></head>
-<body style="margin:0;padding:24px 12px;background:#020617;font-family:'Segoe UI',Arial,sans-serif;color:#f8fafc;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;background:#0b1120;border:1px solid #1e293b;border-radius:12px;overflow:hidden;">
+<body style="margin:0;padding:24px 12px;background:#0b0b0b;font-family:'Inter','Segoe UI',Arial,sans-serif;color:#F7F5F0;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;background:#141414;border:1px solid #2D2D2D;border-radius:12px;overflow:hidden;">
     <tr>
-      <td style="padding:20px 28px 14px;border-bottom:2px solid #ea580c;background:#0f172a;">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#ea580c;">${escHtml(typeCampagne || "RELATIONS PRESSE")}</div>
-        ${tag ? `<div style="font-size:11px;color:#94a3b8;margin-top:3px;font-family:monospace;">${escHtml(tag)}</div>` : ""}
-        <h1 style="margin:8px 0 0;font-size:22px;line-height:1.25;color:#ffffff;">${escHtml(titre || subject)}</h1>
+      <td style="padding:18px 28px 16px;border-bottom:3px solid #D4AF37;background:#111111;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+          <tr>
+            <td style="vertical-align:middle;">
+              <div style="font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#D4AF37;">${escHtml(typeCampagne || "RELATIONS PRESSE")}</div>
+              ${tag ? `<div style="font-size:11px;color:#d6d3d1;margin-top:3px;font-family:monospace;">${escHtml(tag)}</div>` : ""}
+            </td>
+            <td style="text-align:right;vertical-align:middle;width:54px;">
+              <img src="${TFM_GOLD_LOGO_DATA_URL}" alt="The French Miller" style="width:44px;height:44px;object-fit:contain;display:inline-block;" />
+            </td>
+          </tr>
+        </table>
+        <h1 style="margin:10px 0 0;font-size:21px;line-height:1.25;color:#FFFFFF;">${escHtml(titre || subject)}</h1>
       </td>
     </tr>
     <tr>
-      <td style="padding:22px 28px 18px;font-size:14px;line-height:1.65;color:#e2e8f0;">
+      <td style="padding:22px 28px 18px;font-size:14px;line-height:1.65;color:#F7F5F0;">
         ${pitchHtml}
       </td>
     </tr>
@@ -754,9 +764,9 @@ export function buildPressEmailHtml(
     ${encartHtml}
     ${galleryHtml}
     <tr>
-      <td style="padding:16px 28px;border-top:1px solid #1e293b;background:#0f172a;font-size:12px;color:#94a3b8;">
-        <strong style="color:#f8fafc;">${escHtml(signature)}</strong><br/>
-        <a href="https://www.thefrenchmiller.com/" style="color:#fb923c;text-decoration:none;">www.thefrenchmiller.com</a> · <em>« À Chacun sa Lumière ! »</em>
+      <td style="padding:16px 28px;border-top:2px solid #D4AF37;background:#111111;font-size:12px;color:#d6d3d1;">
+        <strong style="color:#FFFFFF;">${escHtml(signature)}</strong><br/>
+        <a href="https://www.thefrenchmiller.com/" style="color:#D4AF37;text-decoration:none;">www.thefrenchmiller.com</a> · <em>« À Chacun sa Lumière ! »</em>
       </td>
     </tr>
   </table>
@@ -775,13 +785,17 @@ export function exportRetroplanningHtml(campaign: PressCampaign): string {
   const cols = b.columns.length > 0 ? b.columns : ["M-6 à M-4", "M-3", "M-2", "M-1", "JOUR J", "J+30"];
   const colCount = cols.length;
 
-  const agencyLogoHtml =
+  const resolvedAgencyLogo =
     b.agencyLogoUrl && isSafeImageOrLinkUrl(b.agencyLogoUrl)
-      ? `<img src="${escHtml(b.agencyLogoUrl)}" alt="${escHtml(b.agencyName)}" class="logo-img" />`
-      : `<div class="agency-wordmark">
-          <div class="agency-title">${escHtml(b.agencyName || "THE FRENCH MILLER")}</div>
-          <div class="agency-sub">${escHtml(b.agencySub || "Agence Digitale Rock & Pro")}</div>
-        </div>`;
+      ? b.agencyLogoUrl
+      : TFM_GOLD_LOGO_DATA_URL;
+  const agencyLogoHtml = `<div style="display:flex;align-items:center;gap:12px;">
+      <img src="${escHtml(resolvedAgencyLogo)}" alt="${escHtml(b.agencyName)}" style="height:48px;width:48px;object-fit:contain;" />
+      <div class="agency-wordmark">
+        <div class="agency-title">${escHtml(b.agencyName || "THE FRENCH MILLER")}</div>
+        <div class="agency-sub">${escHtml(b.agencySub || "Agence Digitale Rock & Pro")}</div>
+      </div>
+    </div>`;
 
   const clientLogoHtml =
     b.clientLogoUrl && isSafeImageOrLinkUrl(b.clientLogoUrl)
