@@ -56,6 +56,8 @@ export interface ProspectRecord {
   email?: string | null;
   phone?: string | null;
   website?: string | null;
+  instagram_url?: string | null;
+  facebook_url?: string | null;
   city?: string | null;
   segment: "musique" | "tpe_artisan" | "autre";
   source?: string | null;

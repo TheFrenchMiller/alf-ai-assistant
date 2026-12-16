@@ -650,6 +650,17 @@ export async function setLlmConfig(payload: {
 export type SocialNetwork = "Instagram" | "Facebook" | "LinkedIn" | "TikTok";
 export type SocialStatus = "Idée" | "Brouillon" | "À valider" | "Validé" | "Publié";
 
+export interface SocialPostStats {
+  views?: number;
+  reach?: number;
+  likes?: number;
+  comments?: number;
+  shares?: number;
+  saves?: number;
+  followers?: number;
+  clicks?: number;
+}
+
 export interface SocialPost {
   id: string;
   date: string;
@@ -666,6 +677,7 @@ export interface SocialPost {
   hashtags: string;
   visualNotes: string;
   mediaRef: string;
+  stats?: SocialPostStats;
   updatedAt: string;
 }
 
@@ -733,7 +745,7 @@ export async function importSocialPostsCsvApi(
   clientFolderName: string,
   csv: string,
   opts?: { defaultNetwork?: SocialNetwork; defaultStatus?: SocialStatus }
-): Promise<{ plan: SocialPlan; imported: number; skipped: number; total: number }> {
+): Promise<{ plan: SocialPlan; imported: number; updated: number; skipped: number; total: number }> {
   const res = await fetch(
     `${API_BASE}/social-planner/clients/${encodeURIComponent(clientFolderName)}/import-csv`,
     {

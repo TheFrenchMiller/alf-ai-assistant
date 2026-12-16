@@ -256,10 +256,10 @@ export async function analyzeTargetsWithLocalLlm(
     "",
     "Structure attendue :",
     "1. **Top 3 segments de cibles prioritaires** (et pourquoi ils achètent)",
-    "2. **Signaux d'opportunité à surveiller** (site, Instagram, Facebook, actualité)",
-    "3. **Angles d'accroche recommandés** (3 idées concrètes)",
-    "4. **Canaux & cadence conseillés**",
-    "5. **Erreurs à éviter dans ce secteur**",
+    "2. **Signaux d'opportunité à surveiller** (site, Instagram avec URL exacte, Facebook avec URL exacte, actualité)",
+    "3. **Angles d'accroche recommandés** (3 idées concrètes adaptées aux canaux réels et à la disponibilité du téléphone)",
+    "4. **Canaux, CTA & cadence conseillés** (arbitrer entre une visio de 30 minutes gratuite quand le profil est digital/éloigné ou sans téléphone, et un simple coup de téléphone informel dans la semaine quand le numéro est disponible et le contact direct adapté)",
+    "5. **Erreurs à éviter dans ce secteur** (ex: mentionner un réseau sans vérifier l'URL ou proposer un appel si le téléphone est indisponible)",
   ].join("\n");
 
   try {

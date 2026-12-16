@@ -9,6 +9,17 @@ export const SOCIAL_FORMATS = ["Post", "Carrousel", "Reel", "Script vidéo", "St
 export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
 export type SocialStatus = (typeof SOCIAL_STATUSES)[number];
 
+export interface SocialPostStats {
+  views?: number;
+  reach?: number;
+  likes?: number;
+  comments?: number;
+  shares?: number;
+  saves?: number;
+  followers?: number;
+  clicks?: number;
+}
+
 export interface SocialPost {
   id: string;
   date: string;
@@ -25,6 +36,7 @@ export interface SocialPost {
   hashtags: string;
   visualNotes: string;
   mediaRef: string;
+  stats?: SocialPostStats;
   updatedAt: string;
 }
 
@@ -169,6 +181,7 @@ export function upsertSocialPost(folderName: string, input: Partial<SocialPost>)
     hashtags: input.hashtags || "",
     visualNotes: input.visualNotes || "",
     mediaRef: input.mediaRef || "",
+    ...(input.stats ? { stats: input.stats } : {}),
     updatedAt: now,
   };
   posts.push(created);
@@ -290,9 +303,62 @@ function csvCell(val: unknown): string {
 }
 
 export function exportSocialCsv(plan: SocialPlan): string {
-  const header = ["id", "date", "time", "network", "format", "pillar", "status", "topic", "problematic", "hook", "body", "cta", "hashtags", "visualNotes", "mediaRef"];
+  const header = [
+    "id",
+    "date",
+    "time",
+    "network",
+    "format",
+    "pillar",
+    "status",
+    "topic",
+    "problematic",
+    "hook",
+    "body",
+    "cta",
+    "hashtags",
+    "visualNotes",
+    "mediaRef",
+    "views",
+    "reach",
+    "likes",
+    "comments",
+    "shares",
+    "saves",
+    "followers",
+  ];
   const sorted = [...plan.posts].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
-  return [header.join(";"), ...sorted.map((p) => header.map((k) => csvCell(p[k as keyof SocialPost])).join(";"))].join("\r\n");
+  return [
+    header.join(";"),
+    ...sorted.map((p) =>
+      [
+        p.id,
+        p.date,
+        p.time,
+        p.network,
+        p.format,
+        p.pillar,
+        p.status,
+        p.topic,
+        p.problematic,
+        p.hook,
+        p.body,
+        p.cta,
+        p.hashtags,
+        p.visualNotes,
+        p.mediaRef,
+        p.stats?.views ?? "",
+        p.stats?.reach ?? "",
+        p.stats?.likes ?? "",
+        p.stats?.comments ?? "",
+        p.stats?.shares ?? "",
+        p.stats?.saves ?? "",
+        p.stats?.followers ?? "",
+      ]
+        .map(csvCell)
+        .join(";")
+    ),
+  ].join("\r\n");
 }
 
 export function exportSocialMarkdown(plan: SocialPlan): string {
@@ -484,20 +550,34 @@ export function importSocialPostsCsv(
   const cLink = col("permalien", "permalink", "mediaref", "lien", "url");
   const cViews = col("vues", "views", "impressions");
   const cReach = col("couverture", "reach", "portee");
-  const cLikes = col("mentions j aime", "likes", "reactions");
+  const cLikes = col("mentions j aime", "j aime", "likes", "reactions");
   const cComments = col("commentaires", "comments");
   const cShares = col("partages", "shares");
   const cSaves = col("enregistrements", "saves");
+  const cFollowers = col("followers en plus", "followers", "abonnes");
+  const cClicks = col("clics", "clicks");
+
+  function parseNum(idx: number, row: string[]): number | undefined {
+    if (idx < 0) return undefined;
+    const rawVal = String(row[idx] || "")
+      .replace(/[\s\u00A0\u202F]/g, "")
+      .replace(",", ".");
+    if (!rawVal || !/^-?\d+(?:\.\d+)?$/.test(rawVal)) return undefined;
+    const n = Number(rawVal);
+    return Number.isFinite(n) ? n : undefined;
+  }
 
   const { plan } = readSocialPlan(folderName);
   const posts = [...plan.posts];
-  const existingKeys = new Set<string>();
-  for (const p of posts) {
-    if (p.mediaRef) existingKeys.add(`url:${p.mediaRef.trim().toLowerCase()}`);
-    existingKeys.add(`k:${p.date}|${p.network}|${p.hook.slice(0, 60).toLowerCase()}`);
-  }
+  const indexByUrl = new Map<string, number>();
+  const indexBySig = new Map<string, number>();
+  posts.forEach((p, idx) => {
+    if (p.mediaRef) indexByUrl.set(p.mediaRef.trim().toLowerCase(), idx);
+    indexBySig.set(`${p.date}|${p.network}|${p.hook.slice(0, 60).toLowerCase()}`, idx);
+  });
 
   let imported = 0;
+  let updated = 0;
   let skipped = 0;
   const now = new Date().toISOString();
 
@@ -528,10 +608,45 @@ export function importSocialPostsCsv(
       .trim()
       .slice(0, 140);
 
-    const urlKey = link ? `url:${link.toLowerCase()}` : "";
-    const sigKey = `k:${dt.date}|${network}|${firstLine.slice(0, 60).toLowerCase()}`;
-    if ((urlKey && existingKeys.has(urlKey)) || existingKeys.has(sigKey)) {
-      skipped++;
+    // Extraction des statistiques numériques structurées
+    const statsObj: SocialPostStats = {};
+    const vViews = parseNum(cViews, r);
+    const vReach = parseNum(cReach, r);
+    const vLikes = parseNum(cLikes, r);
+    const vComments = parseNum(cComments, r);
+    const vShares = parseNum(cShares, r);
+    const vSaves = parseNum(cSaves, r);
+    const vFollowers = parseNum(cFollowers, r);
+    const vClicks = parseNum(cClicks, r);
+    if (vViews !== undefined) statsObj.views = vViews;
+    if (vReach !== undefined) statsObj.reach = vReach;
+    if (vLikes !== undefined) statsObj.likes = vLikes;
+    if (vComments !== undefined) statsObj.comments = vComments;
+    if (vShares !== undefined) statsObj.shares = vShares;
+    if (vSaves !== undefined) statsObj.saves = vSaves;
+    if (vFollowers !== undefined) statsObj.followers = vFollowers;
+    if (vClicks !== undefined) statsObj.clicks = vClicks;
+    const hasStats = Object.keys(statsObj).length > 0;
+
+    const urlKey = link ? link.toLowerCase() : "";
+    const sigKey = `${dt.date}|${network}|${firstLine.slice(0, 60).toLowerCase()}`;
+    const existingIdx =
+      (urlKey && indexByUrl.has(urlKey) ? indexByUrl.get(urlKey) : undefined) ??
+      (indexBySig.has(sigKey) ? indexBySig.get(sigKey) : undefined);
+
+    if (existingIdx !== undefined) {
+      // Si la publication existe déjà et qu'on a des stats fraîches dans le CSV, on les met à jour !
+      if (hasStats) {
+        posts[existingIdx] = {
+          ...posts[existingIdx],
+          stats: { ...(posts[existingIdx].stats || {}), ...statsObj },
+          mediaRef: posts[existingIdx].mediaRef || link,
+          updatedAt: now,
+        };
+        updated++;
+      } else {
+        skipped++;
+      }
       continue;
     }
 
@@ -539,25 +654,7 @@ export function importSocialPostsCsv(
     const rawTags = cTags >= 0 ? (r[cTags] || "").trim() : "";
     const extractedTags = rawTags || Array.from(new Set(body.match(/#[\p{L}\p{N}_]+/gu) || [])).join(" ");
 
-    // Synthèse des statistiques si export Meta/plateforme
-    const statParts: string[] = [];
-    const addStat = (idx: number, label: string) => {
-      if (idx < 0) return;
-      const v = (r[idx] || "").trim();
-      if (v && v !== "0" && /^\d[\d\s,.]*$/.test(v)) statParts.push(`${v} ${label}`);
-    };
-    addStat(cViews, "vues");
-    addStat(cReach, "couv.");
-    addStat(cLikes, "j'aime");
-    addStat(cComments, "comm.");
-    addStat(cShares, "partages");
-    addStat(cSaves, "enreg.");
-
     const rawNotes = cNotes >= 0 ? (r[cNotes] || "").trim() : "";
-    const visualNotes = [rawNotes, statParts.length > 0 ? `Stats importées : ${statParts.join(" · ")}` : ""]
-      .filter(Boolean)
-      .join(" — ");
-
     const rawStatus = cStatus >= 0 ? (r[cStatus] || "").trim() : "";
     const status: SocialStatus = SOCIAL_STATUSES.includes(rawStatus as SocialStatus)
       ? (rawStatus as SocialStatus)
@@ -577,20 +674,23 @@ export function importSocialPostsCsv(
       body: body || rawHook || topic,
       cta: cCta >= 0 ? (r[cCta] || "").trim() : "",
       hashtags: extractedTags,
-      visualNotes,
+      visualNotes: rawNotes,
       mediaRef: link,
+      ...(hasStats ? { stats: statsObj } : {}),
       updatedAt: now,
     };
 
+    const newIdx = posts.length;
     posts.push(created);
-    if (urlKey) existingKeys.add(urlKey);
-    existingKeys.add(sigKey);
+    if (urlKey) indexByUrl.set(urlKey, newIdx);
+    indexBySig.set(sigKey, newIdx);
     imported++;
   }
 
   return {
     ...writeSocialPlan(folderName, { ...plan, posts }),
     imported,
+    updated,
     skipped,
     total: posts.length,
   };

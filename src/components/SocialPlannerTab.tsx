@@ -10,8 +10,21 @@ import {
   type SocialNetwork,
   type SocialPlan,
   type SocialPost,
+  type SocialPostStats,
   type SocialStatus,
 } from "../api";
+
+function getPostInteractions(st?: SocialPostStats): number {
+  if (!st) return 0;
+  return (st.likes || 0) + (st.comments || 0) + (st.shares || 0) + (st.saves || 0);
+}
+
+function getPostEngagementRate(st?: SocialPostStats): number | null {
+  if (!st) return null;
+  const denom = st.reach && st.reach > 0 ? st.reach : st.views && st.views > 0 ? st.views : 0;
+  if (!denom) return null;
+  return Math.round((getPostInteractions(st) / denom) * 1000) / 10;
+}
 
 interface SocialPlannerTabProps {
   clientFolderName: string;
@@ -46,6 +59,9 @@ export default function SocialPlannerTab({
   const [view, setView] = useState<"cards" | "kanban" | "table">("cards");
   const [filterNetwork, setFilterNetwork] = useState<string>("");
   const [filterStatus, setFilterStatus] = useState<string>("");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
+  const [sortBy, setSortBy] = useState<"date_desc" | "date_asc" | "views_desc" | "eng_desc">("date_desc");
   const [showGen, setShowGen] = useState(false);
   const [genTopics, setGenTopics] = useState("");
   const [genStart, setGenStart] = useState(new Date().toISOString().slice(0, 10));
@@ -68,7 +84,7 @@ export default function SocialPlannerTab({
       setPlan(res.plan);
       onNotify(
         "Publications importées",
-        `${res.imported} publication(s) ajoutée(s) en cartes « Publié » (${res.skipped} doublon/ignoré).`,
+        `${res.imported} ajoutée(s), ${res.updated} mise(s) à jour avec stats (${res.skipped} ignoré).`,
         "success"
       );
     } catch (err) {
@@ -107,9 +123,80 @@ export default function SocialPlannerTab({
     void refresh();
   }, [clientFolderName]);
 
+  function applyPeriodPreset(preset: "all" | "30d" | "this_month" | "last_month" | "this_year") {
+    const now = new Date();
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (preset === "all") {
+      setDateFrom("");
+      setDateTo("");
+      return;
+    }
+    if (preset === "30d") {
+      const start = new Date(now.getTime() - 30 * 86400000);
+      setDateFrom(fmt(start));
+      setDateTo(fmt(now));
+      return;
+    }
+    if (preset === "this_month") {
+      setDateFrom(fmt(new Date(now.getFullYear(), now.getMonth(), 1)));
+      setDateTo(fmt(new Date(now.getFullYear(), now.getMonth() + 1, 0)));
+      return;
+    }
+    if (preset === "last_month") {
+      setDateFrom(fmt(new Date(now.getFullYear(), now.getMonth() - 1, 1)));
+      setDateTo(fmt(new Date(now.getFullYear(), now.getMonth(), 0)));
+      return;
+    }
+    setDateFrom(`${now.getFullYear()}-01-01`);
+    setDateTo(`${now.getFullYear()}-12-31`);
+  }
+
   const posts = (plan?.posts || [])
-    .filter((p) => (!filterNetwork || p.network === filterNetwork) && (!filterStatus || p.status === filterStatus))
-    .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+    .filter((p) => {
+      if (filterNetwork && p.network !== filterNetwork) return false;
+      if (filterStatus && p.status !== filterStatus) return false;
+      if (dateFrom && p.date && p.date < dateFrom) return false;
+      if (dateTo && p.date && p.date > dateTo) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === "views_desc") {
+        return (b.stats?.views || 0) - (a.stats?.views || 0);
+      }
+      if (sortBy === "eng_desc") {
+        return getPostInteractions(b.stats) - getPostInteractions(a.stats);
+      }
+      const cmp = `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`);
+      return sortBy === "date_desc" ? -cmp : cmp;
+    });
+
+  // Statistiques agrégées sur la période affichée
+  const periodStats = (() => {
+    let views = 0;
+    let reach = 0;
+    let likes = 0;
+    let comments = 0;
+    let shares = 0;
+    let saves = 0;
+    let followers = 0;
+    let withStats = 0;
+    for (const p of posts) {
+      if (!p.stats) continue;
+      withStats++;
+      views += p.stats.views || 0;
+      reach += p.stats.reach || 0;
+      likes += p.stats.likes || 0;
+      comments += p.stats.comments || 0;
+      shares += p.stats.shares || 0;
+      saves += p.stats.saves || 0;
+      followers += p.stats.followers || 0;
+    }
+    const interactions = likes + comments + shares + saves;
+    const denom = reach > 0 ? reach : views > 0 ? views : 0;
+    const engRate = denom > 0 ? Math.round((interactions / denom) * 1000) / 10 : 0;
+    return { views, reach, likes, comments, shares, saves, followers, interactions, engRate, withStats };
+  })();
 
   async function handleGenerate() {
     const topics = genTopics.split("\n").map((s) => s.trim()).filter(Boolean);
@@ -274,7 +361,104 @@ export default function SocialPlannerTab({
             <IconDownload size={12} />Exporter MD
           </a>
         </div>
+
+        {/* Sélecteur de période (Du / Au + raccourcis + tri) */}
+        <div className="w-full pt-2 border-t border-alf-border/60 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-alf-muted">Période :</span>
+            <label className="inline-flex items-center gap-1 text-alf-muted">
+              Du
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="px-2 py-1 rounded bg-alf-panel border border-alf-border text-alf-text text-[11px]"
+              />
+            </label>
+            <label className="inline-flex items-center gap-1 text-alf-muted">
+              au
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="px-2 py-1 rounded bg-alf-panel border border-alf-border text-alf-text text-[11px]"
+              />
+            </label>
+            <div className="flex flex-wrap gap-1">
+              {(
+                [
+                  { id: "all", label: "Tout" },
+                  { id: "30d", label: "30 j" },
+                  { id: "this_month", label: "Ce mois" },
+                  { id: "last_month", label: "Mois dernier" },
+                  { id: "this_year", label: "Cette année" },
+                ] as const
+              ).map((pr) => (
+                <button
+                  key={pr.id}
+                  type="button"
+                  onClick={() => applyPeriodPreset(pr.id)}
+                  className="px-2 py-0.5 rounded border border-alf-border bg-alf-panel text-alf-muted hover:text-alf-text hover:border-alf-accent"
+                >
+                  {pr.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-alf-muted">Tri :</span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+              className="px-2 py-1 rounded bg-alf-panel border border-alf-border text-alf-text text-[11px]"
+            >
+              <option value="date_desc">Plus récentes</option>
+              <option value="date_asc">Plus anciennes</option>
+              <option value="views_desc">Top Vues</option>
+              <option value="eng_desc">Top Interactions</option>
+            </select>
+          </div>
+        </div>
       </div>
+
+      {/* Bandeau KPI Statistiques de la période */}
+      {posts.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+          <div className="p-2.5 rounded-xl border border-alf-border bg-alf-bg/60">
+            <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Publications</div>
+            <div className="text-base font-bold text-alf-text mt-0.5">
+              {posts.length}
+              {(plan?.posts.length || 0) !== posts.length && (
+                <span className="text-[10px] font-normal text-alf-muted"> / {plan?.posts.length}</span>
+              )}
+            </div>
+          </div>
+          <div className="p-2.5 rounded-xl border border-alf-border bg-alf-bg/60">
+            <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Vues</div>
+            <div className="text-base font-bold text-alf-text mt-0.5">{periodStats.views.toLocaleString("fr-FR")}</div>
+          </div>
+          <div className="p-2.5 rounded-xl border border-alf-border bg-alf-bg/60">
+            <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Couverture</div>
+            <div className="text-base font-bold text-alf-text mt-0.5">{periodStats.reach.toLocaleString("fr-FR")}</div>
+          </div>
+          <div className="p-2.5 rounded-xl border border-alf-border bg-alf-bg/60">
+            <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Interactions</div>
+            <div className="text-base font-bold text-alf-accent mt-0.5">{periodStats.interactions.toLocaleString("fr-FR")}</div>
+            <div className="text-[10px] text-alf-muted truncate">
+              {periodStats.likes} j'aime · {periodStats.comments} comm. · {periodStats.shares} part.
+            </div>
+          </div>
+          <div className="p-2.5 rounded-xl border border-alf-border bg-alf-bg/60">
+            <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Engagement</div>
+            <div className="text-base font-bold text-alf-success mt-0.5">{periodStats.engRate} %</div>
+          </div>
+          <div className="p-2.5 rounded-xl border border-alf-border bg-alf-bg/60">
+            <div className="text-[10px] uppercase tracking-wider text-alf-muted font-semibold">Abonnés +</div>
+            <div className="text-base font-bold text-alf-text mt-0.5">+{periodStats.followers.toLocaleString("fr-FR")}</div>
+          </div>
+        </div>
+      )}
 
       {showGen && (
         <div className="p-4 rounded-xl border border-alf-accent/40 bg-alf-surface/60 space-y-3">
@@ -347,6 +531,26 @@ export default function SocialPlannerTab({
               <div className="text-xs font-semibold text-alf-text line-clamp-2">
                 {p.hook || p.topic || "(sans titre)"}
               </div>
+              {p.stats && (
+                <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px]">
+                  {p.stats.views !== undefined && (
+                    <span className="px-1.5 py-0.5 rounded bg-alf-surface border border-alf-border text-alf-text font-medium">
+                      {p.stats.views.toLocaleString("fr-FR")} vues
+                    </span>
+                  )}
+                  {p.stats.reach !== undefined && (
+                    <span className="px-1.5 py-0.5 rounded bg-alf-surface border border-alf-border text-alf-muted">
+                      {p.stats.reach.toLocaleString("fr-FR")} couv.
+                    </span>
+                  )}
+                  {getPostInteractions(p.stats) > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-alf-accent/10 border border-alf-accent/30 text-alf-accent font-medium">
+                      {getPostInteractions(p.stats).toLocaleString("fr-FR")} int.
+                      {getPostEngagementRate(p.stats) !== null ? ` (${getPostEngagementRate(p.stats)} %)` : ""}
+                    </span>
+                  )}
+                </div>
+              )}
               {p.visualNotes && (
                 <div className="text-[10px] text-alf-muted/90 truncate">{p.visualNotes}</div>
               )}
@@ -408,26 +612,38 @@ export default function SocialPlannerTab({
                 <th className="p-2.5">Format</th>
                 <th className="p-2.5">Statut</th>
                 <th className="p-2.5">Hook / Sujet</th>
+                <th className="p-2.5 text-right">Vues</th>
+                <th className="p-2.5 text-right">Couv.</th>
+                <th className="p-2.5 text-right">Int.</th>
+                <th className="p-2.5 text-right">Eng.</th>
               </tr>
             </thead>
             <tbody>
-              {posts.map((p) => (
-                <tr
-                  key={p.id}
-                  onClick={() => setEditing({ ...p })}
-                  className="border-t border-alf-border hover:bg-alf-surface/50 cursor-pointer"
-                >
-                  <td className="p-2.5 whitespace-nowrap">{p.date} {p.time}</td>
-                  <td className="p-2.5">
-                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${NET_BADGE[p.network]}`}>
-                      {p.network}
-                    </span>
-                  </td>
-                  <td className="p-2.5">{p.format}</td>
-                  <td className="p-2.5">{p.status}</td>
-                  <td className="p-2.5">{p.hook || p.topic}</td>
-                </tr>
-              ))}
+              {posts.map((p) => {
+                const inter = getPostInteractions(p.stats);
+                const eng = getPostEngagementRate(p.stats);
+                return (
+                  <tr
+                    key={p.id}
+                    onClick={() => setEditing({ ...p })}
+                    className="border-t border-alf-border hover:bg-alf-surface/50 cursor-pointer"
+                  >
+                    <td className="p-2.5 whitespace-nowrap">{p.date} {p.time}</td>
+                    <td className="p-2.5">
+                      <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${NET_BADGE[p.network]}`}>
+                        {p.network}
+                      </span>
+                    </td>
+                    <td className="p-2.5">{p.format}</td>
+                    <td className="p-2.5">{p.status}</td>
+                    <td className="p-2.5 max-w-[280px] truncate">{p.hook || p.topic}</td>
+                    <td className="p-2.5 text-right font-mono">{p.stats?.views !== undefined ? p.stats.views.toLocaleString("fr-FR") : "—"}</td>
+                    <td className="p-2.5 text-right font-mono">{p.stats?.reach !== undefined ? p.stats.reach.toLocaleString("fr-FR") : "—"}</td>
+                    <td className="p-2.5 text-right font-mono">{p.stats ? inter.toLocaleString("fr-FR") : "—"}</td>
+                    <td className="p-2.5 text-right font-mono">{eng !== null ? `${eng} %` : "—"}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -493,6 +709,53 @@ export default function SocialPlannerTab({
                 Notes visuelles / montage
                 <input type="text" value={editing.visualNotes || ""} onChange={(e) => setEditing({ ...editing, visualNotes: e.target.value })} className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
               </label>
+              <label className="block space-y-1 text-alf-muted">
+                Lien de la publication (permalien)
+                <input type="text" value={editing.mediaRef || ""} onChange={(e) => setEditing({ ...editing, mediaRef: e.target.value })} placeholder="https://www.instagram.com/p/..." className="w-full px-2.5 py-1.5 rounded bg-alf-bg border border-alf-border text-alf-text" />
+              </label>
+
+              {/* Bloc Statistiques de la publication */}
+              <div className="p-3 rounded-lg border border-alf-border bg-alf-bg/60 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-alf-text">Statistiques de la publication</span>
+                  {getPostEngagementRate(editing.stats) !== null && (
+                    <span className="text-[11px] font-semibold text-alf-success">
+                      Engagement : {getPostEngagementRate(editing.stats)} %
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      { key: "views", label: "Vues" },
+                      { key: "reach", label: "Couverture" },
+                      { key: "likes", label: "J'aime" },
+                      { key: "comments", label: "Commentaires" },
+                      { key: "shares", label: "Partages" },
+                      { key: "saves", label: "Enregistrements" },
+                      { key: "followers", label: "Abonnés +" },
+                      { key: "clicks", label: "Clics" },
+                    ] as const
+                  ).map((f) => (
+                    <label key={f.key} className="space-y-0.5 text-[10px] text-alf-muted">
+                      {f.label}
+                      <input
+                        type="number"
+                        min={0}
+                        value={editing.stats?.[f.key] ?? ""}
+                        onChange={(e) => {
+                          const val = e.target.value === "" ? undefined : Number(e.target.value);
+                          setEditing({
+                            ...editing,
+                            stats: { ...(editing.stats || {}), [f.key]: val },
+                          });
+                        }}
+                        className="w-full px-2 py-1 rounded bg-alf-panel border border-alf-border text-alf-text text-xs font-mono"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
             </div>
             <div className="px-4 py-3 border-t border-alf-border flex items-center justify-between">
               {editing.id ? (

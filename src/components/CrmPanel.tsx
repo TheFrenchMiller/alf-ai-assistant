@@ -319,8 +319,8 @@ export default function CrmPanel({
     setEpPhone(p.phone || "");
     setEpWebsite(p.website || "");
     const pl = prospectLinks[String(p.id)] || {};
-    setEpInstagram(pl.instagramUrl || "");
-    setEpFacebook(pl.facebookUrl || "");
+    setEpInstagram(p.instagram_url || pl.instagramUrl || "");
+    setEpFacebook(p.facebook_url || pl.facebookUrl || "");
     setEpErrors({});
     setEpCity(p.city || "");
     setEpSegment(p.segment || "tpe_artisan");
@@ -344,6 +344,8 @@ export default function CrmPanel({
         email: epEmail.trim(),
         phone: epPhone.trim(),
         website: epWebsite.trim(),
+        instagram_url: epInstagram.trim(),
+        facebook_url: epFacebook.trim(),
         city: epCity.trim(),
         segment: epSegment,
         angle_notes: epNotes.trim(),
@@ -1103,10 +1105,22 @@ export default function CrmPanel({
                                 {p.segment}
                               </span>
                             </div>
-                            <div className="text-[11px] text-alf-muted mt-0.5">
-                              {p.email || "(pas d'email)"}
-                              {p.city ? ` · ${p.city}` : ""}
-                              {p.website ? ` · ${p.website}` : ""}
+                            <div className="text-[11px] text-alf-muted mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                              <span>{p.email || "(pas d'email)"}</span>
+                              <span>·</span>
+                              <span
+                                className={
+                                  p.phone && !/^indisponible$/i.test(p.phone.trim())
+                                    ? "text-alf-text/90"
+                                    : "text-amber-400/90"
+                                }
+                              >
+                                {p.phone && !/^indisponible$/i.test(p.phone.trim())
+                                  ? `Tél : ${p.phone}`
+                                  : "Tél : Indisponible"}
+                              </span>
+                              {p.city ? <span>{`· ${p.city}`}</span> : null}
+                              {p.website ? <span>{`· ${p.website}`}</span> : null}
                             </div>
                             {p.angle_notes && (
                               <div className="text-[11px] text-alf-text/75 mt-1 line-clamp-2">
@@ -1115,8 +1129,14 @@ export default function CrmPanel({
                             )}
                             {(() => {
                               const webUrl = normalizeUrl(p.website || undefined, "web");
-                              const igUrl = normalizeUrl(prospectLinks[String(p.id)]?.instagramUrl, "instagram");
-                              const fbUrl = normalizeUrl(prospectLinks[String(p.id)]?.facebookUrl, "facebook");
+                              const igUrl = normalizeUrl(
+                                p.instagram_url || prospectLinks[String(p.id)]?.instagramUrl,
+                                "instagram"
+                              );
+                              const fbUrl = normalizeUrl(
+                                p.facebook_url || prospectLinks[String(p.id)]?.facebookUrl,
+                                "facebook"
+                              );
                               return (
                                 <div className="flex flex-wrap items-center gap-1.5 mt-2">
                                   <button
@@ -1152,6 +1172,24 @@ export default function CrmPanel({
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
+                            {p.website && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const igKnown = p.instagram_url || prospectLinks[String(p.id)]?.instagramUrl || "inconnu";
+                                  const fbKnown = p.facebook_url || prospectLinks[String(p.id)]?.facebookUrl || "inconnu";
+                                  onClose();
+                                  onAskAlf(
+                                    `Audite la fiche incomplète du prospect #${p.id} "${p.name}" (${p.company || p.segment}) via analyze_prospect sur ${p.website}, puis mets à jour la fiche via upsert_prospect avec l'email, le téléphone exact (ou "Indisponible" si absent), les URLs exactes instagram_url (${igKnown}) et facebook_url (${fbKnown}), et un angle d'attaque réévalué.`,
+                                    "prospection"
+                                  );
+                                }}
+                                title="Ré-auditer le site et compléter téléphone / réseaux sociaux via Alf"
+                                className="px-2 py-1 text-[11px] rounded border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent/60"
+                              >
+                                Enrichir
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => startEditProspect(p)}
@@ -1181,13 +1219,16 @@ export default function CrmPanel({
                               <button
                                 type="button"
                                 onClick={() => {
+                                  const igKnown = p.instagram_url || prospectLinks[String(p.id)]?.instagramUrl || "non renseigné";
+                                  const fbKnown = p.facebook_url || prospectLinks[String(p.id)]?.facebookUrl || "non renseigné";
+                                  const phoneKnown = p.phone && !/^indisponible$/i.test(p.phone.trim()) ? p.phone : "Indisponible";
                                   onClose();
                                   onAskAlf(
-                                    `Charge mon contexte de prospection (${p.segment}), ${
-                                      p.website ? `analyse ${p.website} si besoin, ` : ""
-                                    }puis crée un brouillon IMAP personnalisé pour ${p.name} (${
-                                      p.email || "email à trouver"
-                                    }, ${p.company || ""}).`,
+                                    `Charge mon contexte de prospection (${p.segment}). Fiche actuelle : nom="${p.name}", entreprise="${p.company || ""}", email="${p.email || "à trouver"}", tél="${phoneKnown}", ville="${p.city || "non précisée"}", site="${p.website || "aucun"}", instagram="${igKnown}", facebook="${fbKnown}", notes="${p.angle_notes || ""}". ${
+                                      p.website
+                                        ? `Si le téléphone ou les URLs sociales manquent ou sont anciens, lance analyze_prospect sur ${p.website} et mets d'abord la fiche à jour via upsert_prospect (sans jamais mentionner un réseau social sans son URL exacte ni omettre "Indisponible" si aucun téléphone). `
+                                        : ""
+                                    }Crée ensuite un brouillon IMAP personnalisé : choisis intelligemment le CTA le plus pertinent entre une visio de 30 minutes gratuite et un simple coup de téléphone informel dans la semaine (évite de proposer un appel si le téléphone est Indisponible).`,
                                     "prospection"
                                   );
                                 }}
