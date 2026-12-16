@@ -1,4 +1,4 @@
-import { IconEdit, IconFacebook, IconGlobe, IconInstagram, IconSparkles, IconTarget } from "./Icons";
+import { IconEdit, IconFacebook, IconGlobe, IconInstagram, IconSettings, IconSparkles, IconTarget } from "./Icons";
 import { useEffect, useState } from "react";
 import {
   dismissRadarSignal,
@@ -516,6 +516,17 @@ export default function CrmPanel({
             }`}
           >
             Dossiers actifs ({data?.dossiers.length ?? 0})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("settings")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md transition-colors ${
+              tab === "settings"
+                ? "bg-alf-accent text-white font-medium"
+                : "text-alf-muted hover:text-alf-text"
+            }`}
+          >
+            <IconSettings size={13} />Paramètres & Cibles
           </button>
 
           <button
