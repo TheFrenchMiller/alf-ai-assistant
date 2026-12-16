@@ -311,3 +311,287 @@ export function exportSocialMarkdown(plan: SocialPlan): string {
   }
   return lines.join("\n");
 }
+
+// --- Import CSV de publications passées (Meta Business Suite IG/FB, TikTok, LinkedIn ou export Alf) ---
+function parseCsvRows(raw: string): string[][] {
+  let clean = String(raw || "").replace(/^\uFEFF/, "");
+  // Gère le préfixe Excel "sep=," ou "sep=;"
+  let forcedDelimiter = "";
+  const sepMatch = clean.match(/^sep=([,;\t])\r?\n/i);
+  if (sepMatch) {
+    forcedDelimiter = sepMatch[1];
+    clean = clean.slice(sepMatch[0].length);
+  }
+  const sample = clean.split(/\r?\n/).slice(0, 6).join("\n");
+  const delimiter =
+    forcedDelimiter ||
+    [
+      { d: "\t", n: (sample.match(/\t/g) || []).length },
+      { d: ";", n: (sample.match(/;/g) || []).length },
+      { d: ",", n: (sample.match(/,/g) || []).length },
+    ].sort((a, b) => b.n - a.n)[0].d ||
+    ",";
+
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (clean[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(field.trim());
+      field = "";
+    } else if (ch === "\r") {
+      if (clean[i + 1] === "\n") i++;
+      row.push(field.trim());
+      rows.push(row);
+      row = [];
+      field = "";
+    } else if (ch === "\n") {
+      row.push(field.trim());
+      rows.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field.trim());
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((cell) => cell.length > 0));
+}
+
+function normCol(s: string): string {
+  return String(s || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function parseDateAndTime(raw: string): { date: string; time: string } {
+  const s = String(raw || "").trim();
+  if (!s) return { date: new Date().toISOString().slice(0, 10), time: "10:00" };
+  // ISO : 2025-11-28 ou 2025-11-28T10:04:00 ou 2025-11-28 10:04
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{2}))?/);
+  if (iso) {
+    return {
+      date: `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`,
+      time: iso[4] ? `${iso[4].padStart(2, "0")}:${iso[5]}` : "10:00",
+    };
+  }
+  // Meta US : MM/DD/YYYY HH:MM ou FR : DD/MM/YYYY HH:MM
+  const slash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+  if (slash) {
+    const a = Number(slash[1]);
+    const b = Number(slash[2]);
+    const year = slash[3];
+    // Si a > 12 => forcément DD/MM/YYYY ; sinon si b > 12 => forcément MM/DD/YYYY (format Meta) ; défaut Meta MM/DD/YYYY
+    const isDayFirst = a > 12;
+    const month = String(isDayFirst ? b : a).padStart(2, "0");
+    const day = String(isDayFirst ? a : b).padStart(2, "0");
+    return {
+      date: `${year}-${month}-${day}`,
+      time: slash[4] ? `${slash[4].padStart(2, "0")}:${slash[5]}` : "10:00",
+    };
+  }
+  return { date: new Date().toISOString().slice(0, 10), time: "10:00" };
+}
+
+function inferNetwork(rawNet: string, rawType: string, permalink: string, fallback?: SocialNetwork): SocialNetwork {
+  const combined = `${rawNet} ${rawType} ${permalink}`.toLowerCase();
+  if (/instagram|insta|\big\b/.test(combined)) return "Instagram";
+  if (/facebook|\bfb\b/.test(combined)) return "Facebook";
+  if (/tiktok/.test(combined)) return "TikTok";
+  if (/linkedin/.test(combined)) return "LinkedIn";
+  return fallback || "Instagram";
+}
+
+function inferFormat(rawType: string): string {
+  const s = normCol(rawType);
+  if (/carrousel|carousel/.test(s)) return "Carrousel";
+  if (/reel/.test(s)) return "Reel";
+  if (/story|stories/.test(s)) return "Story";
+  if (/video|script/.test(s)) return "Reel";
+  return "Post";
+}
+
+export function importSocialPostsCsv(
+  folderName: string,
+  rawCsv: string,
+  opts: { defaultNetwork?: SocialNetwork; defaultStatus?: SocialStatus } = {}
+) {
+  const rows = parseCsvRows(rawCsv);
+  if (rows.length < 2) {
+    throw new Error("Fichier CSV vide ou sans lignes de publications.");
+  }
+
+  // Détecte la ligne d'en-tête (les exports Meta peuvent avoir une ligne titre avant l'en-tête)
+  let headerIdx = -1;
+  for (let i = 0; i < Math.min(rows.length, 6); i++) {
+    const norms = rows[i].map(normCol);
+    if (
+      norms.some((h) =>
+        ["description", "hook", "body", "corps", "permalien", "permalink", "heure de publication", "date", "sujet", "topic", "titre", "title"].some(
+          (k) => h === k || h.includes(k)
+        )
+      ) &&
+      rows[i].length >= 3
+    ) {
+      headerIdx = i;
+      break;
+    }
+  }
+  if (headerIdx < 0) {
+    throw new Error(
+      "En-tête CSV de publications non reconnu. Utilise un export Meta Business Suite (Instagram/Facebook), TikTok, LinkedIn ou un CSV Alf Planning Social."
+    );
+  }
+
+  const headers = rows[headerIdx].map(normCol);
+  const col = (...pats: string[]) => headers.findIndex((h) => pats.some((p) => h === p || h.includes(p)));
+
+  const cId = col("identifiant de la publication", "post id", "id");
+  const cDate = col("heure de publication", "publish time", "date de publication", "date");
+  const cTime = col("heure", "time");
+  const cNet = col("reseau", "network", "plateforme", "platform");
+  const cType = col("type de publication", "post type", "format");
+  const cPillar = col("pilier", "pillar", "categorie");
+  const cStatus = col("statut", "status");
+  const cTopic = col("sujet", "topic", "titre", "title");
+  const cHook = col("hook", "accroche");
+  const cBody = col("description", "body", "corps", "caption", "texte", "message", "contenu");
+  const cCta = col("cta");
+  const cTags = col("hashtags", "tags");
+  const cNotes = col("visualnotes", "notes visuelles", "notes");
+  const cLink = col("permalien", "permalink", "mediaref", "lien", "url");
+  const cViews = col("vues", "views", "impressions");
+  const cReach = col("couverture", "reach", "portee");
+  const cLikes = col("mentions j aime", "likes", "reactions");
+  const cComments = col("commentaires", "comments");
+  const cShares = col("partages", "shares");
+  const cSaves = col("enregistrements", "saves");
+
+  const { plan } = readSocialPlan(folderName);
+  const posts = [...plan.posts];
+  const existingKeys = new Set<string>();
+  for (const p of posts) {
+    if (p.mediaRef) existingKeys.add(`url:${p.mediaRef.trim().toLowerCase()}`);
+    existingKeys.add(`k:${p.date}|${p.network}|${p.hook.slice(0, 60).toLowerCase()}`);
+  }
+
+  let imported = 0;
+  let skipped = 0;
+  const now = new Date().toISOString();
+
+  for (let i = headerIdx + 1; i < rows.length; i++) {
+    const r = rows[i];
+    const body = cBody >= 0 ? (r[cBody] || "").trim() : "";
+    const rawHook = cHook >= 0 ? (r[cHook] || "").trim() : "";
+    const topic = cTopic >= 0 ? (r[cTopic] || "").trim() : "";
+    const link = cLink >= 0 ? (r[cLink] || "").trim() : "";
+    const rawType = cType >= 0 ? (r[cType] || "").trim() : "";
+
+    if (!body && !rawHook && !topic && !link) {
+      skipped++;
+      continue;
+    }
+
+    const rawDateStr = cDate >= 0 ? (r[cDate] || "").trim() : "";
+    const dt = parseDateAndTime(rawDateStr);
+    const timeVal =
+      cTime >= 0 && cTime !== cDate && (r[cTime] || "").trim()
+        ? (r[cTime] || "").trim()
+        : dt.time;
+
+    const network = inferNetwork(cNet >= 0 ? r[cNet] || "" : "", rawType, link, opts.defaultNetwork);
+    const format = rawType ? inferFormat(rawType) : "Post";
+
+    const firstLine = (rawHook || body.split(/\r?\n/).find((l) => l.trim().length > 0) || topic || `${format} ${network}`)
+      .trim()
+      .slice(0, 140);
+
+    const urlKey = link ? `url:${link.toLowerCase()}` : "";
+    const sigKey = `k:${dt.date}|${network}|${firstLine.slice(0, 60).toLowerCase()}`;
+    if ((urlKey && existingKeys.has(urlKey)) || existingKeys.has(sigKey)) {
+      skipped++;
+      continue;
+    }
+
+    // Extraction auto des hashtags si absent d'une colonne dédiée
+    const rawTags = cTags >= 0 ? (r[cTags] || "").trim() : "";
+    const extractedTags = rawTags || Array.from(new Set(body.match(/#[\p{L}\p{N}_]+/gu) || [])).join(" ");
+
+    // Synthèse des statistiques si export Meta/plateforme
+    const statParts: string[] = [];
+    const addStat = (idx: number, label: string) => {
+      if (idx < 0) return;
+      const v = (r[idx] || "").trim();
+      if (v && v !== "0" && /^\d[\d\s,.]*$/.test(v)) statParts.push(`${v} ${label}`);
+    };
+    addStat(cViews, "vues");
+    addStat(cReach, "couv.");
+    addStat(cLikes, "j'aime");
+    addStat(cComments, "comm.");
+    addStat(cShares, "partages");
+    addStat(cSaves, "enreg.");
+
+    const rawNotes = cNotes >= 0 ? (r[cNotes] || "").trim() : "";
+    const visualNotes = [rawNotes, statParts.length > 0 ? `Stats importées : ${statParts.join(" · ")}` : ""]
+      .filter(Boolean)
+      .join(" — ");
+
+    const rawStatus = cStatus >= 0 ? (r[cStatus] || "").trim() : "";
+    const status: SocialStatus = SOCIAL_STATUSES.includes(rawStatus as SocialStatus)
+      ? (rawStatus as SocialStatus)
+      : opts.defaultStatus || "Publié";
+
+    const created: SocialPost = {
+      id: (cId >= 0 && r[cId] ? String(r[cId]).trim().slice(-10) : "") || randomUUID().slice(0, 8),
+      date: dt.date,
+      time: timeVal,
+      network,
+      format,
+      pillar: (cPillar >= 0 && r[cPillar]?.trim()) || "Archive / Publié",
+      status,
+      topic: topic || firstLine.slice(0, 70),
+      problematic: "",
+      hook: firstLine,
+      body: body || rawHook || topic,
+      cta: cCta >= 0 ? (r[cCta] || "").trim() : "",
+      hashtags: extractedTags,
+      visualNotes,
+      mediaRef: link,
+      updatedAt: now,
+    };
+
+    posts.push(created);
+    if (urlKey) existingKeys.add(urlKey);
+    existingKeys.add(sigKey);
+    imported++;
+  }
+
+  return {
+    ...writeSocialPlan(folderName, { ...plan, posts }),
+    imported,
+    skipped,
+    total: posts.length,
+  };
+}

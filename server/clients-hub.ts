@@ -135,6 +135,7 @@ export interface ClientBillingSettings {
 export interface ClientReportingProfile {
   folder_name: string;
   display_name: string;
+  archived?: boolean;
   sector: string;
   platforms: string[];
   followers: {
@@ -343,23 +344,41 @@ export function defaultProfileForFolder(folderName: string): ClientReportingProf
   };
 }
 
+function fixLegacyMojibake(s: string): string {
+  if (!s || !/Ã[\x80-\xBF]|Â[\x80-\xBF]/.test(s)) return s;
+  try {
+    const fixed = Buffer.from(s, "latin1").toString("utf8");
+    return fixed.includes("\uFFFD") ? s : fixed;
+  } catch {
+    return s;
+  }
+}
+
 export function mergeClientProfile(
   folderName: string,
   stored?: Partial<ClientReportingProfile>
 ): ClientReportingProfile {
   const base = defaultProfileForFolder(folderName);
   if (!stored) return base;
+  const comm = { ...base.communication, ...(stored.communication || {}) };
+  comm.cadence = fixLegacyMojibake(comm.cadence);
+  comm.preferred_channel = fixLegacyMojibake(comm.preferred_channel);
+  const sem = { ...base.semantic_field, ...(stored.semantic_field || {}) };
+  sem.tone = fixLegacyMojibake(sem.tone);
   return {
     ...base,
     ...stored,
     folder_name: folderName,
+    display_name: fixLegacyMojibake(stored.display_name || base.display_name),
+    sector: fixLegacyMojibake(stored.sector || base.sector),
+    archived: Boolean(stored.archived),
     platforms:
       Array.isArray(stored.platforms) && stored.platforms.length > 0
         ? stored.platforms
         : base.platforms,
     followers: { ...base.followers, ...(stored.followers || {}) },
-    semantic_field: { ...base.semantic_field, ...(stored.semantic_field || {}) },
-    communication: { ...base.communication, ...(stored.communication || {}) },
+    semantic_field: sem,
+    communication: comm,
     templates: Array.isArray(stored.templates) ? stored.templates : base.templates,
     billing: { ...base.billing, ...(stored.billing || {}) },
   };

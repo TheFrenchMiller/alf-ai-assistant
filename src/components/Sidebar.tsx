@@ -1,7 +1,7 @@
-import { IconBuilding, IconChat, IconClose, IconCpu, IconEdit, IconMegaphone, IconPlus, IconTarget } from "./Icons";
+import { IconBuilding, IconChat, IconClose, IconCpu, IconEdit, IconMegaphone, IconPlus, IconTarget, IconUsers } from "./Icons";
 import { useEffect, useState } from "react";
 import type { Domain } from "../types";
-import type { ToolDefinition } from "../api";
+import type { AlfModuleId, PublicProfile, ToolDefinition } from "../api";
 import {
   DOMAIN_LABELS_I18N,
   DOMAIN_SUMMARIES_I18N,
@@ -19,14 +19,17 @@ interface SidebarProps {
   onModeChange: (mode: AlfMode) => void;
   isDemoMode: boolean;
   onToggleDemo: () => void;
-  activeWorkspace?: "chat" | "reporting" | "crm" | "press" | "colab";
-  onSelectWorkspace?: (ws: "chat" | "reporting" | "crm" | "press" | "colab") => void;
+  activeWorkspace?: "chat" | "reporting" | "crm" | "press" | "colab" | "accounts";
+  onSelectWorkspace?: (ws: "chat" | "reporting" | "crm" | "press" | "colab" | "accounts") => void;
   onOpenReporting: () => void;
   pendingCsvBadge: number;
   onOpenCrm: () => void;
   newSignalsBadge: number;
   onOpenPress?: () => void;
   onOpenColab: () => void;
+  onOpenAccounts?: () => void;
+  activeProfile?: PublicProfile | null;
+  canAccessModule?: (mod: AlfModuleId) => boolean;
   onOpenMemory: () => void;
   onOpenSettings: () => void;
   hardwareBadge: string;
@@ -69,6 +72,9 @@ export default function Sidebar({
   newSignalsBadge,
   onOpenPress,
   onOpenColab,
+  onOpenAccounts,
+  activeProfile = null,
+  canAccessModule = () => true,
   onOpenMemory,
   onOpenSettings,
   hardwareBadge,
@@ -172,7 +178,7 @@ export default function Sidebar({
       <div className="px-4 py-3.5 border-b border-alf-border space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-lg font-bold tracking-tight text-alf-text leading-none">
-            Alf 2.2.0
+            Alf 2.3.0
           </h1>
           {/* Switch rapide FR / EN */}
           <div
@@ -226,6 +232,48 @@ export default function Sidebar({
             </>
           )}
         </p>
+
+        {/* Carte Compte actif / Équipe RBAC */}
+        {onOpenAccounts && (
+          <button
+            type="button"
+            onClick={onOpenAccounts}
+            className={`mt-1.5 w-full text-left px-2.5 py-2 rounded-lg border transition-colors flex items-center justify-between gap-2 ${
+              activeWorkspace === "accounts"
+                ? "border-alf-accent bg-alf-accent/15 text-alf-text"
+                : "border-alf-border bg-alf-bg/60 text-alf-text hover:border-alf-accent/60"
+            }`}
+          >
+            <div className="min-w-0 flex items-center gap-2">
+              {activeProfile ? (
+                <span className="w-6 h-6 rounded-full bg-alf-accent/20 border border-alf-accent/40 text-alf-accent text-[10px] font-bold flex items-center justify-center shrink-0">
+                  {activeProfile.initials}
+                </span>
+              ) : (
+                <IconUsers size={14} className="text-alf-muted shrink-0" />
+              )}
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold truncate leading-tight">
+                  {activeProfile ? activeProfile.display_name : lang === "en" ? "Accounts & Team" : "Comptes & Équipe"}
+                </div>
+                <div className="text-[10px] text-alf-muted truncate leading-tight">
+                  {activeProfile
+                    ? activeProfile.role === "admin"
+                      ? "Dirigeant · PIN"
+                      : activeProfile.role === "manager"
+                        ? "Responsable"
+                        : "Collaborateur"
+                    : lang === "en"
+                      ? "Single user · Enable RBAC"
+                      : "Mono-compte · Activer RBAC"}
+                </div>
+              </div>
+            </div>
+            <span className="text-[10px] text-alf-accent font-medium shrink-0">
+              {activeProfile ? "⇄" : "+"}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* 1. Menu déroulant Domaines + indicateur de contenu */}
@@ -408,6 +456,7 @@ export default function Sidebar({
             <span className="truncate">{lang === "en" ? "Alf Chat" : "Chat Alf"}</span>
           </button>
 
+          {canAccessModule("reporting") && (
           <button
             type="button"
             onClick={onOpenReporting}
@@ -432,7 +481,9 @@ export default function Sidebar({
               </span>
             )}
           </button>
+          )}
 
+          {canAccessModule("crm") && (
           <button
             type="button"
             onClick={onOpenCrm}
@@ -454,7 +505,9 @@ export default function Sidebar({
               </span>
             )}
           </button>
+          )}
 
+          {canAccessModule("press") && (
           <button
             type="button"
             onClick={() => (onOpenPress ? onOpenPress() : onSelectWorkspace?.("press"))}
@@ -476,7 +529,9 @@ export default function Sidebar({
               </div>
             </div>
           </button>
+          )}
 
+          {canAccessModule("colab") && (
           <button
             type="button"
             onClick={onOpenColab}
@@ -496,6 +551,7 @@ export default function Sidebar({
               </div>
             </div>
           </button>
+          )}
         </div>
       </div>
 
@@ -511,6 +567,7 @@ export default function Sidebar({
             <span className="truncate">{t.memory}</span>
           </button>
 
+          {canAccessModule("settings") && (
           <button
             type="button"
             onClick={onOpenSettings}
@@ -520,6 +577,7 @@ export default function Sidebar({
             <span>⚙</span>
             <span className="truncate">{t.settings}</span>
           </button>
+          )}
         </div>
 
         <button

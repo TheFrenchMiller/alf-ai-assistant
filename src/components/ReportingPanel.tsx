@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   getReportingClients,
   saveReportingClient,
+  setReportingClientArchivedApi,
   saveAgencyBilling,
   generateClientInvoice,
   openLocalFolder,
@@ -144,6 +145,8 @@ export default function ReportingPanel({
   const [savingAgency, setSavingAgency] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [confirmArchiveFolder, setConfirmArchiveFolder] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [newSector, setNewSector] = useState("");
   const [creatingClient, setCreatingClient] = useState(false);
@@ -152,22 +155,23 @@ export default function ReportingPanel({
     setLoading(true);
     try {
       const data = await getReportingClients();
-      setClients(data.clients || []);
+      const allClients = data.clients || [];
+      setClients(allClients);
       setClientsRoot(data.clients_root || "");
       if (data.agency_billing) {
         setAgencyBilling(data.agency_billing);
         setAgencyForm(data.agency_billing);
       }
 
+      const activeOnly = allClients.filter((c) => !c.archived);
+      const pool = showArchived ? allClients : activeOnly;
       const target =
-        preserveSelection ||
-        selectedFolder ||
-        data.clients.find((c) => c.pending_csv_count > 0)?.folder_name ||
-        data.clients[0]?.folder_name ||
+        (preserveSelection && pool.some((c) => c.folder_name === preserveSelection) ? preserveSelection : "") ||
+        (selectedFolder && pool.some((c) => c.folder_name === selectedFolder) ? selectedFolder : "") ||
+        pool.find((c) => c.pending_csv_count > 0)?.folder_name ||
+        pool[0]?.folder_name ||
         "";
-      if (target) {
-        setSelectedFolder(target);
-      }
+      setSelectedFolder(target);
     } catch (err) {
       onNotify(
         "Erreur chargement clients",
@@ -451,6 +455,23 @@ export default function ReportingPanel({
     }
   }
 
+  async function handleToggleArchiveClient(client: ReportingClientItem, archived: boolean) {
+    try {
+      await setReportingClientArchivedApi(client.folder_name, archived);
+      setConfirmArchiveFolder(null);
+      onNotify(
+        archived ? "Client retiré des actifs" : "Client réactivé",
+        archived
+          ? `"${client.display_name}" a été retiré de tes clients actifs (ses dossiers sur Google Drive sont intacts et tu peux le retrouver dans « Archivés »).`
+          : `"${client.display_name}" est de nouveau dans tes clients actifs.`,
+        archived ? "info" : "success"
+      );
+      await refreshClients(archived ? undefined : client.folder_name);
+    } catch (err) {
+      onNotify("Erreur", err instanceof Error ? err.message : "Action impossible.", "warning");
+    }
+  }
+
   async function handleCreateClient() {
     const clean = newName.trim();
     if (!clean) return;
@@ -623,7 +644,9 @@ export default function ReportingPanel({
                   Scan des dossiers clients...
                 </div>
               ) : (
-                clients.map((c) => {
+                clients
+                  .filter((c) => (showArchived ? Boolean(c.archived) : !c.archived))
+                  .map((c) => {
                   const isSelected = currentClient?.folder_name === c.folder_name;
                   return (
                     <button
@@ -689,8 +712,28 @@ export default function ReportingPanel({
               )}
             </div>
 
-            {clientsRoot && (
-              <div className="p-2.5 border-t border-alf-border">
+            <div className="p-2.5 border-t border-alf-border space-y-1.5">
+              {clients.some((c) => c.archived) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !showArchived;
+                    setShowArchived(next);
+                    const pool = clients.filter((c) => (next ? Boolean(c.archived) : !c.archived));
+                    setSelectedFolder(pool[0]?.folder_name || "");
+                  }}
+                  className={`w-full text-[11px] py-1.5 px-2 rounded border transition-colors ${
+                    showArchived
+                      ? "border-alf-accent bg-alf-accent/15 text-alf-accent font-medium"
+                      : "border-alf-border text-alf-muted hover:text-alf-text"
+                  }`}
+                >
+                  {showArchived
+                    ? `← Retour clients actifs (${clients.filter((c) => !c.archived).length})`
+                    : `Clients archivés (${clients.filter((c) => c.archived).length})`}
+                </button>
+              )}
+              {clientsRoot && (
                 <button
                   type="button"
                   onClick={() =>
@@ -702,8 +745,8 @@ export default function ReportingPanel({
                 >
                   📁 Ouvrir 01_CLIENTS EN COURS
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </aside>
 
           {/* Colonne droite */}
@@ -1663,7 +1706,45 @@ export default function ReportingPanel({
                         />
                       </div>
 
-                      <div className="flex justify-end">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-alf-border">
+                        {currentClient.archived ? (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleArchiveClient(currentClient, false)}
+                            className="px-3 py-1.5 rounded-md text-xs font-medium border border-alf-success/50 bg-alf-success/10 text-alf-success hover:bg-alf-success/20 cursor-pointer"
+                          >
+                            Réactiver ce client
+                          </button>
+                        ) : confirmArchiveFolder === currentClient.folder_name ? (
+                          <div className="flex flex-wrap items-center gap-2 p-2 rounded-lg border border-alf-danger/50 bg-alf-danger/10 text-xs">
+                            <span className="text-alf-text">
+                              Retirer <strong>{currentClient.display_name}</strong> des clients actifs ? (Les dossiers Google Drive restent intacts.)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleArchiveClient(currentClient, true)}
+                              className="px-2.5 py-1 rounded bg-alf-danger text-white font-semibold"
+                            >
+                              Confirmer
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmArchiveFolder(null)}
+                              className="px-2 py-1 rounded border border-alf-border text-alf-muted"
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmArchiveFolder(currentClient.folder_name)}
+                            className="px-3 py-1.5 rounded-md text-xs border border-alf-danger/40 text-alf-danger hover:bg-alf-danger/10 cursor-pointer"
+                          >
+                            Retirer des clients actifs
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           disabled={saving}

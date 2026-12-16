@@ -20,10 +20,12 @@ import {
   type PressClipping,
   type PressClippingFormat,
   type PressContact,
+  type PressContactTracking,
   type PressDeliverable,
   type PressEditionType,
   type PressEmailAccount,
   type PressEmailAccountInfo,
+  type PressEmailConfig,
   type PressEmailMode,
   type PressPole,
   type PressReportData,
@@ -31,10 +33,12 @@ import {
   type PressSupportFormat,
   type PressTone,
   type PressVisualUsed,
+  type RetroplanningBoard,
 } from "../api";
+import PressRetroplanningBoard from "./PressRetroplanningBoard";
+import PressTrackingDashboard from "./PressTrackingDashboard";
 import type { AlfMode } from "../types";
 import {
-  IconCalendar,
   IconClose,
   IconDownload,
   IconEdit,
@@ -113,7 +117,7 @@ export default function PressRelationsPanel({
 }: PressRelationsPanelProps) {
   const [store, setStore] = useState<PressStore>({ contacts: [], campaigns: [] });
   const [selectedCampaignId, setSelectedCampaignId] = useState<string>("");
-  const [tab, setTab] = useState<"retro" | "contacts" | "emailing" | "deliverables" | "clippings" | "report">("retro");
+  const [tab, setTab] = useState<"retro" | "tracking" | "contacts" | "emailing" | "deliverables" | "clippings" | "report">("retro");
   const [loading, setLoading] = useState(true);
 
   // New / edit campaign drawer
@@ -164,6 +168,9 @@ export default function PressRelationsPanel({
   const [emailBody, setEmailBody] = useState<string>("");
   const [ccSecondaryEmails, setCcSecondaryEmails] = useState<boolean>(true);
   const [markAsFollowup, setMarkAsFollowup] = useState<boolean>(false);
+  const [sendStage, setSendStage] = useState<"first" | "followup1" | "followup2">("first");
+  const [emailCfg, setEmailCfg] = useState<PressEmailConfig | null>(null);
+  const [savingEmailCfg, setSavingEmailCfg] = useState<boolean>(false);
   const [confirmSmtpReady, setConfirmSmtpReady] = useState<boolean>(false);
   const [sendingBatch, setSendingBatch] = useState<boolean>(false);
   const [emailAudit, setEmailAudit] = useState<PressAuditResult | null>(null);
@@ -242,15 +249,6 @@ export default function PressRelationsPanel({
     }
   }
 
-  async function handleToggleMilestone(milestoneId: string) {
-    if (!currentCampaign) return;
-    const milestones = currentCampaign.milestones.map((m) =>
-      m.id === milestoneId ? { ...m, done: !m.done } : m
-    );
-    const res = await upsertPressCampaignApi({ ...currentCampaign, milestones });
-    setStore(res.store);
-  }
-
   async function handlePitchStatusChange(contactId: string, status: PitchStatus) {
     if (!currentCampaign) return;
     const pitchStatuses = { ...currentCampaign.pitchStatuses, [contactId]: status };
@@ -320,14 +318,61 @@ export default function PressRelationsPanel({
 
   useEffect(() => {
     setReportDraft(currentCampaign?.report ? { ...currentCampaign.report } : null);
+    setEmailCfg(currentCampaign?.emailConfig ? { ...currentCampaign.emailConfig } : null);
+    if (currentCampaign?.emailConfig) {
+      setEmailSubject(currentCampaign.emailConfig.objetEmail || "");
+      setEmailBody(currentCampaign.emailConfig.pitchCorps || "");
+    }
     setEditingClipId(null);
     setClipForm(createEmptyClipForm());
     setConfirmSmtpReady(false);
     setEmailAudit(null);
-    if (currentCampaign && !emailSubject && !emailBody) {
-      applyEmailPreset("pitch", currentCampaign);
-    }
   }, [currentCampaign?.id, currentCampaign?.updatedAt]);
+
+  async function handleSaveRetroBoard(board: RetroplanningBoard) {
+    if (!currentCampaign) return;
+    const res = await upsertPressCampaignApi({ ...currentCampaign, retroBoard: board });
+    setStore(res.store);
+    onNotify("Rétroplanning enregistré", "Le planning stratégique Gantt a été sauvegardé.", "success");
+  }
+
+  async function handleUpdateContactTracking(contactId: string, patch: Partial<PressContactTracking>) {
+    if (!currentCampaign) return;
+    const prevTr: PressContactTracking = currentCampaign.contactTracking?.[contactId] || {
+      priority: "P2 - Moyenne",
+      status: "Non contacté",
+      dateFirstSent: "",
+      dateFollowup1: "",
+      dateFollowup2: "",
+      coverageType: "En attente",
+      notes: "",
+    };
+    const res = await upsertPressCampaignApi({
+      ...currentCampaign,
+      contactTracking: {
+        ...(currentCampaign.contactTracking || {}),
+        [contactId]: { ...prevTr, ...patch },
+      },
+    });
+    setStore(res.store);
+  }
+
+  async function handleSaveEmailConfig() {
+    if (!currentCampaign || !emailCfg) return;
+    setSavingEmailCfg(true);
+    try {
+      const nextCfg: PressEmailConfig = {
+        ...emailCfg,
+        objetEmail: emailSubject,
+        pitchCorps: emailBody,
+      };
+      const res = await upsertPressCampaignApi({ ...currentCampaign, emailConfig: nextCfg });
+      setStore(res.store);
+      onNotify("Configuration sauvegardée", "Le modèle d'emailing HTML (Config_Campagne) est enregistré.", "success");
+    } finally {
+      setSavingEmailCfg(false);
+    }
+  }
 
   function applyEmailPreset(kind: "pitch" | "followup" | "accred", camp = currentCampaign) {
     if (!camp) return;
@@ -482,8 +527,12 @@ export default function PressRelationsPanel({
         mode: emailMode,
         subjectTemplate: emailSubject,
         bodyTemplate: emailBody,
+        emailConfig: emailCfg
+          ? { ...emailCfg, objetEmail: emailSubject, pitchCorps: emailBody }
+          : undefined,
+        sendStage,
         ccSecondaryEmails,
-        markAsFollowup,
+        markAsFollowup: sendStage !== "first" || markAsFollowup,
       });
       setStore(res.store);
       onNotify(
@@ -877,9 +926,10 @@ export default function PressRelationsPanel({
                 {(
                   [
                     { id: "retro", label: "Rétroplanning" },
-                    { id: "contacts", label: `Fichier Presse (${store.contacts.length})` },
+                    { id: "tracking", label: "Suivi Campagne" },
                     { id: "emailing", label: `Emailing (${currentCampaign?.emailLogs?.length ?? 0})` },
-                    { id: "deliverables", label: `Livrables & Audit (${currentCampaign?.deliverables.length ?? 0})` },
+                    { id: "contacts", label: `Fichier Presse (${store.contacts.length})` },
+                    { id: "deliverables", label: `Livrables (${currentCampaign?.deliverables.length ?? 0})` },
                     { id: "clippings", label: `Retombées (${currentCampaign?.clippings.length ?? 0})` },
                     { id: "report", label: "Bilan RP" },
                   ] as const
@@ -899,14 +949,20 @@ export default function PressRelationsPanel({
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              {/* ONGLET 1 : RÉTROPLANNING */}
+              {/* ONGLET 1 : RÉTROPLANNING STRATÉGIQUE GANTT 100 % ÉDITABLE */}
               {tab === "retro" && (
                 !currentCampaign ? (
                   <div className="p-8 rounded-xl border border-dashed border-alf-border text-center text-xs text-alf-muted">
-                    Crée une campagne à gauche pour générer automatiquement son rétroplanning (J-120 / J-90 → J+30) et ses livrables RP.
+                    Crée une campagne à gauche pour générer automatiquement son rétroplanning stratégique Gantt et ses livrables RP.
                   </div>
                 ) : (
                   <div className="space-y-4">
+                    <PressRetroplanningBoard
+                      campaign={currentCampaign}
+                      onSaveBoard={handleSaveRetroBoard}
+                      onNotify={onNotify}
+                    />
+
                     <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-alf-border bg-alf-bg/60 text-xs">
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -950,41 +1006,35 @@ export default function PressRelationsPanel({
                         Supprimer la campagne
                       </button>
                     </div>
-
-                    <div className="space-y-2">
-                      {currentCampaign.milestones.map((m) => (
-                        <label
-                          key={m.id}
-                          className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
-                            m.done
-                              ? "border-alf-success/40 bg-alf-success/5 opacity-80"
-                              : "border-alf-border bg-alf-bg/60 hover:border-alf-accent/60"
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={m.done}
-                            onChange={() => handleToggleMilestone(m.id)}
-                            className="mt-1"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2 text-xs">
-                              <span className="px-2 py-0.5 rounded bg-alf-accent/15 text-alf-accent font-semibold font-mono text-[11px]">
-                                {m.offsetLabel}
-                              </span>
-                              <span className="inline-flex items-center gap-1 text-[11px] text-alf-muted">
-                                <IconCalendar size={11} />{m.date}
-                              </span>
-                              <span className={`font-semibold ${m.done ? "line-through text-alf-muted" : "text-alf-text"}`}>
-                                {m.title}
-                              </span>
-                            </div>
-                            <p className="text-xs text-alf-muted mt-1">{m.detail}</p>
-                          </div>
-                        </label>
-                      ))}
-                    </div>
                   </div>
+                )
+              )}
+
+              {/* ONGLET 2 : DASHBOARD & SUIVI OPÉRATIONNEL DE CAMPAGNE RP (SUIVI_RELATION_PRESSE.xlsx) */}
+              {tab === "tracking" && (
+                !currentCampaign ? (
+                  <div className="p-8 rounded-xl border border-dashed border-alf-border text-center text-xs text-alf-muted">
+                    Sélectionne ou crée une campagne RP pour accéder au Dashboard KPI, à l'entonnoir et au tableau de suivi 16 colonnes.
+                  </div>
+                ) : (
+                  <PressTrackingDashboard
+                    campaign={currentCampaign}
+                    contacts={store.contacts}
+                    onUpdateTracking={handleUpdateContactTracking}
+                    onSendSelectedToEmailing={(ids, stage) => {
+                      setSelectedContactIds(ids.slice(0, 50));
+                      setSendStage(stage);
+                      if (stage !== "first") {
+                        applyEmailPreset("followup");
+                      }
+                      setTab("emailing");
+                      onNotify(
+                        "Contacts transférés vers Emailing",
+                        `${Math.min(ids.length, 50)} média(s) prêt(s) pour ${stage === "first" ? "le 1er envoi" : stage === "followup1" ? "la Relance 1" : "la Relance 2"}.`,
+                        "info"
+                      );
+                    }}
+                  />
                 )
               )}
 
@@ -1313,6 +1363,53 @@ export default function PressRelationsPanel({
                             </div>
                           </div>
 
+                          {/* Format HTML Riche (Config_Campagne) vs Texte sobre + Étape Suivi */}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1 border-t border-alf-border/60">
+                            <div className="space-y-1 text-alf-muted">
+                              <span>Format de l'email</span>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => emailCfg && setEmailCfg({ ...emailCfg, useHtmlMode: true })}
+                                  className={`px-2 py-1 rounded border text-[11px] font-medium ${
+                                    emailCfg?.useHtmlMode
+                                      ? "border-alf-accent bg-alf-accent/15 text-alf-accent"
+                                      : "border-alf-border bg-alf-panel text-alf-muted"
+                                  }`}
+                                >
+                                  HTML Riche (Agence)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => emailCfg && setEmailCfg({ ...emailCfg, useHtmlMode: false })}
+                                  className={`px-2 py-1 rounded border text-[11px] font-medium ${
+                                    !emailCfg?.useHtmlMode
+                                      ? "border-alf-accent bg-alf-accent/15 text-alf-accent"
+                                      : "border-alf-border bg-alf-panel text-alf-muted"
+                                  }`}
+                                >
+                                  Texte sobre
+                                </button>
+                              </div>
+                            </div>
+                            <label className="space-y-1 text-alf-muted">
+                              Étape de suivi (maj auto Suivi Campagne)
+                              <select
+                                value={sendStage}
+                                onChange={(e) => {
+                                  const st = e.target.value as "first" | "followup1" | "followup2";
+                                  setSendStage(st);
+                                  setMarkAsFollowup(st !== "first");
+                                }}
+                                className="w-full px-2 py-1 rounded bg-alf-panel border border-alf-border text-alf-text text-[11px]"
+                              >
+                                <option value="first">1er Envoi (Date 1er Envoi)</option>
+                                <option value="followup1">Relance 1 (Date Relance 1)</option>
+                                <option value="followup2">Relance 2 (Date Relance 2)</option>
+                              </select>
+                            </label>
+                          </div>
+
                           {/* Modèles rapides & variables */}
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-[11px] text-alf-muted">Pré-remplir :</span>
@@ -1368,12 +1465,44 @@ export default function PressRelationsPanel({
                           </div>
 
                           <textarea
-                            rows={9}
+                            rows={6}
                             value={emailBody}
                             onChange={(e) => { setEmailBody(e.target.value); setConfirmSmtpReady(false); }}
-                            placeholder="Corps de l'email personnalisé..."
+                            placeholder="Pitch / corps de l'email personnalisé..."
                             className="w-full px-2.5 py-2 rounded bg-alf-panel border border-alf-border text-alf-text font-mono leading-relaxed"
                           />
+
+                          {/* Bloc Config_Campagne complet (HTML Riche) */}
+                          {emailCfg?.useHtmlMode && (
+                            <div className="p-3 rounded-lg border border-alf-border bg-alf-panel/60 space-y-2 text-[11px]">
+                              <div className="flex items-center justify-between">
+                                <span className="font-semibold text-alf-text">Configuration Email HTML (Config_Campagne)</span>
+                                <button
+                                  type="button"
+                                  disabled={savingEmailCfg}
+                                  onClick={handleSaveEmailConfig}
+                                  className="px-2.5 py-0.5 rounded border border-alf-accent/50 bg-alf-accent/10 text-alf-accent hover:bg-alf-accent/20 font-medium"
+                                >
+                                  {savingEmailCfg ? "Sauvegarde..." : "Enregistrer la config"}
+                                </button>
+                              </div>
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                                <input value={emailCfg.typeCampagne} onChange={(e) => setEmailCfg({ ...emailCfg, typeCampagne: e.target.value })} placeholder="Type_Campagne (ex. RELATIONS PRESSE // SORTIE)" className="px-2 py-1 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                                <input value={emailCfg.tag} onChange={(e) => setEmailCfg({ ...emailCfg, tag: e.target.value })} placeholder="Tag (ex. // NOUVEAU SINGLE & CLIP)" className="px-2 py-1 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                                <input value={emailCfg.titrePrincipal} onChange={(e) => setEmailCfg({ ...emailCfg, titrePrincipal: e.target.value })} placeholder="Titre_Principal (ex. POSTE 942 — « TITRE »)" className="px-2 py-1 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                                <input value={emailCfg.imagePrincipaleUrl} onChange={(e) => setEmailCfg({ ...emailCfg, imagePrincipaleUrl: e.target.value })} placeholder="Image_Principale_URL (https://.../cover.jpg)" className="px-2 py-1 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                                <input value={emailCfg.bouton1Texte} onChange={(e) => setEmailCfg({ ...emailCfg, bouton1Texte: e.target.value })} placeholder="Bouton_1_Texte (ex. ▶ Écouter en avant-première)" className="px-2 py-1 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                                <input value={emailCfg.bouton1Url} onChange={(e) => setEmailCfg({ ...emailCfg, bouton1Url: e.target.value })} placeholder="Bouton_1_URL (https://disco.ac/...)" className="px-2 py-1 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                                <input value={emailCfg.bouton2Texte} onChange={(e) => setEmailCfg({ ...emailCfg, bouton2Texte: e.target.value })} placeholder="Bouton_2_Texte (ex. 📁 Kit Presse & Photos HD)" className="px-2 py-1 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                                <input value={emailCfg.bouton2Url} onChange={(e) => setEmailCfg({ ...emailCfg, bouton2Url: e.target.value })} placeholder="Bouton_2_URL (https://drive.google.com/...)" className="px-2 py-1 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                              </div>
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                                <input value={emailCfg.encartTitre} onChange={(e) => setEmailCfg({ ...emailCfg, encartTitre: e.target.value })} placeholder="Encart_Titre (ex. Repères & Fiche technique)" className="px-2 py-1 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                                <input value={emailCfg.galeriePhotosUrls} onChange={(e) => setEmailCfg({ ...emailCfg, galeriePhotosUrls: e.target.value })} placeholder="Galerie_Photos_URLs (séparées par virgules)" className="px-2 py-1 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                              </div>
+                              <textarea rows={3} value={emailCfg.encartLignes} onChange={(e) => setEmailCfg({ ...emailCfg, encartLignes: e.target.value })} placeholder="Encart_Lignes (une ligne par puce : • Sortie : ... • FFO : ...)" className="w-full px-2 py-1 rounded bg-alf-bg border border-alf-border text-alf-text" />
+                            </div>
+                          )}
 
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-3 text-[11px] text-alf-muted">
@@ -1408,15 +1537,20 @@ export default function PressRelationsPanel({
                             </div>
                           )}
 
-                          {/* Aperçu temps réel sur le 1er destinataire sélectionné */}
+                          {/* Aperçu temps réel (HTML visuel ou Texte) sur le 1er destinataire sélectionné */}
                           {selectedContactIds.length > 0 && (() => {
                             const previewContact = store.contacts.find((c) => c.id === selectedContactIds[0]);
                             if (!previewContact) return null;
                             const parsed = splitContactEmailsClient(previewContact.email);
+                            const gallery = (emailCfg?.galeriePhotosUrls || "")
+                              .split(/[\n,;]+/)
+                              .map((s) => s.trim())
+                              .filter((u) => /^https?:\/\//i.test(u))
+                              .slice(0, 3);
                             return (
-                              <div className="p-3 rounded-lg border border-alf-border bg-alf-panel/80 space-y-1 text-[11px]">
+                              <div className="p-3 rounded-lg border border-alf-border bg-alf-panel/80 space-y-2 text-[11px]">
                                 <div className="text-[10px] uppercase tracking-wider font-semibold text-alf-accent">
-                                  Aperçu personnalisé ({previewContact.media})
+                                  Aperçu {emailCfg?.useHtmlMode ? "HTML riche" : "texte"} ({previewContact.media})
                                 </div>
                                 <div className="text-alf-muted">
                                   <strong className="text-alf-text">À :</strong> {parsed.primary}
@@ -1425,9 +1559,60 @@ export default function PressRelationsPanel({
                                 <div className="text-alf-muted">
                                   <strong className="text-alf-text">Objet :</strong> {renderPreviewText(emailSubject, previewContact)}
                                 </div>
-                                <pre className="whitespace-pre-wrap font-sans text-alf-text/90 pt-1 border-t border-alf-border/60 max-h-36 overflow-y-auto">
-                                  {renderPreviewText(emailBody, previewContact)}
-                                </pre>
+                                {emailCfg?.useHtmlMode ? (
+                                  <div className="rounded-lg border border-slate-700 bg-[#0b1120] text-slate-100 overflow-hidden">
+                                    <div className="px-4 py-3 border-b-2 border-[#ea580c] bg-[#0f172a]">
+                                      <div className="text-[9px] font-bold uppercase tracking-widest text-[#ea580c]">
+                                        {renderPreviewText(emailCfg.typeCampagne, previewContact)}
+                                      </div>
+                                      {emailCfg.tag && (
+                                        <div className="text-[10px] font-mono text-slate-400">{renderPreviewText(emailCfg.tag, previewContact)}</div>
+                                      )}
+                                      <div className="text-sm font-bold text-white mt-1">
+                                        {renderPreviewText(emailCfg.titrePrincipal || emailSubject, previewContact)}
+                                      </div>
+                                    </div>
+                                    <div className="p-4 space-y-3">
+                                      <div className="whitespace-pre-wrap text-slate-200 leading-relaxed">
+                                        {renderPreviewText(emailBody, previewContact)}
+                                      </div>
+                                      {emailCfg.imagePrincipaleUrl && /^https?:\/\//i.test(emailCfg.imagePrincipaleUrl) && (
+                                        <img src={emailCfg.imagePrincipaleUrl} alt="Visuel" className="w-full max-h-44 object-cover rounded border border-slate-700" />
+                                      )}
+                                      <div className="flex flex-wrap gap-2">
+                                        {emailCfg.bouton1Url && (
+                                          <span className="inline-block px-3 py-1.5 rounded bg-[#ea580c] text-white font-bold text-[11px]">
+                                            {emailCfg.bouton1Texte || "Écouter"}
+                                          </span>
+                                        )}
+                                        {emailCfg.bouton2Url && (
+                                          <span className="inline-block px-3 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 font-semibold text-[11px]">
+                                            {emailCfg.bouton2Texte || "Kit Presse & Photos HD"}
+                                          </span>
+                                        )}
+                                      </div>
+                                      {emailCfg.encartLignes.trim() && (
+                                        <div className="p-2.5 rounded bg-[#0f172a] border border-slate-800 border-l-2 border-l-[#ea580c] space-y-1">
+                                          {emailCfg.encartTitre && (
+                                            <div className="text-[10px] font-bold uppercase tracking-wider text-orange-400">{emailCfg.encartTitre}</div>
+                                          )}
+                                          <div className="whitespace-pre-wrap text-slate-300 text-[11px]">{renderPreviewText(emailCfg.encartLignes, previewContact)}</div>
+                                        </div>
+                                      )}
+                                      {gallery.length > 0 && (
+                                        <div className="grid grid-cols-3 gap-1.5">
+                                          {gallery.map((u, idx) => (
+                                            <img key={idx} src={u} alt={`Photo ${idx + 1}`} className="w-full h-16 object-cover rounded border border-slate-700" />
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <pre className="whitespace-pre-wrap font-sans text-alf-text/90 pt-1 border-t border-alf-border/60 max-h-36 overflow-y-auto">
+                                    {renderPreviewText(emailBody, previewContact)}
+                                  </pre>
+                                )}
                               </div>
                             );
                           })()}

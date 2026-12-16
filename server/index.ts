@@ -1,6 +1,19 @@
 import { auditPressText, deletePressCampaign, deletePressContact, exportPressContactsCsv, exportPressReportHtml, exportPressReportMarkdown, extractContactEmails, generateCampaignDeliverable, getConfiguredPressEmailAccounts, importPressContactsCsv, readPressStore, recordPressEmailBatch, renderPressEmailTemplate, upsertPressCampaign, upsertPressContact, type PitchStatus, type PressEmailAccount, type PressEmailLog, type PressEmailMode } from "./press-relations.js";
+import { buildPressEmailHtml, exportRetroplanningHtml, exportTrackingCsv, type PressContactTracking, type PressEmailConfig } from "./press-studio.js";
+import {
+  canActiveProfileAccessModule,
+  canActiveProfileUseTool,
+  createSubProfile,
+  deleteSubProfile,
+  initializeOwnerProfile,
+  listProfilesState,
+  switchProfile,
+  updateOrganizationBrand,
+  updateOwnPersonalization,
+  updateSubProfilePermissions,
+} from "./profiles.js";
 import { analyzeTargetsWithLocalLlm, deleteProspectionProfile, readProspectLinks, readProspectionConfig, readProspectionStore, setActiveProspectionProfile, upsertProspectLinks, upsertProspectionProfile } from "./prospection-config.js";
-import { deleteSocialPost, exportSocialCsv, exportSocialMarkdown, generateSocialPlanBatch, readSocialPlan, upsertSocialPost } from "./social-planner.js";
+import { deleteSocialPost, exportSocialCsv, exportSocialMarkdown, generateSocialPlanBatch, importSocialPostsCsv, readSocialPlan, upsertSocialPost } from "./social-planner.js";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -1052,6 +1065,11 @@ async function main() {
 
   // --- POST /api-key : mise à jour de la clé API à chaud ---
   app.post("/api-key", (req, res) => {
+    const rbac = canActiveProfileAccessModule("settings");
+    if (!rbac.allowed) {
+      res.status(403).json({ error: rbac.message });
+      return;
+    }
     const { apiKey: newKey } = req.body as { apiKey?: string };
     if (!newKey || typeof newKey !== "string" || !newKey.trim()) {
       res.status(400).json({ error: "Clé API invalide" });
@@ -1390,6 +1408,27 @@ async function main() {
     }
   });
 
+  app.post("/reporting/clients/:folder/archive", (req, res) => {
+    try {
+      const folderName = String(req.params.folder || "").trim();
+      if (!folderName) {
+        res.status(400).json({ error: "Nom de dossier client requis." });
+        return;
+      }
+      const archived = Boolean((req.body as { archived?: boolean })?.archived ?? true);
+      const savedMap = loadClientsConfigMap();
+      const merged = mergeClientProfile(folderName, {
+        ...(savedMap[folderName] || {}),
+        archived,
+      });
+      savedMap[folderName] = merged;
+      saveClientsConfigMap(savedMap);
+      res.json({ ok: true, client: merged });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   app.post("/reporting/clients", async (req, res) => {
     try {
       const body = (req.body || {}) as Partial<ClientReportingProfile> & {
@@ -1519,6 +1558,11 @@ async function main() {
   });
 
   app.post("/reporting/agency-billing", (req, res) => {
+    const rbac = canActiveProfileAccessModule("billing");
+    if (!rbac.allowed) {
+      res.status(403).json({ error: rbac.message });
+      return;
+    }
     try {
       const updated = saveAgencyBillingProfile(req.body || {});
       res.json({ ok: true, agency_billing: updated });
@@ -1530,6 +1574,11 @@ async function main() {
   });
 
   app.post("/reporting/clients/invoice", (req, res) => {
+    const rbac = canActiveProfileAccessModule("billing");
+    if (!rbac.allowed) {
+      res.status(403).json({ error: rbac.message });
+      return;
+    }
     if (forceDemoMode || !orchestrator) {
       const period = String((req.body as { period?: string })?.period || "2026-12");
       res.json({
@@ -1573,6 +1622,11 @@ async function main() {
   });
 
   app.get("/reporting/invoice/view", (req, res) => {
+    const rbac = canActiveProfileAccessModule("billing");
+    if (!rbac.allowed) {
+      res.status(403).send(rbac.message || "Accès facturation réservé au Dirigeant.");
+      return;
+    }
     if (String(req.query.demo || "") === "1" || forceDemoMode || !orchestrator) {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       res.send(getDemoInvoiceHtml());
@@ -2191,6 +2245,24 @@ async function main() {
     }
   });
 
+  app.post("/social-planner/clients/:folder/import-csv", (req, res) => {
+    try {
+      const { csv = "", defaultNetwork, defaultStatus } = (req.body || {}) as {
+        csv?: string;
+        defaultNetwork?: "Instagram" | "Facebook" | "LinkedIn" | "TikTok";
+        defaultStatus?: "Idée" | "Brouillon" | "À valider" | "Validé" | "Publié";
+      };
+      res.json(
+        importSocialPostsCsv(String(req.params.folder || ""), csv, {
+          defaultNetwork,
+          defaultStatus: defaultStatus || "Publié",
+        })
+      );
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   app.get("/social-planner/clients/:folder/export", (req, res) => {
     try {
       const { plan } = readSocialPlan(String(req.params.folder || ""));
@@ -2355,6 +2427,29 @@ async function main() {
     res.send(exportPressReportHtml(camp, store.contacts));
   });
 
+  app.get("/press/campaigns/:id/retro-html", (req, res) => {
+    const store = readPressStore();
+    const camp = store.campaigns.find((x) => x.id === req.params.id);
+    if (!camp) {
+      res.status(404).send("Campagne introuvable.");
+      return;
+    }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.send(exportRetroplanningHtml(camp));
+  });
+
+  app.get("/press/campaigns/:id/tracking-csv", (req, res) => {
+    const store = readPressStore();
+    const camp = store.campaigns.find((x) => x.id === req.params.id);
+    if (!camp) {
+      res.status(404).send("Campagne introuvable.");
+      return;
+    }
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="suivi_campagne_rp_${camp.id}.csv"`);
+    res.send(exportTrackingCsv(camp, store.contacts));
+  });
+
   app.get("/press/email/accounts", (_req, res) => {
     res.json({ accounts: getConfiguredPressEmailAccounts() });
   });
@@ -2367,6 +2462,8 @@ async function main() {
         mode = "draft",
         subjectTemplate = "",
         bodyTemplate = "",
+        emailConfig,
+        sendStage = "first",
         ccSecondaryEmails = true,
         markAsFollowup = false,
       } = (req.body || {}) as {
@@ -2375,6 +2472,8 @@ async function main() {
         mode?: PressEmailMode;
         subjectTemplate?: string;
         bodyTemplate?: string;
+        emailConfig?: PressEmailConfig;
+        sendStage?: "first" | "followup1" | "followup2";
         ccSecondaryEmails?: boolean;
         markAsFollowup?: boolean;
       };
@@ -2382,6 +2481,18 @@ async function main() {
       const validAccounts: PressEmailAccount[] = ["thefrenchmiller", "wearerockmetal", "yahoo"];
       const safeAccount: PressEmailAccount = validAccounts.includes(account) ? account : "thefrenchmiller";
       const safeMode: PressEmailMode = mode === "smtp" ? "smtp" : "draft";
+
+      if (safeMode === "smtp") {
+        const rbac = canActiveProfileUseTool("envoyer_email");
+        if (!rbac.allowed) {
+          res.status(403).json({
+            error:
+              rbac.message ||
+              "L'envoi SMTP direct est réservé au Dirigeant (ou sur dérogation). Utilisez le mode Brouillon IMAP.",
+          });
+          return;
+        }
+      }
 
       if (!subjectTemplate.trim() || !bodyTemplate.trim()) {
         res.status(400).json({ error: "Objet et corps de l'email requis." });
@@ -2406,6 +2517,8 @@ async function main() {
       const contactsById = new Map(store.contacts.map((c) => [c.id, c]));
       const logs: PressEmailLog[] = [];
       const statusUpdates: Record<string, PitchStatus> = {};
+      const trackingUpdates: Record<string, Partial<PressContactTracking>> = {};
+      const todayIso = new Date().toISOString().slice(0, 10);
       let sent = 0;
       let failed = 0;
       let skipped = 0;
@@ -2436,8 +2549,24 @@ async function main() {
         }
 
         const cc = ccSecondaryEmails && secondary.length > 0 ? secondary.join(", ") : undefined;
-        const subject = renderPressEmailTemplate(subjectTemplate, camp, contact);
-        const body = renderPressEmailTemplate(bodyTemplate, camp, contact);
+        let subject = renderPressEmailTemplate(subjectTemplate, camp, contact);
+        let body = renderPressEmailTemplate(bodyTemplate, camp, contact);
+        let html: string | undefined;
+
+        if (emailConfig && emailConfig.useHtmlMode) {
+          const built = buildPressEmailHtml(
+            {
+              ...emailConfig,
+              objetEmail: subjectTemplate || emailConfig.objetEmail,
+              pitchCorps: bodyTemplate || emailConfig.pitchCorps,
+            },
+            (s) => renderPressEmailTemplate(s, camp, contact),
+            camp.pressContactName || "Erwan Meunier — The French Miller | Agence Digitale Rock & Pro"
+          );
+          subject = built.subject;
+          body = built.text;
+          html = built.html;
+        }
 
         if (i > 0 && delayMs > 0) {
           await new Promise((r) => setTimeout(r, delayMs));
@@ -2452,6 +2581,7 @@ async function main() {
               ...(cc ? { cc } : {}),
               sujet: subject,
               corps: body,
+              ...(html ? { html } : {}),
             });
             detail = String(raw || "Brouillon créé dans Thunderbird (IMAP).").slice(0, 220);
             const cur = camp.pitchStatuses[contact.id];
@@ -2463,11 +2593,24 @@ async function main() {
               ...(cc ? { cc } : {}),
               sujet: subject,
               corps: body,
+              ...(html ? { html } : {}),
             });
             detail = String(raw || "Email envoyé via SMTP.").slice(0, 220);
             const cur = camp.pitchStatuses[contact.id];
-            statusUpdates[contact.id] =
-              markAsFollowup || cur === "Pitché" || cur === "Relancé" ? "Relancé" : "Pitché";
+            const effectiveStage =
+              sendStage === "followup2"
+                ? "followup2"
+                : sendStage === "followup1" || markAsFollowup || cur === "Pitché"
+                  ? "followup1"
+                  : "first";
+            statusUpdates[contact.id] = effectiveStage === "first" ? "Pitché" : "Relancé";
+            if (effectiveStage === "followup2") {
+              trackingUpdates[contact.id] = { status: "Relance 2 Effectuée", dateFollowup2: todayIso };
+            } else if (effectiveStage === "followup1") {
+              trackingUpdates[contact.id] = { status: "Relance 1 Effectuée", dateFollowup1: todayIso };
+            } else {
+              trackingUpdates[contact.id] = { status: "1er Mail Envoyé", dateFirstSent: todayIso };
+            }
           }
 
           if (/erreur|error|échec|manquant|blocage rgpd/i.test(detail) && !/envoyé avec succès|brouillon créé|\"ok\":\s*true/i.test(detail)) {
@@ -2519,10 +2662,124 @@ async function main() {
         }
       }
 
-      const nextStore = recordPressEmailBatch(camp.id, logs, statusUpdates);
+      const nextStore = recordPressEmailBatch(camp.id, logs, statusUpdates, trackingUpdates);
       res.json({ ok: failed === 0, sent, failed, skipped, results: logs, store: nextStore });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // --- Routes v2.3.0 : Comptes, Équipe, PIN & RBAC hors-ligne ---
+  app.get("/profiles", (_req, res) => {
+    res.json(listProfilesState());
+  });
+
+  app.post("/profiles/init-owner", (req, res) => {
+    try {
+      const result = initializeOwnerProfile(req.body || {});
+      orchestrator?.resetSessions();
+      resetLocalSession();
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/profiles/switch", (req, res) => {
+    try {
+      const { profileId = "", pin = "" } = (req.body || {}) as { profileId?: string; pin?: string };
+      const result = switchProfile(profileId, pin);
+      orchestrator?.resetSessions();
+      resetLocalSession();
+      res.json(result);
+    } catch (err) {
+      res.status(403).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/profiles/sub", (req, res) => {
+    try {
+      const { actorProfileId = "", actorPin = "", profile = {} } = (req.body || {}) as {
+        actorProfileId?: string;
+        actorPin?: string;
+        profile?: Record<string, unknown>;
+      };
+      const result = createSubProfile({ actorProfileId, actorPin, profile });
+      res.json(result);
+    } catch (err) {
+      res.status(403).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.patch("/profiles/:id/permissions", (req, res) => {
+    try {
+      const { actorProfileId = "", actorPin = "", patch = {} } = (req.body || {}) as {
+        actorProfileId?: string;
+        actorPin?: string;
+        patch?: Record<string, unknown>;
+      };
+      const result = updateSubProfilePermissions({
+        actorProfileId,
+        actorPin,
+        targetProfileId: req.params.id,
+        patch,
+      });
+      orchestrator?.resetSessions();
+      resetLocalSession();
+      res.json(result);
+    } catch (err) {
+      res.status(403).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.delete("/profiles/:id", (req, res) => {
+    try {
+      const { actorProfileId = "", actorPin = "" } = (req.body || {}) as {
+        actorProfileId?: string;
+        actorPin?: string;
+      };
+      const result = deleteSubProfile({
+        actorProfileId,
+        actorPin,
+        targetProfileId: req.params.id,
+      });
+      orchestrator?.resetSessions();
+      resetLocalSession();
+      res.json(result);
+    } catch (err) {
+      res.status(403).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.patch("/profiles/me", (req, res) => {
+    try {
+      const { profileId = "", pin = "", patch = {} } = (req.body || {}) as {
+        profileId?: string;
+        pin?: string;
+        patch?: Record<string, unknown>;
+      };
+      const result = updateOwnPersonalization({ profileId, pin, patch });
+      orchestrator?.resetSessions();
+      resetLocalSession();
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.patch("/profiles/brand", (req, res) => {
+    try {
+      const { actorProfileId = "", actorPin = "", brand = {} } = (req.body || {}) as {
+        actorProfileId?: string;
+        actorPin?: string;
+        brand?: Record<string, unknown>;
+      };
+      const result = updateOrganizationBrand({ actorProfileId, actorPin, brand });
+      orchestrator?.resetSessions();
+      resetLocalSession();
+      res.json(result);
+    } catch (err) {
+      res.status(403).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 

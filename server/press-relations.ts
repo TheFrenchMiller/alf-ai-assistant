@@ -2,6 +2,14 @@ import { randomUUID } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import os from "os";
 import { dirname, join, resolve } from "path";
+import {
+  buildDefaultEmailConfig,
+  buildDefaultRetroplanningBoard,
+  normalizeContactTracking,
+  type PressContactTracking,
+  type PressEmailConfig,
+  type RetroplanningBoard,
+} from "./press-studio.js";
 
 export const PRESS_CIRCLES = [
   "Presse Papier Specialisee",
@@ -185,7 +193,10 @@ export interface PressCampaign {
   pressContactEmail: string;
   pressContactPhone: string;
   milestones: PressMilestone[];
+  retroBoard: RetroplanningBoard;
   pitchStatuses: Record<string, PitchStatus>;
+  contactTracking: Record<string, PressContactTracking>;
+  emailConfig: PressEmailConfig;
   deliverables: PressDeliverable[];
   clippings: PressClipping[];
   emailLogs: PressEmailLog[];
@@ -335,22 +346,41 @@ function normalizeCampaign(raw: Partial<PressCampaign>): PressCampaign {
     ? (raw.type as PressCampaignType)
     : "musique";
   const targetDate = String(raw.targetDate || shiftDateIso("", 60));
+  const clientName = String(raw.clientName || "").trim();
+  const projectName = String(raw.projectName || "").trim();
+  const city = String(raw.city || "").trim();
+  const epkUrl = String(raw.epkUrl || "").trim();
+  const listeningUrl = String(raw.listeningUrl || "").trim();
+  const pressContactName =
+    String(raw.pressContactName || "").trim() ||
+    "Erwan Meunier — The French Miller | Agence Digitale Rock & Pro";
+
+  const rawTracking = raw.contactTracking || {};
+  const contactTracking: Record<string, PressContactTracking> = {};
+  for (const [k, v] of Object.entries(rawTracking)) {
+    contactTracking[k] = normalizeContactTracking(v);
+  }
+
   return {
     id: String(raw.id || "").trim() || `camp-${randomUUID().slice(0, 8)}`,
-    clientName: String(raw.clientName || "").trim(),
-    projectName: String(raw.projectName || "").trim(),
+    clientName,
+    projectName,
     type,
     targetDate,
-    city: String(raw.city || "").trim(),
-    epkUrl: String(raw.epkUrl || "").trim(),
-    listeningUrl: String(raw.listeningUrl || "").trim(),
-    pressContactName:
-      String(raw.pressContactName || "").trim() ||
-      "Erwan Meunier — The French Miller | Agence Digitale Rock & Pro",
+    city,
+    epkUrl,
+    listeningUrl,
+    pressContactName,
     pressContactEmail: String(raw.pressContactEmail || "").trim(),
     pressContactPhone: String(raw.pressContactPhone || "").trim(),
     milestones: Array.isArray(raw.milestones) ? raw.milestones : buildRetroplanning(targetDate, type),
+    retroBoard: raw.retroBoard || buildDefaultRetroplanningBoard(type, clientName, projectName, pressContactName),
     pitchStatuses: raw.pitchStatuses || {},
+    contactTracking,
+    emailConfig: {
+      ...buildDefaultEmailConfig({ type, clientName, projectName, targetDate, city, epkUrl, listeningUrl }),
+      ...(raw.emailConfig || {}),
+    },
     deliverables: Array.isArray(raw.deliverables) ? raw.deliverables : [],
     clippings: Array.isArray(raw.clippings) ? raw.clippings.map(normalizeClipping) : [],
     emailLogs: Array.isArray(raw.emailLogs) ? raw.emailLogs : [],
@@ -921,7 +951,8 @@ export function importPressContactsCsv(rawCsv: string): {
   const colContact = findCol("contact", "redacteur", "journaliste");
   const colEmail = findCol("email", "mail");
   const colPhone = findCol("telephone", "tel", "phone");
-  const colAddress = findCol("adresse postale", "adresse", "ville");
+  const colAddress = findCol("adresse postale", "adresse");
+  const colCity = findCol("ville region", "ville", "region");
   const colWeb = findCol("site web", "reseaux", "site", "url");
 
   const store = readPressStore();
@@ -949,6 +980,7 @@ export function importPressContactsCsv(rawCsv: string): {
     const email = colEmail >= 0 ? (r[colEmail] || "").trim() : "";
     const phone = colPhone >= 0 ? (r[colPhone] || "").trim() : "";
     const address = colAddress >= 0 ? (r[colAddress] || "").trim() : "";
+    const cityVal = colCity >= 0 ? (r[colCity] || "").trim() : "";
     const website = colWeb >= 0 ? (r[colWeb] || "").trim() : "";
 
     const key = normHeader(media || name);
@@ -966,6 +998,7 @@ export function importPressContactsCsv(rawCsv: string): {
         email: email || prev.email,
         phone: phone || prev.phone,
         address: address || prev.address,
+        city: cityVal || prev.city,
         website: website || prev.website,
         circle: category ? inferCircleFromCategory(category) : prev.circle,
         updatedAt: now,
@@ -980,6 +1013,7 @@ export function importPressContactsCsv(rawCsv: string): {
         email,
         phone,
         address,
+        city: cityVal,
         website,
         circle: inferCircleFromCategory(category),
         updatedAt: now,
@@ -1067,22 +1101,57 @@ export function upsertPressCampaign(input: Partial<PressCampaign>): { store: Pre
   const type = (["musique", "tournee", "festival", "corporate"].includes(String(input.type)) ? input.type : existing?.type || "musique") as PressCampaignType;
   const targetDate = input.targetDate !== undefined ? String(input.targetDate) : existing?.targetDate || shiftDateIso("", 60);
 
+  const resolvedClient = clientName || existing?.clientName || projectName;
+  const resolvedProject = projectName || existing?.projectName || clientName;
+  const resolvedCity = input.city !== undefined ? String(input.city).trim() : existing?.city || "";
+  const resolvedEpk = input.epkUrl !== undefined ? String(input.epkUrl).trim() : existing?.epkUrl || "";
+  const resolvedListen = input.listeningUrl !== undefined ? String(input.listeningUrl).trim() : existing?.listeningUrl || "";
+  const resolvedContactName =
+    input.pressContactName !== undefined
+      ? String(input.pressContactName).trim()
+      : existing?.pressContactName || "Erwan Meunier — The French Miller | Agence Digitale Rock & Pro";
+
+  const mergedTracking: Record<string, PressContactTracking> = { ...(existing?.contactTracking || {}) };
+  if (input.contactTracking) {
+    for (const [k, v] of Object.entries(input.contactTracking)) {
+      mergedTracking[k] = normalizeContactTracking({ ...(mergedTracking[k] || {}), ...v });
+    }
+  }
+
   const campaign: PressCampaign = {
     id,
-    clientName: clientName || existing?.clientName || projectName,
-    projectName: projectName || existing?.projectName || clientName,
+    clientName: resolvedClient,
+    projectName: resolvedProject,
     type,
     targetDate,
-    city: input.city !== undefined ? String(input.city).trim() : existing?.city || "",
-    epkUrl: input.epkUrl !== undefined ? String(input.epkUrl).trim() : existing?.epkUrl || "",
-    listeningUrl: input.listeningUrl !== undefined ? String(input.listeningUrl).trim() : existing?.listeningUrl || "",
-    pressContactName: input.pressContactName !== undefined ? String(input.pressContactName).trim() : existing?.pressContactName || "Erwan Meunier — The French Miller | Agence Digitale Rock & Pro",
+    city: resolvedCity,
+    epkUrl: resolvedEpk,
+    listeningUrl: resolvedListen,
+    pressContactName: resolvedContactName,
     pressContactEmail: input.pressContactEmail !== undefined ? String(input.pressContactEmail).trim() : existing?.pressContactEmail || "",
     pressContactPhone: input.pressContactPhone !== undefined ? String(input.pressContactPhone).trim() : existing?.pressContactPhone || "",
     milestones: Array.isArray(input.milestones)
       ? input.milestones
       : existing?.milestones || buildRetroplanning(targetDate, type),
+    retroBoard:
+      input.retroBoard ||
+      existing?.retroBoard ||
+      buildDefaultRetroplanningBoard(type, resolvedClient, resolvedProject, resolvedContactName),
     pitchStatuses: input.pitchStatuses || existing?.pitchStatuses || {},
+    contactTracking: mergedTracking,
+    emailConfig: {
+      ...buildDefaultEmailConfig({
+        type,
+        clientName: resolvedClient,
+        projectName: resolvedProject,
+        targetDate,
+        city: resolvedCity,
+        epkUrl: resolvedEpk,
+        listeningUrl: resolvedListen,
+      }),
+      ...(existing?.emailConfig || {}),
+      ...(input.emailConfig || {}),
+    },
     deliverables: Array.isArray(input.deliverables) ? input.deliverables : existing?.deliverables || [],
     clippings: Array.isArray(input.clippings)
       ? input.clippings.map(normalizeClipping)
@@ -1794,15 +1863,21 @@ export function getConfiguredPressEmailAccounts(): PressEmailAccountInfo[] {
 export function recordPressEmailBatch(
   campaignId: string,
   logs: PressEmailLog[],
-  statusUpdates: Record<string, PitchStatus>
+  statusUpdates: Record<string, PitchStatus>,
+  trackingUpdates: Record<string, Partial<PressContactTracking>> = {}
 ): PressStore {
   const store = readPressStore();
   const idx = store.campaigns.findIndex((c) => c.id === campaignId);
   if (idx < 0) throw new Error("Campagne RP introuvable.");
   const camp = store.campaigns[idx];
+  const nextTracking: Record<string, PressContactTracking> = { ...(camp.contactTracking || {}) };
+  for (const [cid, patch] of Object.entries(trackingUpdates)) {
+    nextTracking[cid] = normalizeContactTracking({ ...(nextTracking[cid] || {}), ...patch });
+  }
   const updated: PressCampaign = {
     ...camp,
     pitchStatuses: { ...camp.pitchStatuses, ...statusUpdates },
+    contactTracking: nextTracking,
     emailLogs: [...logs, ...(camp.emailLogs || [])].slice(0, 500),
     updatedAt: new Date().toISOString(),
   };

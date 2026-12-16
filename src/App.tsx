@@ -7,6 +7,7 @@ import CrmPanel from "./components/CrmPanel";
 import ReportingPanel from "./components/ReportingPanel";
 import ColabOffloadPanel from "./components/ColabOffloadPanel";
 import PressRelationsPanel from "./components/PressRelationsPanel";
+import TeamProfilesPanel from "./components/TeamProfilesPanel";
 import MemoryModal from "./components/MemoryModal";
 import {
   SETTINGS_TABS,
@@ -34,8 +35,9 @@ import {
   getHardwareTelemetry,
   getLlmConfig,
   setLlmConfig,
+  getProfilesStateApi,
 } from "./api";
-import type { HardwareTelemetry, LocalLlmProbeResult, ToolDefinition } from "./api";
+import type { AlfModuleId, HardwareTelemetry, LocalLlmProbeResult, ProfilesState, ToolDefinition } from "./api";
 import type {
   AgentState,
   AlfMode,
@@ -161,7 +163,30 @@ export default function App() {
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showMemoryModal, setShowMemoryModal] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("ia");
-  const [activeWorkspace, setActiveWorkspace] = useState<"chat" | "reporting" | "crm" | "press" | "colab">("chat");
+  const [activeWorkspace, setActiveWorkspace] = useState<"chat" | "reporting" | "crm" | "press" | "colab" | "accounts">("chat");
+  const [profilesState, setProfilesState] = useState<ProfilesState>({
+    initialized: false,
+    active_profile_id: null,
+    active_profile: null,
+    organization_brand: {
+      name: "",
+      tagline: "",
+      mission: "",
+      values: [],
+      editorial_guidelines: "",
+      forbidden_words: [],
+      updated_at: "",
+    },
+    profiles: [],
+    modules: [],
+  });
+
+  function canAccessModule(mod: AlfModuleId): boolean {
+    if (!profilesState.initialized || !profilesState.active_profile) return true;
+    if (profilesState.active_profile.role === "admin") return true;
+    const allowed = profilesState.active_profile.permissions?.allowed_modules || [];
+    return allowed.includes("*") || allowed.includes(mod);
+  }
   const [actionsExpanded, setActionsExpanded] = useState(false);
   const [pendingCsvBadge, setPendingCsvBadge] = useState(0);
   const [notifications, setNotifications] = useState<AlfNotification[]>([]);
@@ -247,7 +272,7 @@ export default function App() {
     getReportingClients()
       .then((res) => {
         const ready = (res.clients || []).filter(
-          (c) => c.pending_csv_count > 0 || c.billing_due
+          (c) => !c.archived && (c.pending_csv_count > 0 || c.billing_due)
         ).length;
         setPendingCsvBadge(ready);
       })
@@ -255,6 +280,10 @@ export default function App() {
 
     getHardwareTelemetry()
       .then((hw) => setHardwareInfo(hw))
+      .catch(() => {});
+
+    getProfilesStateApi()
+      .then((ps) => setProfilesState(ps))
       .catch(() => {});
 
     getLlmConfig()
@@ -888,7 +917,7 @@ export default function App() {
                 ⚙ Centre de Paramètres (6 onglets)
               </h3>
               <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-400/30">
-                Alf 2.2
+                Alf 2.3
               </span>
             </div>
 
@@ -1277,6 +1306,9 @@ export default function App() {
             newSignalsBadge={newSignalsBadge}
             onOpenPress={() => setActiveWorkspace("press")}
             onOpenColab={() => setActiveWorkspace("colab")}
+            onOpenAccounts={() => setActiveWorkspace("accounts")}
+            activeProfile={profilesState.active_profile}
+            canAccessModule={canAccessModule}
             onOpenMemory={handleOpenMemory}
             onOpenSettings={handleOpenSettings}
             hardwareBadge={hardwareBadge}
@@ -1293,7 +1325,7 @@ export default function App() {
                 getReportingClients()
                   .then((res) => {
                     const ready = (res.clients || []).filter(
-                      (cl) => cl.pending_csv_count > 0 || cl.billing_due
+                      (cl) => !cl.archived && (cl.pending_csv_count > 0 || cl.billing_due)
                     ).length;
                     setPendingCsvBadge(ready);
                   })
@@ -1328,6 +1360,20 @@ export default function App() {
                 setActiveMode(mode);
                 handleSend(prompt, mode);
               }}
+              onNotify={pushNotification}
+            />
+          ) : activeWorkspace === "accounts" ? (
+            <TeamProfilesPanel
+              profilesState={profilesState}
+              onStateChange={setProfilesState}
+              onProfileSwitched={(prof) => {
+                setConversationId(undefined);
+                setMessages([]);
+                if (prof.role !== "admin") {
+                  setActiveWorkspace("chat");
+                }
+              }}
+              onClose={() => setActiveWorkspace("chat")}
               onNotify={pushNotification}
             />
           ) : activeWorkspace === "colab" ? (

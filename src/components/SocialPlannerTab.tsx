@@ -1,9 +1,11 @@
-import { IconClose, IconPlus, IconSparkles } from "./Icons";
+import { IconClose, IconDownload, IconGlobe, IconPlus, IconSparkles } from "./Icons";
 import { useEffect, useState } from "react";
 import {
   deleteSocialPostApi,
   generateSocialPlanApi,
   getSocialPlanApi,
+  importSocialPostsCsvApi,
+  openExternalUrl,
   upsertSocialPostApi,
   type SocialNetwork,
   type SocialPlan,
@@ -50,6 +52,31 @@ export default function SocialPlannerTab({
   const [genCadence, setGenCadence] = useState(2);
   const [editing, setEditing] = useState<Partial<SocialPost> | null>(null);
   const [editErrors, setEditErrors] = useState<{ date?: string; hook?: string }>({});
+  const [importingCsv, setImportingCsv] = useState(false);
+
+  async function handleImportCsvFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setImportingCsv(true);
+    try {
+      const text = await file.text();
+      const res = await importSocialPostsCsvApi(clientFolderName, text, {
+        defaultNetwork: (filterNetwork as SocialNetwork) || undefined,
+        defaultStatus: "Publié",
+      });
+      setPlan(res.plan);
+      onNotify(
+        "Publications importées",
+        `${res.imported} publication(s) ajoutée(s) en cartes « Publié » (${res.skipped} doublon/ignoré).`,
+        "success"
+      );
+    } catch (err) {
+      onNotify("Erreur import CSV", err instanceof Error ? err.message : "Format CSV non reconnu.", "warning");
+    } finally {
+      setImportingCsv(false);
+    }
+  }
 
   function validateEditField(field: "date" | "hook", val: string) {
     const v = val.trim();
@@ -216,21 +243,35 @@ export default function SocialPlannerTab({
           >
             <span className="inline-flex items-center gap-1.5"><IconSparkles size={13} />Rédiger via Alf</span>
           </button>
+          <label
+            title="Importer des publications passées (Meta Business Suite IG/FB, TikTok, LinkedIn ou CSV Alf) pour créer des cartes « Publié »"
+            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-md border border-alf-accent/50 bg-alf-accent/10 text-alf-accent hover:bg-alf-accent/20 font-medium cursor-pointer"
+          >
+            {importingCsv ? "Import..." : "Importer CSV"}
+            <input
+              type="file"
+              accept=".csv,.tsv,.txt"
+              onChange={handleImportCsvFile}
+              className="hidden"
+            />
+          </label>
           <a
             href={`http://127.0.0.1:3001/social-planner/clients/${encodeURIComponent(clientFolderName)}/export?format=csv`}
             target="_blank"
             rel="noreferrer"
-            className="text-xs px-2 py-1.5 rounded-md border border-alf-border text-alf-muted hover:text-alf-text"
+            title="Télécharger ce planning au format tableur CSV (Excel / Google Sheets)"
+            className="inline-flex items-center gap-1 text-xs px-2 py-1.5 rounded-md border border-alf-border text-alf-muted hover:text-alf-text"
           >
-            CSV
+            <IconDownload size={12} />Exporter CSV
           </a>
           <a
             href={`http://127.0.0.1:3001/social-planner/clients/${encodeURIComponent(clientFolderName)}/export?format=md`}
             target="_blank"
             rel="noreferrer"
-            className="text-xs px-2 py-1.5 rounded-md border border-alf-border text-alf-muted hover:text-alf-text"
+            title="Télécharger ce planning au format Markdown (Notion / Google Docs)"
+            className="inline-flex items-center gap-1 text-xs px-2 py-1.5 rounded-md border border-alf-border text-alf-muted hover:text-alf-text"
           >
-            MD
+            <IconDownload size={12} />Exporter MD
           </a>
         </div>
       </div>
@@ -282,16 +323,20 @@ export default function SocialPlannerTab({
         <div className="text-xs text-alf-muted p-6 text-center">Chargement du planning…</div>
       ) : posts.length === 0 ? (
         <div className="p-8 rounded-xl border border-dashed border-alf-border text-center text-xs text-alf-muted">
-          Aucune publication dans le planning de <strong>{clientDisplayName}</strong>. Clique sur « + Générer planning » ou « + Publication ».
+          Aucune publication dans le planning de <strong>{clientDisplayName}</strong>. Clique sur « + Générer planning », « + Publication » ou « Importer CSV » (pour intégrer les publications passées Meta / Instagram / Facebook / TikTok / LinkedIn).
         </div>
       ) : view === "cards" ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {posts.map((p) => (
-            <button
+            <div
               key={p.id}
-              type="button"
               onClick={() => setEditing({ ...p })}
-              className="text-left p-3 rounded-xl border border-alf-border bg-alf-bg/60 hover:border-alf-accent transition-colors space-y-1.5"
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") setEditing({ ...p });
+              }}
+              className="text-left p-3 rounded-xl border border-alf-border bg-alf-bg/60 hover:border-alf-accent transition-colors space-y-1.5 cursor-pointer"
             >
               <div className="flex items-center justify-between gap-2 text-[11px] text-alf-muted">
                 <span>{p.date} · {p.time}</span>
@@ -302,10 +347,25 @@ export default function SocialPlannerTab({
               <div className="text-xs font-semibold text-alf-text line-clamp-2">
                 {p.hook || p.topic || "(sans titre)"}
               </div>
-              <div className="text-[11px] text-alf-muted">
-                {p.format} · {p.status}
+              {p.visualNotes && (
+                <div className="text-[10px] text-alf-muted/90 truncate">{p.visualNotes}</div>
+              )}
+              <div className="flex items-center justify-between gap-2 text-[11px] text-alf-muted pt-0.5">
+                <span>{p.format} · {p.status}</span>
+                {p.mediaRef && /^https?:\/\//i.test(p.mediaRef) && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void openExternalUrl(p.mediaRef);
+                    }}
+                    className="inline-flex items-center gap-1 text-[10px] text-alf-accent hover:underline"
+                  >
+                    <IconGlobe size={11} />Voir
+                  </button>
+                )}
               </div>
-            </button>
+            </div>
           ))}
         </div>
       ) : view === "kanban" ? (

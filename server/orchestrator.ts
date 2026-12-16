@@ -14,6 +14,10 @@ import {
   wrapExternalContent,
   logExternalTriggerAudit,
 } from "./security.js";
+import {
+  buildActiveProfilePromptContext,
+  canActiveProfileUseTool,
+} from "./profiles.js";
 import type {
   Action,
   AlfMode,
@@ -177,7 +181,11 @@ export class Orchestrator {
     }
 
     const memory = loadPersistentMemory();
-    const instruction = buildSystemInstruction(mode, memory);
+    const profileCtx = buildActiveProfilePromptContext();
+    const baseInstruction = buildSystemInstruction(mode, memory);
+    const instruction = profileCtx
+      ? `${baseInstruction}\n\n${profileCtx}`
+      : baseInstruction;
 
     const chat = this.ai.chats.create({
       model: "gemini-3.8-flash",
@@ -194,6 +202,10 @@ export class Orchestrator {
     };
     this.sessions.set(conversationId, session);
     return session;
+  }
+
+  resetSessions(): void {
+    this.sessions.clear();
   }
 
   /**
@@ -285,6 +297,21 @@ export class Orchestrator {
         for (const call of calls) {
           const callName = call.name || "";
           const callArgs = (call.args as Record<string, unknown>) || {};
+
+          // Garde-fou RBAC (hiérarchie Dirigeant / Responsable / Collaborateur)
+          const rbacCheck = canActiveProfileUseTool(callName);
+          if (!rbacCheck.allowed) {
+            turnResponses.push({
+              functionResponse: {
+                ...(call.id ? { id: call.id } : {}),
+                name: callName,
+                response: {
+                  error: rbacCheck.message || `Accès refusé pour l'outil ${callName}.`,
+                },
+              },
+            });
+            continue;
+          }
 
           if (TOOLS_REQUIRING_VALIDATION.has(callName)) {
             logExternalTriggerAudit(callName, externalSourcesSeen);

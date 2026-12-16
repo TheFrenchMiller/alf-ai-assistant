@@ -470,6 +470,7 @@ export interface ReportingClientItem {
   };
   reporting_dir: string;
   admin_dir: string;
+  archived?: boolean;
   reporting_dir_exists: boolean;
   pending_csv_count: number;
   pending_csv_files: string[];
@@ -503,6 +504,22 @@ export async function saveReportingClient(
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.error || `Erreur sauvegarde client (${res.status})`);
+  }
+  return data;
+}
+
+export async function setReportingClientArchivedApi(
+  folderName: string,
+  archived: boolean
+): Promise<{ ok: boolean; client: ReportingClientItem }> {
+  const res = await fetch(`${API_BASE}/reporting/clients/${encodeURIComponent(folderName)}/archive`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ archived }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `Erreur archivage client (${res.status})`);
   }
   return data;
 }
@@ -709,6 +726,23 @@ export async function deleteSocialPostApi(
     { method: "DELETE" }
   );
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Erreur suppression publication");
+  return res.json();
+}
+
+export async function importSocialPostsCsvApi(
+  clientFolderName: string,
+  csv: string,
+  opts?: { defaultNetwork?: SocialNetwork; defaultStatus?: SocialStatus }
+): Promise<{ plan: SocialPlan; imported: number; skipped: number; total: number }> {
+  const res = await fetch(
+    `${API_BASE}/social-planner/clients/${encodeURIComponent(clientFolderName)}/import-csv`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ csv, ...(opts || {}) }),
+    }
+  );
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Échec import CSV publications.");
   return res.json();
 }
 
@@ -969,6 +1003,93 @@ export interface PressReportData {
   nextStepsRecycle: string;
 }
 
+export const PRESS_PRIORITIES = ["P1 - Haute", "P2 - Moyenne", "P3 - Basse"] as const;
+export type PressPriority = (typeof PRESS_PRIORITIES)[number];
+
+export const PRESS_EMAILING_STATUSES = [
+  "Non contacté",
+  "1er Mail Envoyé",
+  "Relance 1 Effectuée",
+  "Relance 2 Effectuée",
+  "En Discussion",
+  "Retombée Confirmée",
+  "Refus / Sans suite",
+] as const;
+export type PressEmailingStatus = (typeof PRESS_EMAILING_STATUSES)[number];
+
+export const PRESS_COVERAGE_TYPES = [
+  "En attente",
+  "Chronique d'album",
+  "Interview",
+  "Passage Radio",
+  "Live Report",
+  "Partage Réseaux",
+  "Aucune",
+] as const;
+export type PressCoverageType = (typeof PRESS_COVERAGE_TYPES)[number];
+
+export interface PressContactTracking {
+  priority: PressPriority;
+  status: PressEmailingStatus;
+  dateFirstSent: string;
+  dateFollowup1: string;
+  dateFollowup2: string;
+  coverageType: PressCoverageType;
+  notes: string;
+}
+
+export interface RetroplanningPhase {
+  id: string;
+  title: string;
+  color: string;
+  actions: string[];
+  startCol: number;
+  endCol: number;
+  milestoneLabel: string;
+  milestoneCol: number;
+  done?: boolean;
+}
+
+export interface RetroplanningLegendItem {
+  id: string;
+  label: string;
+  color: string;
+}
+
+export interface RetroplanningBoard {
+  title: string;
+  subtitle: string;
+  agencyName: string;
+  agencySub: string;
+  agencyLogoUrl: string;
+  clientLogoUrl: string;
+  formatLabel: string;
+  durationLabel: string;
+  clientLabel: string;
+  ownerLabel: string;
+  columns: string[];
+  phases: RetroplanningPhase[];
+  legend: RetroplanningLegendItem[];
+  footerNote: string;
+}
+
+export interface PressEmailConfig {
+  useHtmlMode: boolean;
+  typeCampagne: string;
+  tag: string;
+  objetEmail: string;
+  titrePrincipal: string;
+  pitchCorps: string;
+  imagePrincipaleUrl: string;
+  bouton1Texte: string;
+  bouton1Url: string;
+  bouton2Texte: string;
+  bouton2Url: string;
+  encartTitre: string;
+  encartLignes: string;
+  galeriePhotosUrls: string;
+}
+
 export interface PressCampaign {
   id: string;
   clientName: string;
@@ -982,7 +1103,10 @@ export interface PressCampaign {
   pressContactEmail: string;
   pressContactPhone: string;
   milestones: PressMilestone[];
+  retroBoard: RetroplanningBoard;
   pitchStatuses: Record<string, PitchStatus>;
+  contactTracking: Record<string, PressContactTracking>;
+  emailConfig: PressEmailConfig;
   deliverables: PressDeliverable[];
   clippings: PressClipping[];
   emailLogs: PressEmailLog[];
@@ -1097,6 +1221,8 @@ export async function sendPressEmailBatchApi(
     mode: PressEmailMode;
     subjectTemplate: string;
     bodyTemplate: string;
+    emailConfig?: PressEmailConfig;
+    sendStage?: "first" | "followup1" | "followup2";
     ccSecondaryEmails?: boolean;
     markAsFollowup?: boolean;
   }
@@ -1114,5 +1240,199 @@ export async function sendPressEmailBatchApi(
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Échec de la salve d'emailing.");
+  return res.json();
+}
+
+// --- v2.3.0 : Comptes, Équipe, PIN & RBAC ---
+export type UserRole = "admin" | "manager" | "member";
+export type AlfModuleId = "reporting" | "crm" | "press" | "colab" | "billing" | "settings";
+
+export interface ProfileAiPersona {
+  writing_style: string;
+  formality: "tutoiement" | "vouvoiement" | "adaptatif";
+  detail_level: "concis" | "equilibre" | "detaille";
+  custom_instructions: string;
+  signature: string;
+}
+
+export interface RoleCapabilities {
+  manage_profiles: boolean;
+  manage_license: boolean;
+  manage_api_keys: boolean;
+  manage_mcp_servers: boolean;
+  access_billing_finance: boolean;
+  bypass_draft_only: boolean;
+}
+
+export interface PublicProfile {
+  id: string;
+  display_name: string;
+  initials: string;
+  organization: string;
+  job_title: string;
+  language: "fr" | "en";
+  tone: string;
+  avatar_path: string | null;
+  ai_persona: ProfileAiPersona;
+  role: UserRole;
+  role_label: string;
+  active: boolean;
+  has_pin: boolean;
+  memory_file: string;
+  capabilities: RoleCapabilities;
+  permissions: {
+    allowed_modules: string[];
+    denied_tools: string[];
+    granted_sensitive_tools: string[];
+    force_human_validation: boolean;
+  };
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OrganizationBrand {
+  name: string;
+  tagline: string;
+  mission: string;
+  values: string[];
+  editorial_guidelines: string;
+  forbidden_words: string[];
+  updated_at: string;
+}
+
+export interface ProfilesState {
+  initialized: boolean;
+  active_profile_id: string | null;
+  active_profile: PublicProfile | null;
+  organization_brand: OrganizationBrand;
+  profiles: PublicProfile[];
+  modules: Array<{ id: AlfModuleId; label: string; description: string; adminOnly?: boolean }>;
+}
+
+export async function getProfilesStateApi(): Promise<ProfilesState> {
+  const res = await fetch(`${API_BASE}/profiles`);
+  if (!res.ok) throw new Error("Impossible de charger les comptes.");
+  return res.json();
+}
+
+export async function initOwnerProfileApi(payload: {
+  display_name: string;
+  organization?: string;
+  job_title?: string;
+  pin: string;
+}): Promise<{ ok: boolean; profile: PublicProfile; state: ProfilesState }> {
+  const res = await fetch(`${API_BASE}/profiles/init-owner`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Initialisation impossible.");
+  return res.json();
+}
+
+export async function switchProfileApi(
+  profileId: string,
+  pin = ""
+): Promise<{ ok: boolean; profile: PublicProfile; state: ProfilesState }> {
+  const res = await fetch(`${API_BASE}/profiles/switch`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ profileId, pin }),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Bascule de compte refusée.");
+  return res.json();
+}
+
+export async function createSubProfileApi(payload: {
+  actorProfileId: string;
+  actorPin: string;
+  profile: {
+    display_name: string;
+    job_title?: string;
+    role: "manager" | "member";
+    pin?: string;
+    allowed_modules: string[];
+    granted_sensitive_tools?: string[];
+  };
+}): Promise<{ ok: boolean; profile: PublicProfile; state: ProfilesState }> {
+  const res = await fetch(`${API_BASE}/profiles/sub`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Création collaborateur refusée.");
+  return res.json();
+}
+
+export async function updateSubProfilePermissionsApi(
+  targetId: string,
+  payload: {
+    actorProfileId: string;
+    actorPin: string;
+    patch: {
+      display_name?: string;
+      job_title?: string;
+      role?: "manager" | "member";
+      active?: boolean;
+      pin?: string;
+      clear_pin?: boolean;
+      allowed_modules?: string[];
+      granted_sensitive_tools?: string[];
+    };
+  }
+): Promise<{ ok: boolean; profile: PublicProfile; state: ProfilesState }> {
+  const res = await fetch(`${API_BASE}/profiles/${encodeURIComponent(targetId)}/permissions`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Mise à jour des permissions refusée.");
+  return res.json();
+}
+
+export async function deleteSubProfileApi(
+  targetId: string,
+  actorProfileId: string,
+  actorPin: string
+): Promise<{ ok: boolean; state: ProfilesState }> {
+  const res = await fetch(`${API_BASE}/profiles/${encodeURIComponent(targetId)}`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ actorProfileId, actorPin }),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Suppression refusée.");
+  return res.json();
+}
+
+export async function updateOwnPersonalizationApi(payload: {
+  profileId: string;
+  pin?: string;
+  patch: {
+    display_name?: string;
+    job_title?: string;
+    new_pin?: string;
+    ai_persona?: Partial<ProfileAiPersona>;
+  };
+}): Promise<{ ok: boolean; profile: PublicProfile; state: ProfilesState }> {
+  const res = await fetch(`${API_BASE}/profiles/me`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Mise à jour du profil impossible.");
+  return res.json();
+}
+
+export async function updateOrganizationBrandApi(payload: {
+  actorProfileId: string;
+  actorPin: string;
+  brand: Partial<OrganizationBrand>;
+}): Promise<{ ok: boolean; organization_brand: OrganizationBrand; state: ProfilesState }> {
+  const res = await fetch(`${API_BASE}/profiles/brand`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Mise à jour de la charte refusée.");
   return res.json();
 }

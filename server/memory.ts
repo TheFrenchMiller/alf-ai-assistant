@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import os from "os";
 import { dirname, resolve } from "path";
 import type { ToolDefinition } from "./types.js";
+import { getActiveMemoryFileName } from "./profiles.js";
 
 export type MemoryCategory = "journal" | "directives" | "ecosysteme" | "jalons";
 
@@ -49,6 +50,20 @@ export function formatFrenchDate(date: Date): string {
  * 4. Repli propre dans %APPDATA%/Alf/MEMOIRE_ALF.md (installations autonomes)
  */
 export function resolveMemoryPath(): string {
+  const activeFile = getActiveMemoryFileName();
+  // Pour un collaborateur (fichier dédié MEMOIRE_prof_*.md), on isole sa mémoire dans %APPDATA%/Alf/memories/
+  if (activeFile !== "MEMOIRE_ALF.md") {
+    const appData =
+      process.env.APPDATA || resolve(os.homedir(), "AppData", "Roaming");
+    const memDir = resolve(appData, "Alf", "memories");
+    try {
+      mkdirSync(memDir, { recursive: true });
+    } catch {
+      // ignore
+    }
+    return resolve(memDir, activeFile);
+  }
+
   const candidates = [
     process.env.ALF_MEMORY_PATH ? resolve(process.env.ALF_MEMORY_PATH) : "",
     resolve(process.cwd(), "MEMOIRE_ALF.md"),
