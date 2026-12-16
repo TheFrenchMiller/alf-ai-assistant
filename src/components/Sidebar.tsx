@@ -1,4 +1,4 @@
-import { IconBuilding, IconChat, IconClose, IconCpu, IconEdit, IconPlus, IconTarget } from "./Icons";
+import { IconBuilding, IconChat, IconClose, IconCpu, IconEdit, IconMegaphone, IconPlus, IconTarget } from "./Icons";
 import { useEffect, useState } from "react";
 import type { Domain } from "../types";
 import type { ToolDefinition } from "../api";
@@ -19,12 +19,13 @@ interface SidebarProps {
   onModeChange: (mode: AlfMode) => void;
   isDemoMode: boolean;
   onToggleDemo: () => void;
-  activeWorkspace?: "chat" | "reporting" | "crm" | "colab";
-  onSelectWorkspace?: (ws: "chat" | "reporting" | "crm" | "colab") => void;
+  activeWorkspace?: "chat" | "reporting" | "crm" | "press" | "colab";
+  onSelectWorkspace?: (ws: "chat" | "reporting" | "crm" | "press" | "colab") => void;
   onOpenReporting: () => void;
   pendingCsvBadge: number;
   onOpenCrm: () => void;
   newSignalsBadge: number;
+  onOpenPress?: () => void;
   onOpenColab: () => void;
   onOpenMemory: () => void;
   onOpenSettings: () => void;
@@ -66,6 +67,7 @@ export default function Sidebar({
   pendingCsvBadge,
   onOpenCrm,
   newSignalsBadge,
+  onOpenPress,
   onOpenColab,
   onOpenMemory,
   onOpenSettings,
@@ -451,6 +453,28 @@ export default function Sidebar({
                 {newSignalsBadge}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => (onOpenPress ? onOpenPress() : onSelectWorkspace?.("press"))}
+            className={`w-full text-left text-xs px-3 py-2 rounded-lg border transition-colors flex items-center justify-between gap-2 ${
+              activeWorkspace === "press"
+                ? "border-alf-accent bg-alf-accent/15 text-alf-text font-semibold"
+                : "border-alf-border bg-alf-surface/50 text-alf-text hover:border-alf-accent/60"
+            }`}
+          >
+            <div className="min-w-0 flex items-center gap-2.5">
+              <IconMegaphone size={15} className={activeWorkspace === "press" ? "text-alf-accent shrink-0" : "text-alf-muted shrink-0"} />
+              <div className="min-w-0 flex flex-col">
+                <span className="truncate font-medium">
+                  {lang === "en" ? "Press Relations" : "Relations Presse"}
+                </span>
+                <span className="truncate text-[11px] text-alf-muted leading-tight mt-0.5">
+                  {lang === "en" ? "Campaigns · Press DB · EPK" : "Campagnes · Fichier · EPK"}
+                </span>
+              </div>
+            </div>
           </button>
 
           <button

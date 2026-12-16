@@ -1,9 +1,12 @@
+import { randomUUID } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import os from "os";
 import { dirname, join, resolve } from "path";
 import { probeLocalLlmServer } from "./local-llm.js";
 
-export interface ProspectionConfig {
+export interface ProspectionProfile {
+  id: string;
+  name: string;
   mainSector: string;
   geoZone: string;
   targetAudience: string;
@@ -11,6 +14,13 @@ export interface ProspectionConfig {
   approachAngle: string;
   keywords: string;
   updatedAt: string;
+}
+
+export type ProspectionConfig = ProspectionProfile;
+
+export interface ProspectionStore {
+  activeProfileId: string;
+  profiles: ProspectionProfile[];
 }
 
 export interface ProspectSocialLinks {
@@ -31,44 +41,130 @@ function getLinksPath(): string {
   return join(getDataDir(), "prospect-links.json");
 }
 
-function defaultConfig(): ProspectionConfig {
+function makeDefaultProfile(overrides: Partial<ProspectionProfile> = {}): ProspectionProfile {
   return {
-    mainSector: "",
-    geoZone: "",
-    targetAudience: "",
-    mainOffer: "",
-    approachAngle: "Direct, concret, orienté valeur sans jargon commercial.",
-    keywords: "",
-    updatedAt: new Date().toISOString(),
+    id: overrides.id || "default",
+    name: overrides.name || "Profil principal",
+    mainSector: overrides.mainSector || "",
+    geoZone: overrides.geoZone || "",
+    targetAudience: overrides.targetAudience || "",
+    mainOffer: overrides.mainOffer || "",
+    approachAngle:
+      overrides.approachAngle || "Direct, concret, orienté valeur sans jargon commercial.",
+    keywords: overrides.keywords || "",
+    updatedAt: overrides.updatedAt || new Date().toISOString(),
   };
 }
 
-export function readProspectionConfig(): ProspectionConfig {
+function saveStore(store: ProspectionStore): ProspectionStore {
   const p = getConfigPath();
-  if (!existsSync(p)) return defaultConfig();
+  mkdirSync(dirname(p), { recursive: true });
+  writeFileSync(p, JSON.stringify(store, null, 2) + "\n", "utf-8");
+  return store;
+}
+
+export function readProspectionStore(): ProspectionStore {
+  const p = getConfigPath();
+  if (!existsSync(p)) {
+    const def = makeDefaultProfile();
+    return { activeProfileId: def.id, profiles: [def] };
+  }
   try {
-    const parsed = JSON.parse(readFileSync(p, "utf-8")) as Partial<ProspectionConfig>;
-    return { ...defaultConfig(), ...parsed };
+    const parsed = JSON.parse(readFileSync(p, "utf-8")) as Record<string, unknown>;
+    if (Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
+      const profiles = parsed.profiles.map((item, idx) =>
+        makeDefaultProfile({
+          ...(item as Partial<ProspectionProfile>),
+          id: String((item as Partial<ProspectionProfile>).id || `profile-${idx + 1}`),
+          name: String((item as Partial<ProspectionProfile>).name || `Profil ${idx + 1}`),
+        })
+      );
+      const activeId =
+        typeof parsed.activeProfileId === "string" &&
+        profiles.some((x) => x.id === parsed.activeProfileId)
+          ? parsed.activeProfileId
+          : profiles[0].id;
+      return { activeProfileId: activeId, profiles };
+    }
+    // Rétrocompatibilité : ancien format mono-profil
+    const migrated = makeDefaultProfile(parsed as Partial<ProspectionProfile>);
+    return { activeProfileId: migrated.id, profiles: [migrated] };
   } catch {
-    return defaultConfig();
+    const def = makeDefaultProfile();
+    return { activeProfileId: def.id, profiles: [def] };
   }
 }
 
-export function writeProspectionConfig(patch: Partial<ProspectionConfig>): ProspectionConfig {
-  const next: ProspectionConfig = {
-    ...readProspectionConfig(),
-    ...(patch.mainSector !== undefined ? { mainSector: String(patch.mainSector) } : {}),
-    ...(patch.geoZone !== undefined ? { geoZone: String(patch.geoZone) } : {}),
-    ...(patch.targetAudience !== undefined ? { targetAudience: String(patch.targetAudience) } : {}),
-    ...(patch.mainOffer !== undefined ? { mainOffer: String(patch.mainOffer) } : {}),
-    ...(patch.approachAngle !== undefined ? { approachAngle: String(patch.approachAngle) } : {}),
-    ...(patch.keywords !== undefined ? { keywords: String(patch.keywords) } : {}),
+export function readProspectionConfig(): ProspectionProfile {
+  const store = readProspectionStore();
+  return store.profiles.find((p) => p.id === store.activeProfileId) || store.profiles[0];
+}
+
+export function upsertProspectionProfile(
+  patch: Partial<ProspectionProfile>
+): { config: ProspectionProfile; activeProfileId: string; profiles: ProspectionProfile[] } {
+  const store = readProspectionStore();
+  const id = String(patch.id || "").trim() || `prof-${randomUUID().slice(0, 8)}`;
+  const idx = store.profiles.findIndex((p) => p.id === id);
+  const existing = idx >= 0 ? store.profiles[idx] : makeDefaultProfile({ id, name: "Nouveau profil" });
+
+  const nextProfile: ProspectionProfile = {
+    ...existing,
+    id,
+    name: patch.name !== undefined && String(patch.name).trim()
+      ? String(patch.name).trim()
+      : existing.name,
+    mainSector: patch.mainSector !== undefined ? String(patch.mainSector) : existing.mainSector,
+    geoZone: patch.geoZone !== undefined ? String(patch.geoZone) : existing.geoZone,
+    targetAudience:
+      patch.targetAudience !== undefined ? String(patch.targetAudience) : existing.targetAudience,
+    mainOffer: patch.mainOffer !== undefined ? String(patch.mainOffer) : existing.mainOffer,
+    approachAngle:
+      patch.approachAngle !== undefined ? String(patch.approachAngle) : existing.approachAngle,
+    keywords: patch.keywords !== undefined ? String(patch.keywords) : existing.keywords,
     updatedAt: new Date().toISOString(),
   };
-  const p = getConfigPath();
-  mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, JSON.stringify(next, null, 2) + "\n", "utf-8");
-  return next;
+
+  const profiles = [...store.profiles];
+  if (idx >= 0) {
+    profiles[idx] = nextProfile;
+  } else {
+    profiles.push(nextProfile);
+  }
+  const saved = saveStore({ activeProfileId: nextProfile.id, profiles });
+  return { config: nextProfile, activeProfileId: saved.activeProfileId, profiles: saved.profiles };
+}
+
+export function setActiveProspectionProfile(
+  id: string
+): { config: ProspectionProfile; activeProfileId: string; profiles: ProspectionProfile[] } {
+  const store = readProspectionStore();
+  const found = store.profiles.find((p) => p.id === id);
+  if (!found) throw new Error(`Profil de prospection introuvable : ${id}`);
+  const saved = saveStore({ activeProfileId: found.id, profiles: store.profiles });
+  return { config: found, activeProfileId: saved.activeProfileId, profiles: saved.profiles };
+}
+
+export function deleteProspectionProfile(
+  id: string
+): { config: ProspectionProfile; activeProfileId: string; profiles: ProspectionProfile[] } {
+  const store = readProspectionStore();
+  if (store.profiles.length <= 1) {
+    throw new Error("Impossible de supprimer le dernier profil de prospection.");
+  }
+  const profiles = store.profiles.filter((p) => p.id !== id);
+  if (profiles.length === store.profiles.length) {
+    throw new Error(`Profil introuvable : ${id}`);
+  }
+  const activeProfileId =
+    store.activeProfileId === id ? profiles[0].id : store.activeProfileId;
+  const saved = saveStore({ activeProfileId, profiles });
+  const config = saved.profiles.find((p) => p.id === saved.activeProfileId) || saved.profiles[0];
+  return { config, activeProfileId: saved.activeProfileId, profiles: saved.profiles };
+}
+
+export function writeProspectionConfig(patch: Partial<ProspectionProfile>): ProspectionProfile {
+  return upsertProspectionProfile(patch).config;
 }
 
 export function normalizeSocialUrl(raw: string | undefined, platform: "instagram" | "facebook"): string {
@@ -110,7 +206,7 @@ export function upsertProspectLinks(
 }
 
 export async function analyzeTargetsWithLocalLlm(
-  configInput?: Partial<ProspectionConfig>
+  configInput?: Partial<ProspectionProfile>
 ): Promise<{
   ok: boolean;
   provider?: string;
@@ -149,6 +245,7 @@ export async function analyzeTargetsWithLocalLlm(
   const model = found.models[0];
   const prompt = [
     "Tu es un consultant senior en prospection B2B et stratégie d'acquisition.",
+    `Profil de prospection : ${cfg.name || "Profil principal"}`,
     "Analyse les paramètres suivants et donne des recommandations concrètes, structurées et directement actionnables en français (concises, bullet points) :",
     `- Secteur d'activité principal : ${sector}`,
     `- Zone géographique : ${cfg.geoZone || "France"}`,

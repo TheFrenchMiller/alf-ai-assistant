@@ -1,13 +1,13 @@
-# ⚡ Alf 2.2.1 — Local-First Autonomous AI Agent & Extensible MCP Desktop Platform
+# ⚡ Alf 2.2.2 — Local-First Autonomous AI Agent & Extensible MCP Desktop Platform
 
-![Version](https://img.shields.io/badge/version-2.2.1-712882.svg?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-2.2.2-712882.svg?style=for-the-badge)
 ![Stack](https://img.shields.io/badge/Tauri%20v2%20%7C%20Rust%20%7C%20React%2019-24C8D8.svg?style=for-the-badge)
 ![Protocol](https://img.shields.io/badge/MCP-8%20Core%20Servers%20%2B%20Auto%20Plugins-22C55E.svg?style=for-the-badge)
 ![Hardware](https://img.shields.io/badge/Edge%20AI-Local%20GPU%20%26%20Colab%20Ready-DC2626.svg?style=for-the-badge)
 ![QA](https://img.shields.io/badge/Tests-6%2F6%20Playwright%20%C2%B7%2011%2F11%20Security-10B981.svg?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=for-the-badge)
 
-> **Alf 2.2.1** is a **local-first, extensible, multimodal, voice-enabled autonomous desktop AI agent** (**8 Core MCP servers · auto-loaded external plugin architecture · custom AI personas · native light/dark mode · Bilingual FR/EN Studio UI**) engineered for **100% on-device offline AI inference**.
+> **Alf 2.2.2** is a **local-first, extensible, multimodal, voice-enabled autonomous desktop AI agent** (**8 Core MCP servers · auto-loaded external plugin architecture · custom AI personas · native light/dark mode · Bilingual FR/EN Studio UI**) engineered for **100% on-device offline AI inference**.
 >
 > 🌐 **Official page & Pro Packs:** https://alf.thefrenchmiller.com  
 > 👉 **[Download Windows x64 Standalone Installer](https://github.com/TheFrenchMiller/alf-ai-assistant/releases)** — launches out of the box in **Demo Mode** with **zero API key required**!
@@ -72,7 +72,12 @@ flowchart TB
 
 ---
 
-## ✨ Key Features (v2.2.1)
+## ✨ Key Features (v2.2.2)
+
+### 🆕 What's New in v2.2.2
+- **Dedicated Press Relations Workspace (`Relations Presse`):** Full-screen sidebar workspace built around factual PR standards (5W, zero empty superlatives, zero heavy attachments) with **Music Release / Tour / Corporate** campaigns, automatic retroplannings (J-120 to J+30), a **shared 3-circle press contact database** (Local / Specialized / National), ready-to-use **Press Release, EPK / One Sheet, 3rd-person Bio & short Pitch templates**, a built-in deterministic quality audit (/100), **Tear Sheets** tracking, and Markdown report export.
+- **Multi-Profile Prospection Presets:** Save, switch, and delete multiple outreach profiles inside **Pilotage Prospection → Paramètres & Cibles** (each with its own main sector, geography, ideal target, offer, angle, and Local AI analysis).
+- **Automatic IMAP Status Sync:** Opening **Pilotage Prospection** now runs a silent IMAP sync that automatically updates sent emails (including direct sends from `NEW` or `DRAFTED` → `SENT`) and detects prospect replies.
 
 ### 🆕 What's New in v2.2.1
 - **Unified Design System (Dark & Light WCAG AA):** Semantic CSS variables across all screens, high-contrast orange CTA (`#EA580C`), 16px SVG icon set replacing UI emojis, keyboard `:focus-visible`, and `prefers-reduced-motion` support.

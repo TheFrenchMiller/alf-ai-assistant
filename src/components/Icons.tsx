@@ -142,3 +142,10 @@ export const IconReceipt = (p: IconProps) => (
     <path d="M8 7h8M8 11h8M8 15h5" />
   </Base>
 );
+
+export const IconMegaphone = (p: IconProps) => (
+  <Base {...p}>
+    <path d="m3 11 18-5v12L3 13v-2Z" />
+    <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+  </Base>
+);

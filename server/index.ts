@@ -1,4 +1,5 @@
-import { analyzeTargetsWithLocalLlm, readProspectLinks, readProspectionConfig, upsertProspectLinks, writeProspectionConfig } from "./prospection-config.js";
+import { auditPressText, deletePressCampaign, deletePressContact, exportPressReportMarkdown, generateCampaignDeliverable, readPressStore, upsertPressCampaign, upsertPressContact } from "./press-relations.js";
+import { analyzeTargetsWithLocalLlm, deleteProspectionProfile, readProspectLinks, readProspectionConfig, readProspectionStore, setActiveProspectionProfile, upsertProspectLinks, upsertProspectionProfile } from "./prospection-config.js";
 import { deleteSocialPost, exportSocialCsv, exportSocialMarkdown, generateSocialPlanBatch, readSocialPlan, upsertSocialPost } from "./social-planner.js";
 import express from "express";
 import cors from "cors";
@@ -2211,13 +2212,37 @@ async function main() {
 
   // --- Paramètres de prospection, liens sociaux & analyse IA locale ---
   app.get("/crm/prospection-config", (_req, res) => {
-    res.json({ config: readProspectionConfig() });
+    const store = readProspectionStore();
+    res.json({
+      config: readProspectionConfig(),
+      activeProfileId: store.activeProfileId,
+      profiles: store.profiles,
+    });
   });
 
   app.put("/crm/prospection-config", (req, res) => {
     try {
-      const config = writeProspectionConfig(req.body || {});
-      res.json({ ok: true, config });
+      const result = upsertProspectionProfile(req.body || {});
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/crm/prospection-config/active", (req, res) => {
+    try {
+      const id = String((req.body as { id?: string })?.id || "").trim();
+      const result = setActiveProspectionProfile(id);
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.delete("/crm/prospection-config/:id", (req, res) => {
+    try {
+      const result = deleteProspectionProfile(req.params.id);
+      res.json({ ok: true, ...result });
     } catch (err) {
       res.status(400).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
     }
@@ -2239,6 +2264,68 @@ async function main() {
     } catch (err) {
       res.status(400).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
     }
+  });
+
+
+  // --- Routes Relations Presse (campagnes, base presse partagée, templates TFM, audit, Tear Sheets) ---
+  app.get("/press/store", (_req, res) => {
+    res.json(readPressStore());
+  });
+
+  app.post("/press/contacts", (req, res) => {
+    try {
+      res.json(upsertPressContact(req.body || {}));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.delete("/press/contacts/:id", (req, res) => {
+    res.json(deletePressContact(req.params.id));
+  });
+
+  app.post("/press/campaigns", (req, res) => {
+    try {
+      res.json(upsertPressCampaign(req.body || {}));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.delete("/press/campaigns/:id", (req, res) => {
+    res.json(deletePressCampaign(req.params.id));
+  });
+
+  app.post("/press/campaigns/:id/deliverables", (req, res) => {
+    try {
+      const { kind = "communique", templateType } = (req.body || {}) as {
+        kind?: "communique" | "epk" | "bio" | "pitch";
+        templateType?: "musique" | "tournee" | "corporate";
+      };
+      res.json(generateCampaignDeliverable(req.params.id, kind, templateType));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/press/audit", (req, res) => {
+    const { text = "", kind = "communique" } = (req.body || {}) as {
+      text?: string;
+      kind?: "communique" | "epk" | "bio" | "pitch";
+    };
+    res.json(auditPressText(text, kind));
+  });
+
+  app.get("/press/campaigns/:id/export", (req, res) => {
+    const store = readPressStore();
+    const camp = store.campaigns.find((x) => x.id === req.params.id);
+    if (!camp) {
+      res.status(404).send("Campagne introuvable.");
+      return;
+    }
+    res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="bilan_rp_${camp.id}.md"`);
+    res.send(exportPressReportMarkdown(camp, store.contacts));
   });
 
   const server = app.listen(PORT, "127.0.0.1", () => {

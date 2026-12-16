@@ -6,6 +6,7 @@ import ActionPanel from "./components/ActionPanel";
 import CrmPanel from "./components/CrmPanel";
 import ReportingPanel from "./components/ReportingPanel";
 import ColabOffloadPanel from "./components/ColabOffloadPanel";
+import PressRelationsPanel from "./components/PressRelationsPanel";
 import MemoryModal from "./components/MemoryModal";
 import {
   SETTINGS_TABS,
@@ -160,7 +161,7 @@ export default function App() {
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showMemoryModal, setShowMemoryModal] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("ia");
-  const [activeWorkspace, setActiveWorkspace] = useState<"chat" | "reporting" | "crm" | "colab">("chat");
+  const [activeWorkspace, setActiveWorkspace] = useState<"chat" | "reporting" | "crm" | "press" | "colab">("chat");
   const [actionsExpanded, setActionsExpanded] = useState(false);
   const [pendingCsvBadge, setPendingCsvBadge] = useState(0);
   const [notifications, setNotifications] = useState<AlfNotification[]>([]);
@@ -1274,6 +1275,7 @@ export default function App() {
             pendingCsvBadge={pendingCsvBadge}
             onOpenCrm={() => setActiveWorkspace("crm")}
             newSignalsBadge={newSignalsBadge}
+            onOpenPress={() => setActiveWorkspace("press")}
             onOpenColab={() => setActiveWorkspace("colab")}
             onOpenMemory={handleOpenMemory}
             onOpenSettings={handleOpenSettings}
@@ -1314,6 +1316,16 @@ export default function App() {
               }}
               onAskAlf={(prompt, mode) => {
                 setActiveWorkspace("chat");
+                handleSend(prompt, mode);
+              }}
+              onNotify={pushNotification}
+            />
+          ) : activeWorkspace === "press" ? (
+            <PressRelationsPanel
+              onClose={() => setActiveWorkspace("chat")}
+              onAskAlf={(prompt, mode) => {
+                setActiveWorkspace("chat");
+                setActiveMode(mode);
                 handleSend(prompt, mode);
               }}
               onNotify={pushNotification}

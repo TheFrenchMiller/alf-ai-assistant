@@ -1,4 +1,4 @@
-import { IconEdit, IconFacebook, IconGlobe, IconInstagram, IconSettings, IconSparkles, IconTarget } from "./Icons";
+import { IconEdit, IconFacebook, IconGlobe, IconInstagram, IconPlus, IconRefresh, IconSettings, IconSparkles, IconTarget } from "./Icons";
 import { useEffect, useState } from "react";
 import {
   dismissRadarSignal,
@@ -9,7 +9,9 @@ import {
   getProspectionConfigApi,
   getProspectLinksApi,
   openExternalUrl,
+  deleteProspectionProfileApi,
   saveProspectionConfigApi,
+  selectActiveProspectionProfileApi,
   saveProspectLinksApi,
   type ProspectionConfig,
   type ProspectSocialLinks,
@@ -86,7 +88,10 @@ export default function CrmPanel({
     setEpErrors((prev) => ({ ...prev, [field]: msg }));
     return !msg;
   }
+  const [pProfiles, setPProfiles] = useState<ProspectionConfig[]>([]);
   const [pConfig, setPConfig] = useState<ProspectionConfig>({
+    id: "default",
+    name: "Profil principal",
     mainSector: "",
     geoZone: "",
     targetAudience: "",
@@ -151,7 +156,7 @@ export default function CrmPanel({
       setData(crmRes);
       setSignals(sigRes.signals || []);
       setRadarStatus(statusRes);
-      getProspectionConfigApi().then((r) => setPConfig(r.config)).catch(() => {});
+      getProspectionConfigApi().then((r) => { setPConfig(r.config); setPProfiles(r.profiles || [r.config]); }).catch(() => {});
       getProspectLinksApi().then((r) => setProspectLinks(r.links || {})).catch(() => {});
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -193,7 +198,30 @@ export default function CrmPanel({
   }
 
   useEffect(() => {
-    loadOverview();
+    let cancelled = false;
+    (async () => {
+      await loadOverview();
+      if (cancelled) return;
+      try {
+        const res = await syncCrmImap("thefrenchmiller", 30);
+        if (cancelled) return;
+        const sentCount = res.sent_detected?.length || 0;
+        const replyCount = res.replies_detected?.length || 0;
+        if (sentCount > 0 || replyCount > 0) {
+          await loadOverview();
+          onNotify(
+            "Statuts prospects mis à jour",
+            `${sentCount} envoi(s) et ${replyCount} réponse(s) détecté(s) automatiquement.`,
+            "success"
+          );
+        }
+      } catch {
+        // Silencieux si IMAP non configuré ou hors-ligne
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function handleSyncImap() {
@@ -388,11 +416,51 @@ export default function CrmPanel({
     try {
       const res = await saveProspectionConfigApi(pConfig);
       setPConfig(res.config);
-      onNotify("Paramètres enregistrés", "Secteur et critères de prospection sauvegardés.", "success");
+      if (Array.isArray(res.profiles)) setPProfiles(res.profiles);
+      onNotify("Profil enregistré", `"${res.config.name}" sauvegardé et activé.`, "success");
     } catch (err) {
       onNotify("Erreur", err instanceof Error ? err.message : "Sauvegarde impossible.", "warning");
     } finally {
       setSavingConfig(false);
+    }
+  }
+
+  async function handleSelectProspectionProfile(id: string) {
+    try {
+      const res = await selectActiveProspectionProfileApi(id);
+      setPConfig(res.config);
+      setPProfiles(res.profiles);
+      setAiAnalysis(null);
+    } catch (err) {
+      onNotify("Erreur", err instanceof Error ? err.message : "Changement impossible.", "warning");
+    }
+  }
+
+  function handleNewProspectionProfile() {
+    setPConfig({
+      id: "",
+      name: `Profil ${pProfiles.length + 1}`,
+      mainSector: "",
+      geoZone: "",
+      targetAudience: "",
+      mainOffer: "",
+      approachAngle: "Direct, concret, orienté valeur sans jargon commercial.",
+      keywords: "",
+      updatedAt: "",
+    });
+    setAiAnalysis(null);
+  }
+
+  async function handleDeleteProspectionProfile() {
+    if (!pConfig.id || pProfiles.length <= 1) return;
+    try {
+      const res = await deleteProspectionProfileApi(pConfig.id);
+      setPConfig(res.config);
+      setPProfiles(res.profiles);
+      setAiAnalysis(null);
+      onNotify("Profil supprimé", `Retour sur "${res.config.name}".`, "info");
+    } catch (err) {
+      onNotify("Erreur", err instanceof Error ? err.message : "Suppression impossible.", "warning");
     }
   }
 
@@ -449,9 +517,9 @@ export default function CrmPanel({
               type="button"
               onClick={handleSyncImap}
               disabled={syncing}
-              className="px-3 py-1.5 text-xs rounded border border-emerald-600/50 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-900/40 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent disabled:opacity-50 transition-colors"
             >
-              {syncing ? "Sync IMAP..." : "🔄 Sync IMAP"}
+              {syncing ? "Sync IMAP..." : <><IconRefresh size={13} />Sync IMAP</>}
             </button>
             <button
               type="button"
@@ -1390,9 +1458,51 @@ export default function CrmPanel({
                     Paramètres de prospection & secteur d'activité
                   </h3>
                   <p className="text-[11px] text-alf-muted mt-0.5">
-                    Adapte la prospection à ton métier. Ces paramètres servent à l'analyse IA locale et à tes brouillons.
+                    Enregistre plusieurs profils selon tes offres ou activités. Le profil actif guide l'analyse IA locale et tes brouillons.
                   </p>
                 </div>
+                <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-lg border border-alf-border bg-alf-surface/50">
+                  <select
+                    value={pConfig.id || ""}
+                    onChange={(e) => e.target.value && handleSelectProspectionProfile(e.target.value)}
+                    aria-label="Profil de prospection actif"
+                    className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
+                  >
+                    {!pConfig.id && <option value="">Nouveau profil (non enregistré)</option>}
+                    {pProfiles.map((pr) => (
+                      <option key={pr.id} value={pr.id}>
+                        {pr.name}{pr.mainSector ? ` — ${pr.mainSector}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleNewProspectionProfile}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-alf-border bg-alf-panel text-alf-text hover:border-alf-accent"
+                  >
+                    <IconPlus size={12} />Nouveau profil
+                  </button>
+                  {pConfig.id && pProfiles.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={handleDeleteProspectionProfile}
+                      className="px-2.5 py-1.5 rounded border border-alf-danger/50 text-alf-danger hover:bg-alf-danger/10"
+                    >
+                      Supprimer
+                    </button>
+                  )}
+                </div>
+                <label className="block space-y-1 text-alf-muted">
+                  Nom du profil
+                  <input
+                    type="text"
+                    required
+                    value={pConfig.name}
+                    onChange={(e) => setPConfig({ ...pConfig, name: e.target.value })}
+                    placeholder="Ex: Agence Web / TPE locales, Musique & Labels..."
+                    className="w-full px-3 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
+                  />
+                </label>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <label className="space-y-1 text-alf-muted">
                     Secteur d'activité principal

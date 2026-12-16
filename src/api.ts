@@ -714,6 +714,8 @@ export async function deleteSocialPostApi(
 
 // --- Paramètres Prospection & Liens sociaux prospects ---
 export interface ProspectionConfig {
+  id: string;
+  name: string;
   mainSector: string;
   geoZone: string;
   targetAudience: string;
@@ -728,7 +730,7 @@ export interface ProspectSocialLinks {
   facebookUrl?: string;
 }
 
-export async function getProspectionConfigApi(): Promise<{ config: ProspectionConfig }> {
+export async function getProspectionConfigApi(): Promise<{ config: ProspectionConfig; activeProfileId: string; profiles: ProspectionConfig[] }> {
   const res = await fetch(`${API_BASE}/crm/prospection-config`);
   if (!res.ok) throw new Error("Impossible de charger la configuration de prospection.");
   return res.json();
@@ -736,7 +738,7 @@ export async function getProspectionConfigApi(): Promise<{ config: ProspectionCo
 
 export async function saveProspectionConfigApi(
   patch: Partial<ProspectionConfig>
-): Promise<{ ok: boolean; config: ProspectionConfig }> {
+): Promise<{ ok: boolean; config: ProspectionConfig; activeProfileId: string; profiles: ProspectionConfig[] }> {
   const res = await fetch(`${API_BASE}/crm/prospection-config`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -771,6 +773,174 @@ export async function saveProspectLinksApi(
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(links),
+  });
+  return res.json();
+}
+
+export async function selectActiveProspectionProfileApi(
+  id: string
+): Promise<{ ok: boolean; config: ProspectionConfig; activeProfileId: string; profiles: ProspectionConfig[] }> {
+  const res = await fetch(`${API_BASE}/crm/prospection-config/active`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+  if (!res.ok) throw new Error("Impossible d'activer ce profil.");
+  return res.json();
+}
+
+export async function deleteProspectionProfileApi(
+  id: string
+): Promise<{ ok: boolean; config: ProspectionConfig; activeProfileId: string; profiles: ProspectionConfig[] }> {
+  const res = await fetch(`${API_BASE}/crm/prospection-config/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Suppression impossible.");
+  return res.json();
+}
+
+// --- Relations Presse ---
+export type PressCircle = "Local" | "Spécialisé" | "National";
+export type PressCampaignType = "musique" | "tournee" | "corporate";
+export type PitchStatus = "À cibler" | "Brouillon" | "Pitché" | "Relancé" | "Intéressé" | "Publié" | "Décliné";
+
+export interface PressContact {
+  id: string;
+  name: string;
+  media: string;
+  role: string;
+  circle: PressCircle;
+  specialty: string;
+  city: string;
+  email: string;
+  website: string;
+  socialUrl: string;
+  notes: string;
+  updatedAt: string;
+}
+
+export interface PressMilestone {
+  id: string;
+  offsetLabel: string;
+  date: string;
+  title: string;
+  detail: string;
+  done: boolean;
+}
+
+export interface PressDeliverable {
+  id: string;
+  kind: "communique" | "epk" | "bio" | "pitch";
+  templateType: PressCampaignType;
+  title: string;
+  content: string;
+  updatedAt: string;
+}
+
+export interface PressClipping {
+  id: string;
+  media: string;
+  circle: PressCircle;
+  title: string;
+  format: "Article" | "Interview" | "Radio" | "Playlist" | "Vidéo / Social" | "Brève";
+  url: string;
+  publishedAt: string;
+  quote: string;
+  tone: "Positif" | "Neutre" | "Sensible";
+}
+
+export interface PressCampaign {
+  id: string;
+  clientName: string;
+  projectName: string;
+  type: PressCampaignType;
+  targetDate: string;
+  city: string;
+  epkUrl: string;
+  listeningUrl: string;
+  pressContactName: string;
+  pressContactEmail: string;
+  pressContactPhone: string;
+  milestones: PressMilestone[];
+  pitchStatuses: Record<string, PitchStatus>;
+  deliverables: PressDeliverable[];
+  clippings: PressClipping[];
+  updatedAt: string;
+}
+
+export interface PressStore {
+  contacts: PressContact[];
+  campaigns: PressCampaign[];
+}
+
+export interface PressAuditResult {
+  score: number;
+  wordCount: number;
+  lineCount: number;
+  warnings: string[];
+  okChecks: string[];
+}
+
+export async function getPressStoreApi(): Promise<PressStore> {
+  const res = await fetch(`${API_BASE}/press/store`);
+  if (!res.ok) throw new Error("Impossible de charger l'espace Relations Presse.");
+  return res.json();
+}
+
+export async function upsertPressContactApi(contact: Partial<PressContact>): Promise<PressStore> {
+  const res = await fetch(`${API_BASE}/press/contacts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(contact),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Erreur sauvegarde contact.");
+  return res.json();
+}
+
+export async function deletePressContactApi(id: string): Promise<PressStore> {
+  const res = await fetch(`${API_BASE}/press/contacts/${encodeURIComponent(id)}`, { method: "DELETE" });
+  return res.json();
+}
+
+export async function upsertPressCampaignApi(
+  campaign: Partial<PressCampaign>
+): Promise<{ store: PressStore; campaign: PressCampaign }> {
+  const res = await fetch(`${API_BASE}/press/campaigns`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(campaign),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Erreur sauvegarde campagne.");
+  return res.json();
+}
+
+export async function deletePressCampaignApi(id: string): Promise<PressStore> {
+  const res = await fetch(`${API_BASE}/press/campaigns/${encodeURIComponent(id)}`, { method: "DELETE" });
+  return res.json();
+}
+
+export async function generatePressDeliverableApi(
+  campaignId: string,
+  kind: PressDeliverable["kind"],
+  templateType?: PressCampaignType
+): Promise<{ store: PressStore; deliverable: PressDeliverable }> {
+  const res = await fetch(`${API_BASE}/press/campaigns/${encodeURIComponent(campaignId)}/deliverables`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind, templateType }),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Erreur génération livrable.");
+  return res.json();
+}
+
+export async function auditPressTextApi(
+  text: string,
+  kind: PressDeliverable["kind"]
+): Promise<PressAuditResult> {
+  const res = await fetch(`${API_BASE}/press/audit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, kind }),
   });
   return res.json();
 }
