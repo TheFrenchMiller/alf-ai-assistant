@@ -1,33 +1,43 @@
-# ⚡ Alf 2.2.2 — Local-First Autonomous AI Agent & Extensible MCP Desktop Platform
+# ⚡ Alf 2.3.2 — Local-First Autonomous AI Agent, Press Relations 360° & Agency OS
 
-![Version](https://img.shields.io/badge/version-2.2.2-712882.svg?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-2.3.2-712882.svg?style=for-the-badge)
 ![Stack](https://img.shields.io/badge/Tauri%20v2%20%7C%20Rust%20%7C%20React%2019-24C8D8.svg?style=for-the-badge)
 ![Protocol](https://img.shields.io/badge/MCP-8%20Core%20Servers%20%2B%20Auto%20Plugins-22C55E.svg?style=for-the-badge)
 ![Hardware](https://img.shields.io/badge/Edge%20AI-Local%20GPU%20%26%20Colab%20Ready-DC2626.svg?style=for-the-badge)
 ![QA](https://img.shields.io/badge/Tests-6%2F6%20Playwright%20%C2%B7%2011%2F11%20Security-10B981.svg?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=for-the-badge)
 
-> **Alf 2.2.2** is a **local-first, extensible, multimodal, voice-enabled autonomous desktop AI agent** (**8 Core MCP servers · auto-loaded external plugin architecture · custom AI personas · native light/dark mode · Bilingual FR/EN Studio UI**) engineered for **100% on-device offline AI inference**.
+> **Alf 2.3.2** is a **local-first, extensible, multimodal, voice-enabled autonomous desktop AI agent** (**Offline RBAC Teams · Press Relations Studio (« Scène & Lumière ») · Multi-Network Social Planner · Local SQLite CRM · Hybrid Cloud/Local AI**) engineered for **100% on-device control**.
 >
 > 🌐 **Official page & Pro Packs:** https://alf.thefrenchmiller.com  
-> 👉 **[Download Windows x64 Standalone Installer](https://github.com/TheFrenchMiller/alf-ai-assistant/releases)** — launches out of the box in **Demo Mode** with **zero API key required**!
+> 👉 **[Download Windows x64 Installer (`Alf_2.3.2_x64-setup.exe`)](https://github.com/TheFrenchMiller/alf-ai-assistant/releases/latest)** · 📜 **[Version History (`CHANGELOG.md`)](./CHANGELOG.md)**
 
 ---
 
-## 📸 Interface Preview
+## 📸 Interface Preview (`v2.3.2`)
 
 <p align="center">
-  <img width="1256" height="766" alt="Alf 2.1.1 Studio Desktop Interface" src="https://github.com/user-attachments/assets/049b7f24-7b43-4d53-a619-6e5ffa2acc20" />
-</p>
-
-<p align="center">
-  <img width="1165" height="740" alt="Alf 2.1.1 Client Hub & Social Media Reporting" src="https://github.com/user-attachments/assets/1f2b7958-eaad-415a-9ce2-e4b09914584a" />
-</p>
-
-<p align="center">
-  <img width="517" height="531" alt="Alf 2.1.1 Local AI, GPU Telemetry & Voice Settings" src="https://github.com/user-attachments/assets/e05ef537-9478-4211-9201-840db901eff8" />
+  <img width="1200" alt="Alf 2.3.2 Studio 3-Column Interface" src="./docs/screenshots/alf-v2.3.2-studio.png" />
   <br />
-  <em>Alf 2.1.1 — 3-Column Studio UI, Client Reporting Hub, Local AI / GPU Telemetry &amp; Built-in Demo Mode</em>
+  <em>Alf 2.3.2 — 3-Column Studio UI, Offline Teams/RBAC, 57 Tools &amp; 7/7 MCP Servers</em>
+</p>
+
+<p align="center">
+  <img width="1200" alt="Alf 2.3.2 Client & Communication — Social Planner" src="./docs/screenshots/alf-v2.3.2-client-social.png" />
+  <br />
+  <em>Client &amp; Communication — Social Planner with CSV Import, Custom Period Filter &amp; Post Stats</em>
+</p>
+
+<p align="center">
+  <img width="1200" alt="Alf 2.3.2 Pilotage Prospection & CRM" src="./docs/screenshots/alf-v2.3.2-prospection-crm.png" />
+  <br />
+  <em>Pilotage Prospection &amp; Local SQLite CRM — Social URLs, Phone Status &amp; Adaptive Visio/Phone CTA</em>
+</p>
+
+<p align="center">
+  <img width="1200" alt="Alf 2.3.2 Relations Presse Studio" src="./docs/screenshots/alf-v2.3.2-relations-presse.png" />
+  <br />
+  <em>Relations Presse 360° — Editable Gantt Retroplanning, 16-col Tracking, Scène &amp; Lumière A4 Exports &amp; Barcelona PR Report</em>
 </p>
 
 ---
@@ -148,7 +158,7 @@ Judges and evaluators can explore **the entire Alf v2.1.1 desktop experience in 
 ## 🚀 Quick Start (Evaluation, Testing & Development)
 
 ### Option A — Instant Windows Installer (Recommended for Evaluators)
-1. Download **[`Alf_2.1.1_x64-setup.exe`](https://github.com/TheFrenchMiller/alf-ai-assistant/releases/tag/v2.1.1)** from GitHub Releases.
+1. Download **[`Alf_2.3.2_x64-setup.exe`](https://github.com/TheFrenchMiller/alf-ai-assistant/releases/latest)** from GitHub Releases.
 2. Install & launch **Alf** — **Demo Mode** starts automatically with zero setup.
 
 ### Option B — Run & Verify from Source
