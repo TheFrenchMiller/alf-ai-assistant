@@ -1,4 +1,12 @@
 import { auditPressText, deletePressCampaign, deletePressContact, exportPressContactsCsv, exportPressDeliverableHtml, exportPressReportHtml, exportPressReportMarkdown, extractContactEmails, generateCampaignDeliverable, getConfiguredPressEmailAccounts, importPressContactsCsv, readPressStore, recordPressEmailBatch, renderPressEmailTemplate, upsertPressCampaign, upsertPressContact, type PitchStatus, type PressEmailAccount, type PressEmailLog, type PressEmailMode } from "./press-relations.js";
+import {
+  SUPPORTED_CMS_CATALOG,
+  normalizeSiteConfig,
+  sanitizeSiteForUi,
+  testSiteConnection,
+  validateSiteEntry,
+  type StoredSiteEntry,
+} from "./site-connectors.js";
 import { buildPressEmailHtml, exportRetroplanningHtml, exportTrackingCsv, type PressContactTracking, type PressEmailConfig } from "./press-studio.js";
 import {
   canActiveProfileAccessModule,
@@ -677,20 +685,19 @@ async function main() {
   app.get("/settings/sites", (_req, res) => {
     try {
       if (!existsSync(sitesConfigPath)) {
-        res.json({ sites: [] });
+        res.json({ catalog: SUPPORTED_CMS_CATALOG, sites: [] });
         return;
       }
       const parsed = JSON.parse(readFileSync(sitesConfigPath, "utf-8"));
-      const rawSites = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.sites) ? parsed.sites : [];
-      const sanitized = rawSites.map((s: Record<string, unknown>) => ({
-        id: s.id,
-        name: s.name,
-        type: s.type || "wordpress",
-        url: s.url,
-        username: s.username || "",
-        has_token: Boolean(s.app_password || s.token),
-      }));
-      res.json({ sites: sanitized });
+      const rawSites: StoredSiteEntry[] = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.sites)
+          ? parsed.sites
+          : [];
+      res.json({
+        catalog: SUPPORTED_CMS_CATALOG,
+        sites: rawSites.map(sanitizeSiteForUi),
+      });
     } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : String(err),
@@ -707,16 +714,12 @@ async function main() {
         url?: string;
         username?: string;
         app_password?: string;
+        config?: Record<string, string>;
       };
-      const urlStr = String(body.url || "").trim();
-      if (!/^https?:\/\//i.test(urlStr)) {
-        res.status(400).json({ error: "URL invalide (http:// ou https:// requis)." });
-        return;
-      }
       const existingRaw = existsSync(sitesConfigPath)
         ? JSON.parse(readFileSync(sitesConfigPath, "utf-8"))
         : [];
-      const existingSites = Array.isArray(existingRaw)
+      const existingSites: StoredSiteEntry[] = Array.isArray(existingRaw)
         ? existingRaw
         : Array.isArray(existingRaw?.sites)
           ? existingRaw.sites
@@ -724,29 +727,58 @@ async function main() {
       const id =
         String(body.id || "").trim() ||
         `site-${Date.now().toString(36)}`;
-      const entry = {
+      const prev = existingSites.find((s) => s.id === id);
+      const prevCfg = prev ? normalizeSiteConfig(prev) : {};
+      const mergedCfg = {
+        ...prevCfg,
+        ...normalizeSiteConfig({
+          url: body.url,
+          username: body.username,
+          app_password: body.app_password,
+          config: body.config,
+        }),
+      };
+      const normType = validateSiteEntry(String(body.type || "wordpress"), mergedCfg);
+      const entry: StoredSiteEntry = {
         id,
-        name: String(body.name || urlStr).trim(),
-        type: String(body.type || "wordpress").trim(),
-        url: urlStr,
-        username: String(body.username || "").trim(),
-        app_password: String(body.app_password || "").trim(),
+        name: String(body.name || mergedCfg.site_url || mergedCfg.project_id || mergedCfg.site_id || mergedCfg.content_dir || id).trim(),
+        type: normType,
+        url: mergedCfg.site_url || "",
+        username: mergedCfg.username || "",
+        app_password: mergedCfg.app_password || "",
+        config: mergedCfg,
         updatedAt: new Date().toISOString(),
       };
-      const next = [...existingSites.filter((s: { id?: string }) => s.id !== id), entry];
+      const next = [...existingSites.filter((s) => s.id !== id), entry];
       mkdirSync(dirname(sitesConfigPath), { recursive: true });
       writeFileSync(sitesConfigPath, JSON.stringify({ sites: next }, null, 2) + "\n", "utf-8");
       res.json({
         ok: true,
-        site: {
-          id: entry.id,
-          name: entry.name,
-          type: entry.type,
-          url: entry.url,
-          username: entry.username,
-          has_token: Boolean(entry.app_password),
-        },
+        site: sanitizeSiteForUi(entry),
       });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.delete("/settings/sites/:id", (req, res) => {
+    try {
+      if (!existsSync(sitesConfigPath)) {
+        res.json({ ok: true });
+        return;
+      }
+      const parsed = JSON.parse(readFileSync(sitesConfigPath, "utf-8"));
+      const rawSites: StoredSiteEntry[] = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.sites)
+          ? parsed.sites
+          : [];
+      const next = rawSites.filter((s) => s.id !== req.params.id);
+      mkdirSync(dirname(sitesConfigPath), { recursive: true });
+      writeFileSync(sitesConfigPath, JSON.stringify({ sites: next }, null, 2) + "\n", "utf-8");
+      res.json({ ok: true });
     } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : String(err),
@@ -762,35 +794,18 @@ async function main() {
         return;
       }
       const parsed = JSON.parse(readFileSync(sitesConfigPath, "utf-8"));
-      const rawSites = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.sites) ? parsed.sites : [];
-      const site = rawSites.find((s: { id?: string }) => s.id === id);
-      if (!site || !site.url) {
+      const rawSites: StoredSiteEntry[] = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.sites)
+          ? parsed.sites
+          : [];
+      const site = rawSites.find((s) => s.id === id);
+      if (!site) {
         res.status(404).json({ ok: false, error: "Site introuvable." });
         return;
       }
-      const base = String(site.url).replace(/\/+$/, "");
-      const hasAuth = Boolean(site.username && site.app_password);
-      const endpoint = hasAuth
-        ? `${base}/wp-json/wp/v2/users/me`
-        : `${base}/wp-json`;
-      const headers: Record<string, string> = {};
-      if (hasAuth) {
-        headers.Authorization = `Basic ${Buffer.from(`${site.username}:${site.app_password}`).toString("base64")}`;
-      }
-      const response = await fetch(endpoint, {
-        headers,
-        signal: AbortSignal.timeout(5000),
-      });
-      res.json({
-        ok: response.ok,
-        status: response.status,
-        authenticated: hasAuth && response.ok,
-        message: response.ok
-          ? hasAuth
-            ? "Connexion WordPress authentifiée réussie."
-            : "API REST WordPress accessible (ajoutez un mot de passe d'application pour créer des brouillons)."
-          : `Réponse HTTP ${response.status} sur ${endpoint}`,
-      });
+      const result = await testSiteConnection(site);
+      res.json(result);
     } catch (err) {
       res.json({
         ok: false,

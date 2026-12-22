@@ -25,8 +25,76 @@ interface SiteItem {
   type: string;
   url: string;
   username: string;
+  config?: Record<string, string>;
   has_token: boolean;
 }
+
+interface CmsFieldDef {
+  key: string;
+  label: string;
+  placeholder?: string;
+  secret?: boolean;
+  required: boolean;
+}
+
+interface CmsCatalogItem {
+  type: "wordpress" | "wix" | "sanity" | "static-markdown";
+  label: string;
+  phase: string;
+  fields: CmsFieldDef[];
+  setup_guide_fr: string;
+}
+
+const DEFAULT_CMS_CATALOG: CmsCatalogItem[] = [
+  {
+    type: "wordpress",
+    label: "WordPress (REST API)",
+    phase: "A",
+    fields: [
+      { key: "site_url", label: "URL du site", placeholder: "https://mon-site.fr", required: true },
+      { key: "username", label: "Identifiant WordPress", placeholder: "admin", required: true },
+      { key: "app_password", label: "Mot de passe d'application", secret: true, required: true },
+    ],
+    setup_guide_fr:
+      "Dans WordPress : Utilisateurs → Profil → Mots de passe d'application → créez un mot de passe nommé 'Alf' et collez-le ici.",
+  },
+  {
+    type: "wix",
+    label: "Wix (Blog & CMS API)",
+    phase: "C",
+    fields: [
+      { key: "site_id", label: "Wix Site ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", required: true },
+      { key: "api_key", label: "Clé API Wix", secret: true, required: true },
+      { key: "member_id", label: "Member ID auteur (optionnel)", placeholder: "Optionnel", required: false },
+    ],
+    setup_guide_fr:
+      "Dans Wix Studio / Dashboard : Clés API → Générer une clé API avec droits Blog/CMS, et copiez l'ID du site depuis l'URL du tableau de bord.",
+  },
+  {
+    type: "sanity",
+    label: "Sanity Headless CMS (Next.js / Astro)",
+    phase: "B",
+    fields: [
+      { key: "project_id", label: "Project ID Sanity", placeholder: "abc123xy", required: true },
+      { key: "dataset", label: "Dataset (ex: production)", placeholder: "production", required: true },
+      { key: "api_token", label: "Token API Sanity (Editor)", secret: true, required: true },
+      { key: "doc_type", label: "Type de document (défaut : post)", placeholder: "post", required: false },
+    ],
+    setup_guide_fr:
+      "Dans manage.sanity.io : Projet → API → Tokens → créez un token avec rôle Editor et renseignez votre Project ID et Dataset.",
+  },
+  {
+    type: "static-markdown",
+    label: "Site indépendant (Markdown / MDX / Git)",
+    phase: "B",
+    fields: [
+      { key: "content_dir", label: "Dossier local des articles (.md / .mdx)", placeholder: "D:\\MonSite\\src\\content\\blog", required: true },
+      { key: "extension", label: "Extension (.md ou .mdx)", placeholder: ".md", required: false },
+    ],
+    setup_guide_fr:
+      "Sélectionnez le dossier de contenu local de votre site Next.js, Astro, Hugo ou Eleventy : Alf lit et crée des brouillons avec frontmatter YAML propre.",
+  },
+];
 
 interface PluginItem {
   id: string;
@@ -67,12 +135,13 @@ export function SettingsExtraTab({
   onLangChange: (l: "fr" | "en") => void;
 }) {
   const [sites, setSites] = useState<SiteItem[]>([]);
+  const [cmsCatalog, setCmsCatalog] = useState<CmsCatalogItem[]>(DEFAULT_CMS_CATALOG);
+  const [selectedCms, setSelectedCms] = useState<CmsCatalogItem["type"]>("wordpress");
   const [plugins, setPlugins] = useState<PluginItem[]>([]);
-  const [wpName, setWpName] = useState("");
-  const [wpUrl, setWpUrl] = useState("");
-  const [wpUser, setWpUser] = useState("");
-  const [wpPass, setWpPass] = useState("");
+  const [siteName, setSiteName] = useState("");
+  const [siteConfig, setSiteConfig] = useState<Record<string, string>>({});
   const [siteMsg, setSiteMsg] = useState("");
+  const [siteMsgOk, setSiteMsgOk] = useState(true);
   const [testingSiteId, setTestingSiteId] = useState<string | null>(null);
   const [mailAccounts, setMailAccounts] = useState<MailAccountItem[]>([]);
   const [mailLabel, setMailLabel] = useState("");
@@ -132,19 +201,33 @@ export function SettingsExtraTab({
         body: JSON.stringify({ id }),
       });
       const data = await res.json();
+      setSiteMsgOk(Boolean(data.ok));
       setSiteMsg(data.message || (data.ok ? "Connexion réussie." : "Échec de connexion."));
     } catch {
+      setSiteMsgOk(false);
       setSiteMsg("Serveur local indisponible.");
     } finally {
       setTestingSiteId(null);
     }
   }
 
+  async function handleDeleteSite(id: string) {
+    try {
+      await fetch(`${API_BASE}/settings/sites/${encodeURIComponent(id)}`, { method: "DELETE" });
+      setSites((prev) => prev.filter((s) => s.id !== id));
+    } catch {}
+  }
+
   useEffect(() => {
     if (tab === "sites") {
       fetch(`${API_BASE}/settings/sites`)
         .then((r) => r.json())
-        .then((d) => setSites(Array.isArray(d.sites) ? d.sites : []))
+        .then((d) => {
+          setSites(Array.isArray(d.sites) ? d.sites : []);
+          if (Array.isArray(d.catalog) && d.catalog.length > 0) {
+            setCmsCatalog(d.catalog);
+          }
+        })
         .catch(() => {});
     } else if (tab === "messagerie") {
       fetch(`${API_BASE}/settings/mail`)
@@ -240,7 +323,7 @@ export function SettingsExtraTab({
     } catch {}
   }
 
-  async function handleAddWordPress(e: React.FormEvent) {
+  async function handleAddSite(e: React.FormEvent) {
     e.preventDefault();
     setSiteMsg("");
     try {
@@ -248,25 +331,24 @@ export function SettingsExtraTab({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: wpName || wpUrl,
-          type: "wordpress",
-          url: wpUrl,
-          username: wpUser,
-          app_password: wpPass,
+          name: siteName || siteConfig.site_url || siteConfig.project_id || siteConfig.site_id || siteConfig.content_dir,
+          type: selectedCms,
+          config: siteConfig,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
+        setSiteMsgOk(false);
         setSiteMsg(data.error || "Erreur lors de l'enregistrement.");
         return;
       }
       setSites((prev) => [...prev.filter((s) => s.id !== data.site.id), data.site]);
-      setWpName("");
-      setWpUrl("");
-      setWpUser("");
-      setWpPass("");
-      setSiteMsg("Site WordPress enregistré (mot de passe stocké localement).");
+      setSiteName("");
+      setSiteConfig({});
+      setSiteMsgOk(true);
+      setSiteMsg(`Site ${selectedCms} enregistré (secrets stockés uniquement en local).`);
     } catch {
+      setSiteMsgOk(false);
       setSiteMsg("Serveur local indisponible.");
     }
   }
@@ -379,49 +461,72 @@ export function SettingsExtraTab({
   }
 
   if (tab === "sites") {
+    const activeCms = cmsCatalog.find((c) => c.type === selectedCms) || cmsCatalog[0];
     return (
       <div className="space-y-3 text-xs">
-        <div className="p-3 rounded-lg border border-alf-border bg-alf-bg/60 space-y-2">
-          <div className="font-semibold text-alf-text">Connecter un site WordPress (Phase A)</div>
-          <form onSubmit={handleAddWordPress} className="space-y-2">
+        <div className="p-3 rounded-lg border border-alf-border bg-alf-bg/60 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-semibold text-alf-text">Connecter un site web (Multi-CMS)</div>
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+              Inclus ALF Core
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            {cmsCatalog.map((cms) => (
+              <button
+                key={cms.type}
+                type="button"
+                onClick={() => {
+                  setSelectedCms(cms.type);
+                  setSiteConfig({});
+                  setSiteMsg("");
+                }}
+                className={`px-2.5 py-1.5 rounded border text-left text-[11px] transition-colors ${
+                  selectedCms === cms.type
+                    ? "border-alf-accent bg-alf-accent/15 text-alf-text font-semibold"
+                    : "border-alf-border bg-alf-panel text-alf-muted hover:text-alf-text"
+                }`}
+              >
+                {cms.label}
+              </button>
+            ))}
+          </div>
+
+          <p className="text-[11px] text-alf-muted leading-snug bg-alf-panel/60 px-2.5 py-1.5 rounded border border-alf-border/60">
+            {activeCms.setup_guide_fr}
+          </p>
+
+          <form onSubmit={handleAddSite} className="space-y-2">
             <input
               type="text"
-              value={wpName}
-              onChange={(e) => setWpName(e.target.value)}
-              placeholder="Nom du site (ex. Mon Blog)"
+              value={siteName}
+              onChange={(e) => setSiteName(e.target.value)}
+              placeholder="Nom du site (ex. Mon Blog, Studio...)"
               className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
             />
-            <input
-              type="url"
-              required
-              value={wpUrl}
-              onChange={(e) => setWpUrl(e.target.value)}
-              placeholder="https://mon-site.fr"
-              className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
-            />
-            <div className="grid grid-cols-2 gap-2">
+            {activeCms.fields.map((field) => (
               <input
-                type="text"
-                value={wpUser}
-                onChange={(e) => setWpUser(e.target.value)}
-                placeholder="Identifiant WP"
-                className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
+                key={field.key}
+                type={field.secret ? "password" : field.key === "site_url" ? "url" : "text"}
+                required={field.required}
+                value={siteConfig[field.key] || ""}
+                onChange={(e) => setSiteConfig((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                placeholder={field.placeholder || field.label}
+                className="w-full px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
               />
-              <input
-                type="password"
-                value={wpPass}
-                onChange={(e) => setWpPass(e.target.value)}
-                placeholder="Mot de passe d'application"
-                className="px-2.5 py-1.5 rounded bg-alf-panel border border-alf-border text-alf-text"
-              />
-            </div>
+            ))}
             <button
               type="submit"
               className="px-3 py-1.5 rounded bg-alf-accent text-white font-medium hover:opacity-90"
             >
               Enregistrer le site
             </button>
-            {siteMsg && <div className="text-[11px] text-emerald-300">{siteMsg}</div>}
+            {siteMsg && (
+              <div className={`text-[11px] ${siteMsgOk ? "text-emerald-300" : "text-rose-300"}`}>
+                {siteMsg}
+              </div>
+            )}
           </form>
         </div>
 
@@ -442,6 +547,13 @@ export function SettingsExtraTab({
                     className="px-2 py-0.5 text-[10px] rounded border border-alf-border text-alf-text hover:border-alf-accent disabled:opacity-50"
                   >
                     {testingSiteId === s.id ? "Test..." : "Tester"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSite(s.id)}
+                    className="px-2 py-0.5 text-[10px] rounded border border-rose-500/40 text-rose-300 hover:bg-rose-500/15"
+                  >
+                    Suppr.
                   </button>
                 </div>
               </div>
