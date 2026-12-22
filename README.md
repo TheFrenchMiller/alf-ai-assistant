@@ -205,6 +205,19 @@ Today, Alf's entire **tool execution layer, SQLite CRM/analytics databases, HTML
 
 ---
 
+## 📚 Technical Documentation
+
+| Document | Description |
+| :--- | :--- |
+| [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) | Developer architecture, end-to-end request lifecycle (`UI → Express → Orchestrator → MCP`), `server/` module map, and extension conventions |
+| [`docs/API.md`](./docs/API.md) | Complete reference of all Express orchestrator HTTP routes (`/status`, `/system/hardware`, `/chat`, `/personas`, CRM, Press Relations, RBAC, etc.) |
+| [`docs/SECURITY.md`](./docs/SECURITY.md) | Threat model, Prompt Injection Sandbox, Human-in-the-Loop, `.env` OS guards, CORS/loopback hardening, and the `11/11` security suite |
+| [`docs/MCP-SERVERS.md`](./docs/MCP-SERVERS.md) | Catalog of the 8 Core MCP servers + step-by-step zero-fork `plugin.json` authoring guide (`requiresValidation` / `untrustedOutput`) |
+| [`docs/DEV-SETUP.md`](./docs/DEV-SETUP.md) | Windows / Node.js / Rust setup, environment variables, and running all 4 QA, Security, Benchmark & Promptfoo suites |
+| [`CONTRIBUTING.md`](./CONTRIBUTING.md) | Branching, commit conventions, non-negotiable security rules, and Pull Request checklist |
+
+---
+
 ## 📄 License
 
 Licensed under the **Apache License, Version 2.0** — see [LICENSE](./LICENSE) for details.  
