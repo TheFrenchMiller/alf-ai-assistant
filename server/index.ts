@@ -167,7 +167,7 @@ async function startPocketTts(): Promise<void> {
     return;
   }
 
-  const defaultUvx = "C:\\Users\\erwan\\.local\\bin\\uvx.exe";
+  const defaultUvx = join(os.homedir(), ".local", "bin", "uvx.exe");
   const uvxExecutable = existsSync(defaultUvx) ? defaultUvx : "uvx";
   const resolvedVoice =
     existsSync(POCKET_TTS_VOICE) ? resolve(POCKET_TTS_VOICE) : POCKET_TTS_VOICE;

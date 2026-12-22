@@ -7,7 +7,7 @@ Assistant personnel autonome d'Erwan (The French Miller / WARM-TV / Wearerockmet
 ### Mode Application autonome (Production / Quotidien)
 
 Alf est packagé en application Windows autonome via Tauri + NSIS :
-- **Exécutable installé :** `C:\Users\erwan\AppData\Local\Alf\alf-201-hq.exe`
+- **Exécutable installé :** `%USERPROFILE%\AppData\Local\Alf\alf-201-hq.exe`
 - **Installateur NSIS :** `alf-2.0.1-hq/src-tauri/target/release/bundle/nsis/Alf_0.1.0_x64-setup.exe`
 
 Au lancement, l'interface démarre automatiquement :
@@ -34,8 +34,8 @@ npm run tauri dev
 Même en version `.exe`, Alf dépend de deux outils installés sur `C:\` :
 1. **Node.js LTS** (`node` et `npx` dans le `PATH`) — requis par `alf-backend` pour lancer les serveurs MCP (`mcp-*.js` et Brave Search).
    - Penser à autoriser les scripts PowerShell : `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force`
-2. **`uv` / `uvx`** — requis par `server/index.ts` au chemin exact `C:\Users\erwan\.local\bin\uvx.exe` pour faire tourner **Pocket TTS**.
-   - Commande d'installation : `winget install --id astral-sh.uv -e` (et vérifier que `uv.exe` / `uvx.exe` sont bien présents dans `C:\Users\erwan\.local\bin\`).
+2. **`uv` / `uvx`** — requis par `server/index.ts` au chemin exact `%USERPROFILE%\.local\bin\uvx.exe` pour faire tourner **Pocket TTS**.
+   - Commande d'installation : `winget install --id astral-sh.uv -e` (et vérifier que `uv.exe` / `uvx.exe` sont bien présents dans `%USERPROFILE%\.local\bin\`).
 
 ## Modèles Gemini & Synthèse Vocale
 
@@ -60,7 +60,7 @@ node test-gemini.js
 
 - **Moteur principal :** **Pocket TTS** lancé en sous-processus par `server/index.ts` :
   ```bash
-  C:\Users\erwan\.local\bin\uvx.exe pocket-tts serve --language french --default-voice estelle
+  %USERPROFILE%\.local\bin\uvx.exe pocket-tts serve --language french --default-voice estelle
   ```
   Écoute sur `http://localhost:8000` (configurable via `POCKET_TTS_VOICE` et `POCKET_TTS_LANG` dans `.env`).
 - **Route backend :** `POST /speak` (convertit le texte en audio WAV via Pocket TTS).

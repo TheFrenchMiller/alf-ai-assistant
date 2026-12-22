@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -86,8 +87,49 @@ await test("3. Audit dépôt Git (ASUS Rule VII.5) : 0 clé API, 0 secret, 0 IBA
     { label: "Stripe Live/Test Key", re: /sk_(live|test)_[0-9A-Za-z]{16,}/ },
     { label: "GitHub PAT", re: /ghp_[0-9A-Za-z]{20,}/ },
     { label: "Private Key PEM", re: /-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
-    { label: "Real Client Name", re: /\b(CTRLALTSUPPR|ELLIE PROMOTION|UNITED ROCK NATIONS|POSTE 942)\b/i },
   ];
+
+  // Noms clients protégés stockés uniquement sous forme de hash SHA-256 (jamais en clair dans le dépôt public)
+  function fnv1a(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  const blockedFnv = new Set([1055901987, 3293345327, 2334845623, 2313381463]);
+  const blockedSha256 = new Set([
+    "96739a9a5c923fea212a2b159d1a58c20e3286fa39ce05eba17374a6379b7e63",
+    "0f732f68027736c6f86561cf174ae046659b2bf42acde337bc3a5ab4a1b28a66",
+    "f1ca66d181fe5d74690387124919a19144e67fe9496f88f7452488eace24160a",
+    "77223a7876d5134a32fef9ddc3c2445cc0eecde0f9f31468e240352d1419b9af",
+  ]);
+  const extraTerms = (process.env.ALF_FORBIDDEN_TERMS || "")
+    .split(",")
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+  for (const term of extraTerms) {
+    blockedFnv.add(fnv1a(term));
+    blockedSha256.add(createHash("sha256").update(term).digest("hex"));
+  }
+
+  function containsBlockedClientTerm(text) {
+    const words = text.toLowerCase().match(/[a-z0-9]+/g);
+    if (!words) return false;
+    for (let i = 0; i < words.length; i++) {
+      let gram = "";
+      for (let n = 0; n < 3 && i + n < words.length; n++) {
+        gram = n === 0 ? words[i] : `${gram} ${words[i + n]}`;
+        if (blockedFnv.has(fnv1a(gram))) {
+          if (blockedSha256.has(createHash("sha256").update(gram).digest("hex"))) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
 
   const violations = [];
   for (const rel of gitFiles) {
@@ -98,6 +140,9 @@ await test("3. Audit dépôt Git (ASUS Rule VII.5) : 0 clé API, 0 secret, 0 IBA
       if (p.re.test(content)) {
         violations.push(`${rel} → ${p.label}`);
       }
+    }
+    if (containsBlockedClientTerm(content)) {
+      violations.push(`${rel} → Real Client Name (hash match)`);
     }
     if (/^\.env$/i.test(rel) || rel.endsWith("/.env")) {
       violations.push(`${rel} → fichier .env suivi par Git`);

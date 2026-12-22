@@ -79,5 +79,5 @@ Expliquer : "Aujourd'hui ma machine tourne sur une vieille GTX 1050 2 Go avec un
   3. Transmission directe du chemin normalisé dans les arguments sans ajout de guillemets manuels superflus.
 - **Validation du démarrage autonome** :
   1. Fermeture des terminaux et processus résiduels sur les ports 8000 et 3001.
-  2. Exécution isolée du serveur (`npm run server`) : confirmation du démarrage automatique de Pocket TTS sans commande manuelle auxiliaire (`[PocketTTS] Lancement de la voix naturelle (...) via C:\Users\erwan\.local\bin\uvx.exe...` puis `[PocketTTS] Serveur de voix naturelle prêt.`).
+  2. Exécution isolée du serveur (`npm run server`) : confirmation du démarrage automatique de Pocket TTS sans commande manuelle auxiliaire (`[PocketTTS] Lancement de la voix naturelle (...) via %USERPROFILE%\.local\bin\uvx.exe...` puis `[PocketTTS] Serveur de voix naturelle prêt.`).
   3. L'application démarre désormais son propre serveur vocal neuronal en arrière-plan sans aucune action requise de l'utilisateur.
