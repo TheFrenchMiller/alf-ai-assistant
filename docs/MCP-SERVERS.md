@@ -27,7 +27,27 @@ Each server is spawned over `StdioClientTransport` (`@modelcontextprotocol/sdk`)
 
 ---
 
-## 2. Core MCP Servers Catalog
+## 2. Out-of-the-Box vs. Configuration Required
+
+Not all 8 Core MCP servers share the same prerequisites. Some tools work **immediately with zero external accounts**, while others require API keys, OAuth 2.0 credentials, or third-party account settings:
+
+| Component / MCP Server | Availability | Required Credentials / External Dependencies | Network Scope |
+| :--- | :--- | :--- | :--- |
+| **Built-in workspaces & `memoriser_note`** *(Demo Mode, Memory, SQLite Conversations, Press Relations, Social Planner, A4 Invoicing, Team RBAC)* | ✅ **Ready out of the box** | None (0 external keys) | 100% Local |
+| **`dev`** (`mcp-dev.js`) | ✅ **Mostly ready out of the box** | Local filesystem (`lister_*`, `lire_fichier`, `ecrire_fichier`, `lire_pdf`) works locally (`DEV_ROOT_PATH` optional). `analyser_image` requires `GEMINI_API_KEY`. | Local *(remote Gemini only for `analyser_image`)* |
+| **`analytics`** (`mcp-analytics.js`) | ✅ **Mostly ready out of the box** | CSV/folder import, SQLite `analytics.db`, and HTML/PDF SVG dashboards work 100% locally. `analytics_import_screenshot` requires `GEMINI_API_KEY`; Google Sheet/Doc sync requires `google-workspace` OAuth. | Local *(optional Gemini Vision / Google Workspace)* |
+| **`prospection`** (`mcp-prospection.js`) | ⚠️ **Partial out of the box** | Local SQLite CRM (`pipeline.db`), dossiers, follow-ups, and briefings work offline. Website scraping (`analyze_prospect*`) needs internet; `run_social_radar` requires `BRAVE_API_KEY`; `create_imap_draft` / `sync_imap_activity` require IMAP credentials. | Local SQLite + optional HTTP / Brave / IMAP |
+| **`websearch`** (`@modelcontextprotocol/server-brave-search`) | 🔑 **Requires API key** | `BRAVE_API_KEY` + `npx` access | Remote (Brave Search API) |
+| **`email`** (`mcp-email.js`) | 🔑 **Requires account config** | IMAP/SMTP host, user & password/app-password (via `.env` or `⚙ Paramètres → Mail & Drive`) | Remote (IMAP/SMTP) |
+| **`wordpress`** (`mcp-wordpress.js`) | 🔑 **Requires site credentials** | WordPress site URL, username & Application Password (via `.env` or `⚙ Paramètres → Sites Web`) | Remote (WordPress REST API) |
+| **`instagram`** (`mcp-instagram.js`) | 🔑 **Requires Meta Graph token** | Meta/Instagram Graph API access token & account IDs in `.env` | Remote (Meta Graph API) |
+| **`google-workspace`** (`mcp-google-workspace.js`) | 🔑 **Requires OAuth 2.0 setup** | Google Cloud Desktop OAuth client `credentials.json` (`GOOGLE_CREDENTIALS_PATH`) + 1-click browser consent (`GET /google/oauth/url` → `GOOGLE_TOKEN_PATH`) | Remote (Google Drive / Sheets / Docs APIs) |
+
+> **LLM Reasoning Prerequisite**: To leave standalone **Demo Mode**, configure either **`GEMINI_API_KEY`** (Cloud Gemini API) **or** a local OpenAI-compatible server (**`Ollama`**, **`LM Studio`**, or **`vLLM`**) in `⚙ Paramètres → IA & Voix`.
+
+---
+
+## 3. Core MCP Servers Catalog
 
 In addition to the built-in memory tool **`memoriser_note`** (handled natively in `server/memory.ts` across both Cloud and Local AI modes), Alf Core ships with **8 MCP servers**:
 
@@ -88,9 +108,14 @@ OAuth 2.0 native Google Drive, Google Sheets (cumulative KPI master + charts), a
 
 ---
 
-## 3. Writing a Third-Party or Community Plugin (`plugin.json`)
+## 4. Writing a Third-Party or Community Plugin (`plugin.json`)
 
-Alf's open-core architecture lets anyone publish independent plugins **without forking Alf Core**. A plugin is simply a folder placed in `%APPDATA%\Alf\plugins\<plugin-id>\` containing:
+Alf's **zero-fork Open-Core** architecture lets anyone publish independent plugins without modifying Alf Core:
+- **Core servers** (Section 3) ship under **Apache 2.0**.
+- **Community plugins** (`"community": true`, `"requires_license": false`) are free and appear in the **Community** sidebar group.
+- **Commercial packs** (such as the optional **Alf Pro** packs distributed from a separate private repository) use the exact same `plugin.json` mechanism with `"license_module"` set.
+
+A plugin is simply a folder placed in `%APPDATA%\Alf\plugins\<plugin-id>\` containing:
 1. A **`plugin.json`** manifest.
 2. A **Node.js `stdio` MCP entry script** (e.g., `index.mjs` or `src/index.mjs`).
 

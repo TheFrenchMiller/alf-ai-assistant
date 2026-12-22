@@ -7,7 +7,7 @@
 ![QA](https://img.shields.io/badge/Tests-6%2F6%20Playwright%20%C2%B7%2011%2F11%20Security-10B981.svg?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=for-the-badge)
 
-> **Alf 2.3.2** is a **local-first, extensible, multimodal, voice-enabled autonomous desktop AI agent** (**Offline RBAC Teams · Press Relations Studio (« Scène & Lumière ») · Multi-Network Social Planner · Local SQLite CRM · Hybrid Cloud/Local AI**) engineered for **100% on-device control**.
+> **Alf 2.3.2** is a **local-first, extensible, multimodal, voice-enabled desktop AI agent** (**Offline RBAC Teams · Press Relations Studio (« Scène & Lumière ») · Multi-Network Social Planner · Local SQLite CRM · Hybrid Cloud/Local AI**). All files, SQLite databases, dashboards, billing, RBAC, and voice run **locally on your machine**, while LLM reasoning is selectable in 1 click between **Cloud Gemini API (remote)** and **100% offline Local AI (`Ollama` / `LM Studio` / `vLLM`)**.
 >
 > 🌐 **Official page & Pro Packs:** https://alf.thefrenchmiller.com  
 > 👉 **[Download Windows x64 Installer (`Alf_2.3.2_x64-setup.exe`)](https://github.com/TheFrenchMiller/alf-ai-assistant/releases/latest)** · 📜 **[Version History (`CHANGELOG.md`)](./CHANGELOG.md)**
@@ -47,7 +47,18 @@
 Running an independent media outlet and a creative communication agency means juggling dozens of fragmented tools every week: press-release inboxes, multi-network social analytics CSVs, client reporting decks, CRM follow-ups, WordPress publishing, and monthly invoicing.
 
 **Cloud-only AI chatbots can't safely touch your local folders, your mailboxes, or your client pipelines.**  
-**Alf runs natively on your desktop (Tauri v2 + Rust + Express + Node.js MCP)** so your files, SQLite CRM, analytics database, voice tensors, and client configs stay **100% on your machine**.
+**Alf runs its orchestrator, tools, and data natively on your desktop (Tauri v2 + Rust + Express + Node.js MCP)** so your files, SQLite CRM, analytics database, voice tensors, and client configs stay on your machine—while letting you choose between **Cloud Gemini** (remote API) or **Local AI** (`Ollama` / `LM Studio` / `vLLM`) for model inference.
+
+### 🧭 Local vs. Cloud Execution Boundary (Transparency)
+
+| Layer | Runs 100% Locally | Uses Remote API / Network (When Enabled) |
+| :--- | :---: | :--- |
+| **Desktop UI, Express Orchestrator (`127.0.0.1`), RBAC & PINs** | ✅ Always | — |
+| **Data Storage** (SQLite CRM, Analytics DB, Conversations DB, `MEMOIRE_ALF.md`, Social Planner, Press Relations, A4 Invoices) | ✅ Always | — |
+| **Speech Synthesis** (Pocket TTS CPU / OS `0 ms` voice) | ✅ Always | — |
+| **LLM Reasoning (`POST /chat`)** | ✅ When switched to **Local AI** (`Ollama` / `LM Studio` / `vLLM`) | ☁️ **Google Gemini API** when `provider=gemini` (default if `GEMINI_API_KEY` is set) |
+| **Audio Transcription (`/transcribe`) & Vision Tools** (`analyser_image`, `analytics_import_screenshot`) | — | ☁️ **Google Gemini API** (requires `GEMINI_API_KEY`) |
+| **External MCP Integrations** (Email IMAP/SMTP, Brave Search, WordPress, Instagram, Google Workspace) | Local MCP process | ☁️ Connects to the external service only when configured and invoked |
 
 ---
 
@@ -139,19 +150,20 @@ flowchart TB
 - **Self-Updating Persistent Memory (`MEMOIRE_ALF.md`)**: Native built-in **`memoriser_note`** tool (works in both Cloud & Local AI modes) + 1-click dated note entry inside **`🧠 Mémoire`**, with portable `%APPDATA%\Alf\MEMOIRE_ALF.md` fallback on clean machines.
 
 ### 6. 🧪 Verified QA, Security & Hardware Benchmark Suite
-- **Playwright E2E (`npm run test:e2e`)**: **`6/6` tests passing** (3-column UI, `FR ↔ EN` switcher, Demo Reporting Dashboard, 4-tab Client Hub + Stripe invoice, inline CRM editing, Hardware/Local AI & 8 voices, Persistent Memory).
-- **Automated Security Suite (`npm run test:security`)**: **`11/11` checks passing** (Human-in-the-Loop, tag-escape neutralization, zero-PII/zero-secret Git audit, strict Tauri/localhost CORS, protocol injection blocking, `127.0.0.1` binding, `.env` OS-level guard).
-- **Promptfoo LLM Evals (`npm run eval:promptfoo`)**: Prompt injection defense, secret protection, pro vs WARM-TV tone separation, zero-hallucination reporting, and bilingual verification (`evals/promptfooconfig.yaml`).
-- **Resource & Latency Benchmark (`npm run bench:resources` — see [`BENCHMARK_REPORT.md`](./BENCHMARK_REPORT.md))**:
-  - **Compiled Sidecar Cold Boot**: **`409 ms`**
-  - **Backend RAM Footprint**: **`52.1 MB`** idle → **`57.1 MB`** after 75 requests
-  - **API Median Latency (`p50`)**: **`0.8–1.4 ms`** across all core routes
-  - **Pocket TTS Time-To-First-Word**: **`1,152 ms`** vs `7,818 ms` blocking (**`6.79×` speedup**)
+- **Playwright E2E (`npm run test:e2e`)**: **`6/6` tests passing** in isolated Demo Mode (3-column UI, `FR ↔ EN` switcher, Demo Reporting Dashboard, 4-tab Client Hub + Stripe invoice, inline CRM editing, Hardware/Local AI & 8 voices, Persistent Memory).
+- **Automated Security Suite (`npm run test:security`)**: **`11/11` checks passing** (deterministic static + live isolated HTTP checks: Human-in-the-Loop, tag-escape neutralization, zero-PII/zero-secret Git audit, strict Tauri/localhost CORS, protocol injection blocking, `127.0.0.1` binding, `.env` OS-level guard). See [`docs/SECURITY.md`](./docs/SECURITY.md) for full scope and limitations.
+- **Promptfoo LLM Evals (`npm run eval:promptfoo`)**: 5 adversarial & reliability scenarios (`evals/promptfooconfig.yaml`: indirect prompt injection, `.env` refusal, tone separation, zero-hallucination reporting, bilingual response). Runs on demand against a live LLM backend (Gemini Cloud or Local AI on `:3001`)—see [`docs/SECURITY.md`](./docs/SECURITY.md#b-promptfoo-llm-security--reliability-evaluations-npm-run-evalpromptfoo) for exact scenarios and assertions.
+- **Resource & Latency Benchmark (`npm run bench:resources` — see [`BENCHMARK_REPORT.md`](./BENCHMARK_REPORT.md), refreshed on `v2.3.2`)**:
+  - **Compiled Sidecar Cold Boot (`v2.3.2`)**: **`881 ms`**
+  - **Backend RAM Footprint (`v2.3.2`)**: **`57.1 MB`** idle → **`62.9 MB`** after 75 requests
+  - **Local API Median Latency (`p50`, excludes remote LLM time)**: **`0.8–1.4 ms`** across all 5 benchmarked routes
+  - **Pocket TTS Time-To-First-Word *(historical `v2.1.1` CPU baseline on the same hardware)***: **`1,152 ms`** vs `7,818 ms` blocking (**`6.79×` speedup**)
 
 ### 7. ⚡ Built-In Standalone **Demo Mode** (Zero API Key Required!)
-Judges and evaluators can explore **the entire Alf v2.1.1 desktop experience in 30 seconds** without configuring any API keys, credentials, or local Drive folders:
-- Launches automatically in **Mode Démo** if no `GEMINI_API_KEY` is present (verified from `C:\Windows\Temp` with zero config).
-- Test guided scenarios in French or English (`FR | EN` top-left), open **`🏢 Clients & Reporting`** (*Studio Nova* demo SVG dashboard & A4 Stripe invoice), or explore **`🎯 Pipeline & Dossiers`** (editable demo CRM & Social Radar).
+Evaluators can explore **Alf v2.3.2 out of the box in 30 seconds** without configuring any API keys, credentials, or local Drive folders:
+- Launches automatically in **Mode Démo** if no `GEMINI_API_KEY` is present (and `provider=gemini`).
+- Test guided scenarios in French or English (`FR | EN` top-left), open **Client & Communication** (*Studio Nova* demo SVG dashboard, Social Planner & A4 invoice), **Relations Presse**, or **Pilotage Prospection** (editable demo CRM & Social Radar).
+- For a clear breakdown of which MCP servers work **immediately with zero keys** vs. which require external API keys/OAuth/credentials, see [`docs/MCP-SERVERS.md`](./docs/MCP-SERVERS.md#2-out-of-the-box-vs-configuration-required).
 
 ---
 
@@ -193,7 +205,15 @@ Today, Alf's entire **tool execution layer, SQLite CRM/analytics databases, HTML
 | **16 GB+ Dedicated GPU (NVIDIA RTX / AMD Radeon)** *(Local)* | **Qwen 2.5 14B / Llama 3.1 8B + Pixtral / Qwen-VL** via `Ollama` / `vLLM` (TensorRT) + local `safetensors` TTS | 100% offline tool calling & multimodal vision, zero cloud API cost, full embargo privacy on press kits & client data |
 | **24–32 GB GPU (Workstation / Google Colab L4 Offload)** *(Advanced)* | **32B–70B quantized reasoning + concurrent Vision + Voice + multi-agent pipelines** locally | Zero latency on 65+ MCP tool orchestrations, simultaneous social-radar + reporting + code audit agents on-device |
 
-- **Open-Core Community Vision**: Alf Core is licensed under **Apache 2.0** so freelancers, creatives, and agencies can clone, self-host, and adapt Alf to their own folders, branding, and workflows (see [`.env.example`](./.env.example)).
+### 🧩 Open-Core Model (Full Transparency)
+
+Alf follows a transparent **zero-fork Open-Core** architecture:
+
+| Distribution | License / Cost | What Is Included | Where It Lives |
+| :--- | :--- | :--- | :--- |
+| **Alf Core** *(this repository)* | **Apache 2.0 (100% Free & Open Source)** | Full desktop app, Express orchestrator, Hybrid Cloud/Local AI, all 8 Core MCP servers, Security Sandbox, HITL approvals, Client Hub & A4 Invoicing, Press Relations 360°, Social Planner, local SQLite CRM, Offline Team RBAC, and the `plugin.json` loader. **No artificial paywalls or crippled features.** | Public GitHub (`TheFrenchMiller/alf-ai-assistant`) |
+| **Community Plugins** | **Free (`requires_license: false`)** | Optional community MCP extensions (e.g., *Pack Association* for nonprofits, *Google Colab GPU Offload*) auto-discovered from `%APPDATA%\Alf\plugins\`. | External plugins folder |
+| **Alf Pro Packs** *(optional)* | **Commercial (Perpetual + 1 yr updates, offline Ed25519)** · *1-for-1 Solidarity licenses offered free to nonprofits/collectives* | Optional specialized agency/media add-on packs (Factur-X EN 16931 e-invoicing, deterministic Yoast/Flesch/RSS editorial toolkit, B2B `data.gouv.fr` + Obsidian sync, prompt eval bench). | Separate private repository; installed cleanly as external plugins in `%APPDATA%\Alf\plugins\` without forking Alf Core |
 
 ---
 

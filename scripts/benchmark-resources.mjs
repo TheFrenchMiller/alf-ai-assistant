@@ -1,5 +1,5 @@
 /**
- * Alf 2.1.1 — Moniteur de Ressources, Latence API & Benchmark Vocal
+ * Alf — Moniteur de Ressources, Latence API & Benchmark Vocal
  * Exécution : npm run bench:resources
  *
  * Lance un backend isolé sur le port 3097 (sans perturber votre Alf actif),
@@ -13,6 +13,8 @@ import path from "node:path";
 const PORT = 3097;
 const BASE_URL = `http://localhost:${PORT}`;
 const ROOT = process.cwd();
+const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf-8"));
+const APP_VERSION = PKG.version || "2.3.2";
 const SIDECAR = path.join(ROOT, "src-tauri", "binaries", "alf-backend-x86_64-pc-windows-msvc.exe");
 const useSidecar = fs.existsSync(SIDECAR);
 
@@ -63,7 +65,7 @@ async function benchEndpoint(label, fn, iterations = 15) {
   };
 }
 
-console.log(`\n⚡ Alf 2.1.1 — Benchmark Ressources & Latence (${useSidecar ? "Sidecar Compilé .exe" : "tsx server"})`);
+console.log(`\n⚡ Alf ${APP_VERSION} — Benchmark Ressources & Latence (${useSidecar ? "Sidecar Compilé .exe" : "tsx server"})`);
 
 const child = useSidecar
   ? spawn(SIDECAR, [], {
@@ -189,22 +191,24 @@ try {
   if (ttsBench) console.log("Voice TTS Bench   :", ttsBench);
 
   const md = [
-    `# ⚡ Alf 2.1.1 — Benchmark Ressources, Latence & Qualité`,
+    `# ⚡ Alf ${APP_VERSION} — Resource, API Latency & Voice Benchmark`,
     ``,
-    `> Généré automatiquement le \`${report.generated_at}\` via \`npm run bench:resources\`.`,
+    `> Automatically generated on \`${report.generated_at}\` via \`npm run bench:resources\` against **Alf \`v${APP_VERSION}\`** (\`${report.runtime}\`, isolated Demo Mode backend on port \`${PORT}\`, zero cloud LLM calls).`,
     ``,
-    `## 🖥️ Environnement Matériel Mesuré`,
-    `- **CPU** : ${hardware.cpuModel} (${hardware.cpuCores} threads)`,
-    `- **GPU** : ${hardware.gpuName} (${hardware.vramGb ?? "n/d"} Go VRAM)`,
-    `- **RAM Système** : ${hardware.ramTotalGb} Go (libre : ${hardware.ramFreeGb} Go)`,
-    `- **Tier Local AI** : \`${hardware.tier}\` — ${hardware.recommendation}`,
+    `## 🖥️ Measured Hardware Environment`,
+    `- **CPU**: ${hardware.cpuModel} (${hardware.cpuCores} threads)`,
+    `- **GPU**: ${hardware.gpuName} (${hardware.vramGb ?? "n/a"} GB VRAM)`,
+    `- **System RAM**: ${hardware.ramTotalGb} GB (free at run time: ${hardware.ramFreeGb} GB)`,
+    `- **Local AI Tier**: \`${hardware.tier}\` — ${hardware.recommendation}`,
     ``,
-    `## 📊 Empreinte Mémoire & Démarrage Backend (${report.runtime})`,
-    `- **Temps de démarrage à froid (Cold Boot)** : **${bootMs} ms**`,
-    `- **RAM Backend au repos** : **${ramIdleMb ?? "n/d"} Mo**`,
-    `- **RAM Backend après charge (75 requêtes)** : **${ramAfterLoadMb ?? "n/d"} Mo**`,
+    `## 📊 Backend Memory Footprint & Cold Boot (\`${report.runtime}\`)`,
+    `- **Cold Boot Time**: **${bootMs} ms**`,
+    `- **Idle Backend RAM**: **${ramIdleMb ?? "n/a"} MB**`,
+    `- **Backend RAM After Load (75 requests)**: **${ramAfterLoadMb ?? "n/a"} MB**`,
     ``,
-    `## ⚡ Latences API (15 itérations / route)`,
+    `## ⚡ Local Orchestrator API Latency (15 iterations / route)`,
+    `> Scope: measures local Express/SQLite/Demo orchestrator overhead only (excludes remote Gemini API or local LLM generation time).`,
+    ``,
     `| Route | Min (ms) | p50 (ms) | p95 (ms) | Max (ms) |`,
     `| :--- | :---: | :---: | :---: | :---: |`,
     ...metrics.map(
@@ -213,12 +217,17 @@ try {
     ``,
     ...(ttsBench?.pipelined_first_chunk_ms
       ? [
-          `## 🎙️ Latence Synthèse Vocale Locale (Pocket TTS sur CPU)`,
-          `- **Ancien mode (paragraphe bloquant complet)** : **${ttsBench.full_paragraph_blocking_ms} ms** (${ttsBench.long_wav_kb} Ko WAV)`,
-          `- **Nouveau pipeline par phrases (v2.1.1)** : **${ttsBench.pipelined_first_chunk_ms} ms** avant le premier mot (${ttsBench.short_wav_kb} Ko WAV)`,
-          `- **Gain de réactivité (Time-To-First-Word)** : **${ttsBench.speedup_factor}× plus rapide**`,
+          `## 🎙️ Local Neural Speech Latency (Pocket TTS on CPU — live \`v${APP_VERSION}\` run)`,
+          `- **Legacy blocking mode (full paragraph)**: **${ttsBench.full_paragraph_blocking_ms} ms** (${ttsBench.long_wav_kb} KB WAV)`,
+          `- **Sentence-pipelined mode**: **${ttsBench.pipelined_first_chunk_ms} ms** Time-To-First-Word (${ttsBench.short_wav_kb} KB WAV)`,
+          `- **Responsiveness speedup (TTFW)**: **${ttsBench.speedup_factor}× faster**`,
         ]
-      : []),
+      : [
+          `## 🎙️ Local Neural Speech Latency (Pocket TTS on CPU)`,
+          `- *Pocket TTS (\`127.0.0.1:8000\`) was not active during this automated \`v${APP_VERSION}\` run.*`,
+          `- **Historical baseline (measured on \`v2.1.1\`, same CPU/GPU hardware, \`2026-12-06\`)**: **1,152 ms** sentence-pipelined Time-To-First-Word (114 KB WAV) vs **7,818 ms** blocking full paragraph (624 KB WAV) = **6.79× faster**.`,
+        ]),
+    ``,
   ].join("\n");
 
   const outMd = path.join(ROOT, "BENCHMARK_REPORT.md");

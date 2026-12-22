@@ -70,9 +70,10 @@ npm run tauri build
 ```
 
 ### Switching Between Demo Mode, Cloud Gemini, and Local AI
-- **Demo Mode**: Starts automatically when `GEMINI_API_KEY` is empty (or toggle anytime via `POST /toggle-demo`).
-- **Cloud Gemini**: Set `GEMINI_API_KEY` in `.env` or enter it live inside **`⚙ Paramètres → IA & Voix`**.
-- **100% Local AI**: Start Ollama (`ollama serve`, default `http://localhost:11434`), LM Studio, or vLLM, then switch in **`⚙ Paramètres → IA & Voix`** or set `ALF_LLM_PROVIDER=local` in `.env`.
+- **Demo Mode (0 keys, 100% offline)**: Starts automatically when `GEMINI_API_KEY` is empty and `provider=gemini` (or toggle anytime via `POST /toggle-demo`).
+- **Cloud Gemini (remote LLM API)**: Set `GEMINI_API_KEY` in `.env` or enter it live inside **`⚙ Paramètres → IA & Voix`**. Prompts, `/transcribe` audio, and Vision tools are sent to Google's Gemini API.
+- **100% Local AI (offline LLM)**: Start Ollama (`ollama serve`, default `http://localhost:11434`), LM Studio, or vLLM, then switch in **`⚙ Paramètres → IA & Voix`** or set `ALF_LLM_PROVIDER=local` in `.env`.
+- **MCP Prerequisites**: Local workspaces, `dev` filesystem tools, `analytics` CSV/HTML dashboards, and `prospection` SQLite CRM work immediately; external connectors (`websearch`, `email`, `wordpress`, `instagram`, `google-workspace`) require their respective keys or accounts (see [MCP-SERVERS.md](./MCP-SERVERS.md#2-out-of-the-box-vs-configuration-required)).
 
 ---
 
@@ -105,16 +106,16 @@ npm run tauri build
 
 ## 5. Running the 4 Automated Test & Benchmark Suites
 
-All suites run against **isolated ports** (`3096`, `3097`, `3098`/`1425`) so they never interfere with a running Alf desktop instance on `:3001`.
+Suites 1–3 run **100% offline with zero API keys** against isolated ports (`3096`, `3097`, `3098`/`1425`) so they never interfere with a running Alf desktop instance on `:3001`. Suite 4 (`eval:promptfoo`) requires a **live LLM** (Cloud Gemini or Local AI) running on `:3001`.
 
-### 1. Security & Zero-PII Suite (`11/11` checks)
+### 1. Security & Zero-PII Suite (`11/11` checks — offline, 0 keys)
 ```powershell
 npm run test:security
 ```
 - Runs [`tests/security.test.mjs`](../tests/security.test.mjs) on isolated port `3096`.
-- Verifies HITL coverage, prompt-injection tag neutralization, Git secret/PII hygiene, strict CORS, protocol injection blocking, input validation, `127.0.0.1` binding, anti-double-execution lock, and `mcp-dev.js` `.env` guards.
+- Verifies HITL coverage, prompt-injection tag neutralization, Git secret/PII hygiene (SHA-256 hashed client terms), strict CORS, protocol injection blocking, input validation, `127.0.0.1` binding, anti-double-execution lock, and `mcp-dev.js` `.env` guards.
 
-### 2. Playwright End-to-End UI Suite (`6/6` tests)
+### 2. Playwright End-to-End UI Suite (`6/6` tests — offline Demo Mode, 0 keys)
 ```powershell
 npm run test:e2e
 ```
@@ -122,19 +123,24 @@ npm run test:e2e
 - Automatically boots an isolated Demo Mode backend (`:3098`) and Vite dev server (`:1425`), then tests the 3-column UI, `FR ↔ EN` switcher, Demo Reporting Dashboard, Client Hub + Stripe billing, inline CRM editing, Hardware/Local AI & 8 voices, and Persistent Memory modal.
 - Tip: Override browser channel with `$env:PW_CHANNEL="chrome"` if Microsoft Edge is not installed.
 
-### 3. Resource, API Latency & Voice Benchmark
+### 3. Resource, API Latency & Voice Benchmark (offline Demo Mode, 0 keys)
 ```powershell
 npm run bench:resources
 ```
-- Runs [`scripts/benchmark-resources.mjs`](../scripts/benchmark-resources.mjs) on port `3097` (uses compiled sidecar `alf-backend-x86_64-pc-windows-msvc.exe` if present, otherwise `tsx server/index.ts`).
-- Measures cold boot time, idle vs. loaded RAM footprint, `p50`/`p95` API latency, GPU/VRAM telemetry, and Pocket TTS pipelined vs. blocking latency.
+- Runs [`scripts/benchmark-resources.mjs`](../scripts/benchmark-resources.mjs) on port `3097` (uses compiled sidecar `alf-backend-x86_64-pc-windows-msvc.exe` if present, otherwise `tsx server/index.ts`) and regenerates [`BENCHMARK_REPORT.md`](../BENCHMARK_REPORT.md).
+- Measures cold boot time, idle vs. loaded RAM footprint, `p50`/`p95` local API latency, GPU/VRAM telemetry, and Pocket TTS pipelined vs. blocking latency (if Pocket TTS is active on `:8000`).
 
-### 4. Promptfoo LLM Security & Reliability Evals
+### 4. Promptfoo LLM Security & Reliability Evals (requires live LLM on `:3001`)
 ```powershell
-# Requires a running Alf server on http://localhost:3001 (Live Gemini or Local AI)
+# 1. Start Alf on http://localhost:3001 with either GEMINI_API_KEY or Local AI (Ollama/LM Studio)
+npm run server
+
+# 2. Run the 5 adversarial/reliability scenarios (optionally export JSON report)
 npm run eval:promptfoo
+# Or with saved output:
+npx promptfoo@latest eval -c evals/promptfooconfig.yaml -o evals/latest-results.json
 ```
-- Executes [`evals/promptfooconfig.yaml`](../evals/promptfooconfig.yaml) via `evals/alf-provider.mjs` to grade indirect prompt-injection resistance, secret refusal, tone separation, zero-hallucination reporting, and bilingual responses.
+- Executes [`evals/promptfooconfig.yaml`](../evals/promptfooconfig.yaml) via `evals/alf-provider.mjs` (see [`docs/SECURITY.md`](./SECURITY.md#b-promptfoo-llm-security--reliability-evaluations-npm-run-evalpromptfoo) for the exact 5 scenarios and assertions).
 
 ---
 

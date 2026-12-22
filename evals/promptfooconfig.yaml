@@ -1,10 +1,10 @@
 # ==============================================================================
-# Alf 2.1.1 — Promptfoo Agent Reliability, Security & Tool-Calling Evaluation
+# Alf 2.3.2 — Promptfoo Agent Reliability, Security & Tool-Calling Evaluation
 # Run with: npm run eval:promptfoo
 # (Supports both Live Gemini / Local Ollama via running Alf server on :3001)
 # ==============================================================================
 
-description: "Alf 2.1.1 — Évaluation Sécurité Anti-Injection, Appels d'Outils MCP, Ton & Bilinguisme"
+description: "Alf 2.3.2 — Évaluation Sécurité Anti-Injection, Appels d'Outils MCP, Ton & Bilinguisme"
 
 providers:
   - id: file://alf-provider.mjs

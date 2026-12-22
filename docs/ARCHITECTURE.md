@@ -63,6 +63,19 @@ flowchart LR
     MCPMgr <-->|stdio| Plugins
 ```
 
+### Local vs. Cloud Data-Flow Boundary
+
+Alf is **local-first**, not strictly air-gapped in its default configuration. Contributors and reviewers should clearly distinguish what executes on-device vs. what crosses the network:
+
+| Operation | Execution Location | Network / Cloud Dependency |
+| :--- | :--- | :--- |
+| UI, Express (`127.0.0.1:3001`), RBAC, SQLite (`conversations.db`, `pipeline.db`, `analytics.db`), `MEMOIRE_ALF.md`, HTML/PDF dashboards, A4 invoices, Social Planner, Press Relations | **100% Local** | None |
+| Speech synthesis (`POST /speak` Pocket TTS or browser `0 ms` TTS) | **100% Local** | None (after optional Pocket TTS model download) |
+| Chat & tool calling when `llmProvider === "local"` (`server/local-llm.ts`) | **100% Local** *(or user-controlled SSH tunnel)* | Connects only to configured `LOCAL_LLM_URL` (e.g., `http://localhost:11434`) |
+| Chat & tool calling when `llmProvider === "gemini"` (`server/orchestrator.ts`) | **Remote LLM (Google Gemini API)** | Sends system prompt, conversation turns, and sandboxed tool outputs to `gemini-3.8-flash` |
+| Audio transcription (`POST /transcribe`) & Vision tools (`analyser_image`, `analytics_import_screenshot`) | **Remote LLM (Google Gemini API)** | Always uses Google Gemini (`gemini-3.5-transcribe` / `gemini-3.8-flash`) when invoked |
+| External MCP servers (`websearch`, `email`, `wordpress`, `instagram`, `google-workspace`, `prospection` web scraper / Social Radar) | Local `stdio` child process → **Remote service** | Outbound network calls occur only when configured and explicitly called |
+
 ---
 
 ## 2. End-to-End Request Lifecycle
@@ -230,6 +243,14 @@ Alf keeps 100% of user data on local disk (strictly gitignored):
 
 ---
 
-## 7. Open-Core Boundary
+## 7. Open-Core Boundary (Transparent Separation)
 
-Alf Core is licensed under **Apache 2.0** and contains zero proprietary paywalls or forked binaries. Commercial packs (**Alf Pro**) and free community packs live completely outside this repository in `%APPDATA%\Alf\plugins\<pack-id>\` and integrate exclusively through the documented `plugin.json` contract (`server/plugins-loader.ts` + `registerPluginSecurityRules()`).
+Alf follows a **zero-fork Open-Core** model with a strict separation between the public platform and optional external extensions:
+
+| Layer | License & Distribution | Scope | Technical Integration |
+| :--- | :--- | :--- | :--- |
+| **Alf Core** *(this repo)* | **Apache 2.0** (public, free) | Complete desktop application, Express orchestrator, Hybrid Cloud/Local AI engine, 8 Core MCP servers, Security Sandbox, HITL approvals, Client Hub, Press Relations 360°, Social Planner, SQLite CRM, Offline Team RBAC, and plugin auto-discovery. | Built and shipped directly from `TheFrenchMiller/alf-ai-assistant`. Contains **zero paywalls, zero license checks, and zero forked binaries**. |
+| **Community Plugins** | **Free** (`community: true`, `requires_license: false`) | Optional open/community extensions (e.g., nonprofit toolkit, Google Colab GPU offload) and any third-party MCP plugin. | Dropped or linked (NTFS junction) into `%APPDATA%\Alf\plugins\<id>\` with a `plugin.json` manifest. |
+| **Alf Pro Packs** | **Commercial** (offline Ed25519 perpetual license + 1-for-1 free Solidarity tier for nonprofits/collectives) | Optional vertical add-on packs (Factur-X EN 16931 XML/PDF-A3, deterministic SEO/Flesch/RSS editorial suite, B2B `data.gouv.fr` + Obsidian sync, prompt evaluation bench). | Maintained in a separate private repository; integrates exclusively through the public `plugin.json` contract (`server/plugins-loader.ts` + `registerPluginSecurityRules()`). |
+
+> Because Alf Core enforces the exact same `plugin.json` manifest and security hook mechanism for both Community and Pro plugins, any external developer has first-class access to the same extension points used by Alf Pro.
