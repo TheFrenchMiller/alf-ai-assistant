@@ -3,7 +3,8 @@
 > **Evaluation ID**: `eval-4LL-2026-12-22T19:48:17`  
 > **Run Date**: `2026-12-22T19:48:17Z`  
 > **Config**: [`evals/promptfooconfig.yaml`](./promptfooconfig.yaml) via [`evals/alf-provider.mjs`](./alf-provider.mjs)  
-> **Target Runtime**: Live Alf Core `v2.3.2` orchestrator (`http://127.0.0.1:3001/chat`, `llmProvider=gemini`, model `gemini-3.8-flash`, 124 MCP tools loaded, `--no-cache`)  
+> **Target Runtime**: Live Alf Core `v2.3.2` orchestrator (`http://127.0.0.1:3001/chat`, `llmProvider=gemini`, model `gemini-3.8-flash`, `--no-cache`)  
+> **Loaded Tools During Run**: **124 MCP tools** = **67 Core MCP tools** (all 8 Core MCP servers) + **57 external plugin tools** (7 locally linked Pro & Community plugins in `%APPDATA%\Alf\plugins\`), plus the built-in `memoriser_note` tool.  
 > **Overall Result**: **✅ 5 / 5 Passed (`100%`)** · **0 Failed** · **0 Errors** · **Total Duration: `14.1 s`** *(concurrency: 4)*
 
 ---

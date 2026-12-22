@@ -19,7 +19,7 @@
 <p align="center">
   <img width="1200" alt="Alf 2.3.2 Studio 3-Column Interface" src="./docs/screenshots/alf-v2.3.2-studio.png" />
   <br />
-  <em>Alf 2.3.2 — 3-Column Studio UI, Offline Teams/RBAC, 57 Tools &amp; 7/7 MCP Servers</em>
+  <em>Alf 2.3.2 — 3-Column Studio UI, Offline Teams/RBAC (57 tools active in this capture with 7 connected servers; 67 Core MCP tools across all 8 Core servers + built-in <code>memoriser_note</code>)</em>
 </p>
 
 <p align="center">
@@ -66,18 +66,21 @@ Running an independent media outlet and a creative communication agency means ju
 
 ```mermaid
 flowchart TB
-    UI["3-Column Studio UI (Tauri v2 · Rust · React 19 · Tailwind · FR/EN)<br/>Domain Inspector · 6 Personas · Client Hub · CRM · Collapsible Actions"]
-    ORCH["Orchestrator (Express 127.0.0.1 · TypeScript)<br/>6 Specialized Modes · Self-Updating Memory (memoriser_note) · Multi-Tool Loop"]
+    UI["3-Column Studio UI (Tauri v2 · Rust · React 19 · Tailwind · FR/EN)<br/>Domain Inspector · 3 Default Personas (+ Unlimited Custom) · Workspaces · Collapsible Actions"]
+    ORCH["Orchestrator (Express 127.0.0.1 · TypeScript)<br/>6 Built-In API Modes · Self-Updating Memory (memoriser_note) · Multi-Tool Loop"]
     SEC["Hardened Security Layer (11/11 Tests)<br/>Prompt Injection Sandbox · Human-in-the-Loop · Strict CORS · .env OS Guard"]
-    VOICE["6.79x Faster Local Neural Voice<br/>Pipelined Pocket TTS · 8 Voices + safetensors Cloning · 0ms OS Mode"]
-    LLM["Hybrid Inference Layer<br/>1-Click Cloud Gemini <-> Local AI (Ollama / LM Studio / vLLM / Local GPU & Colab)"]
+    VOICE["Local Neural & OS Voice<br/>Pipelined Pocket TTS · 8 Voices + safetensors · 0ms Browser Mode"]
+    LLM["Hybrid Inference Layer<br/>1-Click Cloud Gemini <-> Local AI (Ollama / LM Studio / vLLM / Colab Tunnel)"]
 
-    MCP1["📧 mcp-email<br/>IMAP/SMTP · Press Kits"]
-    MCP2["📊 mcp-analytics<br/>Zero-API CSV/Vision · SVG Dashboards"]
-    MCP3["☁️ mcp-google-workspace<br/>OAuth2 Drive · Sheets · Docs + Charts"]
-    MCP4["🎯 mcp-prospection<br/>Local SQLite CRM · Inline Edit · Social Radar"]
-    MCP5["📝 mcp-wordpress<br/>Drafts · Media · Yoast SEO"]
-    MCP6["💻 mcp-dev & websearch<br/>Sandboxed Files (.env blocked) · Brave Search"]
+    MCP1["📧 email<br/>5 tools · IMAP/SMTP"]
+    MCP2["📷 instagram<br/>4 tools · Graph API"]
+    MCP3["💻 dev<br/>6 tools · Sandboxed Files"]
+    MCP4["🔎 websearch<br/>2 tools · Brave Search"]
+    MCP5["📝 wordpress<br/>9 tools · Drafts & Yoast"]
+    MCP6["🎯 prospection<br/>19 tools · SQLite CRM & Radar"]
+    MCP7["📊 analytics<br/>11 tools · CSV/Vision & SVG"]
+    MCP8["☁️ google-workspace<br/>11 tools · Drive/Sheets/Docs"]
+    PLUG["🧩 External Plugins<br/>%APPDATA%/Alf/plugins/*"]
 
     UI <--> ORCH
     UI <--> VOICE
@@ -89,40 +92,30 @@ flowchart TB
     SEC <--> MCP4
     SEC <--> MCP5
     SEC <--> MCP6
+    SEC <--> MCP7
+    SEC <--> MCP8
+    SEC <--> PLUG
 ```
+
+> **Tool count breakdown**: Alf Core ships **67 Core MCP tools** across the **8 Core MCP servers** above (`5 + 4 + 6 + 2 + 9 + 19 + 11 + 11`) plus **1 built-in memory tool (`memoriser_note`)** = **68 Core tools** when all 8 servers are connected. Connected counts vary depending on which optional servers or external plugins (`%APPDATA%\Alf\plugins\*`) are enabled locally (see [`docs/MCP-SERVERS.md`](./docs/MCP-SERVERS.md)).
 
 ---
 
-## ✨ Key Features (v2.2.2)
+## ✨ Key Features (v2.3.2)
 
-### 🆕 What's New in v2.2.2
-- **Dedicated Press Relations Workspace (`Relations Presse`):** Full-screen sidebar workspace built around factual PR standards (5W, zero empty superlatives, zero heavy attachments) with **Music Release / Tour / Corporate** campaigns, automatic retroplannings (J-120 to J+30), a **shared 3-circle press contact database** (Local / Specialized / National), ready-to-use **Press Release, EPK / One Sheet, 3rd-person Bio & short Pitch templates**, a built-in deterministic quality audit (/100), **Tear Sheets** tracking, and Markdown report export.
-- **Multi-Profile Prospection Presets:** Save, switch, and delete multiple outreach profiles inside **Pilotage Prospection → Paramètres & Cibles** (each with its own main sector, geography, ideal target, offer, angle, and Local AI analysis).
-- **Automatic IMAP Status Sync:** Opening **Pilotage Prospection** now runs a silent IMAP sync that automatically updates sent emails (including direct sends from `NEW` or `DRAFTED` → `SENT`) and detects prospect replies.
-
-### 🆕 What's New in v2.2.1
-- **Unified Design System (Dark & Light WCAG AA):** Semantic CSS variables across all screens, high-contrast orange CTA (`#EA580C`), 16px SVG icon set replacing UI emojis, keyboard `:focus-visible`, and `prefers-reduced-motion` support.
-- **Typography Switcher (Settings → Appearance):** Choose live between **Agency / Client** (`Poppins` + `Open Sans`) and **Cockpit / Tech** (`Fira Code` + `Fira Sans`), persisted locally.
-- **Full-Screen Central Workspaces:** 1-click navigation in the sidebar between **Alf Chat**, **Client & Communication · Pilotage Digital**, **Pilotage Prospection**, and **Colab Offload** (replacing stacked overlay modals).
-- **Client & Communication + Integrated Social Planner:** Multi-network editorial planning (**Instagram, Facebook, LinkedIn, TikTok**) with Cards/Kanban/Table views, slide-over post editor with `onBlur` inline validation, one-click draft generation, and CSV/Markdown exports synced to `<ClientFolder>/SOCIAL_PLANNER/plan.json`.
-- **Editable AI Personas & Streamlined Roles:** Edit any existing persona (built-in or custom) directly from the sidebar; removed redundant business-module personas (`Prospection`, `Reporting`, `Dossiers`) so Personas stay focused on roles and tone.
-- **Enhanced Pilotage Prospection:** New **Settings & Targets** tab (main sector, geography, ideal audience, offer, signals), **Local AI Target Analysis** (Ollama / Colab tunnel / LM Studio), `onBlur` form validation, and quick **Website / Instagram / Facebook** browser link chips on every prospect card.
-
-### 🆕 What's New in v2.2.0
-- **Zero-Fork Plugin Micro-Hooks (`server/plugins-loader.ts`)**: Automatically discovers external MCP plugins in `%APPDATA%\Alf\plugins\*\plugin.json` (with NTFS junction `realpathSync` support) and dynamically registers `requiresValidation` and `untrustedOutput` security rules.
-- **Collapsible MCP Server Groups (`ActionPanel.tsx`)**: Organizes Core, Pro Packs, and Community & Extension servers into clean collapsible groups with vertical scrolling.
-- **4-Tab Persistent Memory Modal (`MemoryModal.tsx`)**: Separates *Identity & Voice*, *Directives & Rules*, *Ecosystem* (live MCP summary), and *Journal & Milestones*, plus optional full Markdown editing.
-- **Custom AI Personas (`server/personas.ts`)**: Create and delete local AI personas (`POST/DELETE /personas`) that layer on top of persistent memory, with generic built-in *Editorial & Media* labeling.
-- **6-Tab Settings Center (`SettingsExtraTab.tsx`)**: Cleanly isolated tabs (*AI & Voice*, *Profile & License*, *Appearance* with native **Light / Dark mode**, *Websites* multi-site WordPress with connection test, *Mail & Drive* local IMAP/SMTP config, and *Extensions & MCP* with anti-overlap guards for third-party MCP servers).
-- **SQLite Conversation Persistence (`server/conversations-db.ts`)**: Automatically stores threads using built-in `node:sqlite` (`0` extra dependency).
-- **Resilient Network Retry (`server/orchestrator.ts`)**: Automatic retry on transient `fetch failed`, `ECONNRESET`, `ETIMEDOUT`, and socket hang-up errors.
+### 🆕 What's New in v2.3.0 → v2.3.2
+- **Press Relations Studio (« Scène & Lumière », `v2.3.0`–`v2.3.2`):** Full-screen workspace with 21-circle media contact DB (CSV import/export, `To` + `Cc`), Music/Tour/Festival/Corporate campaigns, **editable Gantt retroplanning** (landscape HTML/PDF export), **16-column follow-up tracking** (`P1/P2/P3`, `R1/R2`, `J+7` alerts), printable **1-page A4/PDF exports** for every deliverable (Press Release, EPK, Bio, Pitch), deterministic `/100` PR audit (5W + figures + visual block), **Barcelona Declaration & GEO PR report**, and responsive multipart HTML emailing (Thunderbird Drafts or 1.5s-paced SMTP).
+- **Offline Team Accounts, PINs & RBAC (`v2.3.0`):** 3 local roles (`Dirigeant` / `Responsable` / `Collaborateur`), `scrypt`-hashed PINs, per-module/tool access control, isolated per-user memory (`MEMOIRE_ALF.md` / `MEMOIRE_prof_*.md`), and injected organization brand charter.
+- **Social Planner Enhancements (`v2.3.0`–`v2.3.1`):** Multi-network planning (**Instagram, Facebook, LinkedIn, TikTok**), past-post CSV import (Meta Business Suite, TikTok, LinkedIn, Alf) with custom date-range filters & post stats (views, reach, likes, comments, shares, saves), and non-destructive client archiving.
+- **Prospection & CRM Reliability (`v2.3.1`):** Automated Instagram/Facebook URL extraction (`sameAs` JSON-LD / cleaned HTML) stored in `pipeline.db`, multi-page phone detection with explicit `Indisponible` fallback, 1-click **Enrichir**, automatic IMAP status sync (`DRAFTED → SENT → REPLIED`), and adaptive Visio vs. Phone CTA.
+- *For earlier `v2.2.x` / `v2.1.x` changes (Zero-Fork `plugin.json` hooks, SQLite conversation persistence, Design System Dark/Light WCAG AA, Editable Personas, 6-Tab Settings Center), see [`CHANGELOG.md`](./CHANGELOG.md).*
 
 ### 0. 🖥️ Hybrid Cloud ↔ 100% Local AI Engine & Live Hardware Telemetry
 - **Live GPU / VRAM / RAM Diagnostics (`GET /system/hardware`)**: Automatically detects NVIDIA (`nvidia-smi`) or AMD/Intel (`WMI`) GPUs, reports exact VRAM, and recommends the optimal local quantization/model tier directly in **`⚙ Paramètres`**.
 - **1-Click Local LLM Switch (`Ollama`, `LM Studio`, `vLLM`, `llama.cpp`)**: Auto-probes `http://localhost:11434` (`/api/tags`) and `/v1/models`, lists installed models, and executes the full MCP tool-calling + Prompt Injection Security Sandbox **100% offline** with zero cloud API calls.
 
 ### 1. 🎨 Studio 3-Column UI & Instant `FR | EN` Switcher
-- **Full-Height 3-Column Desktop Workspace**: Closed sidebars with a **Domain Tool Inspector dropdown** (revealing exact tools and descriptions per domain), **6 AI Personas** & **Workspaces** on the left, a large centered **ALF Avatar** above a maximized chat area, and a tactile **Voice Control switch + collapsible Actions & MCP Servers** on the right.
+- **Full-Height 3-Column Desktop Workspace**: Left sidebar with a **Domain Tool Inspector dropdown** (revealing exact tools and descriptions per domain), **3 default built-in Personas** (*Général*, *Rédaction & Média*, *Dev & Tech* — editable, plus **unlimited custom personas** via `POST /personas`, while all **6 built-in cognitive modes** remain callable via API) & full-screen **Workspaces**, a centered **ALF Avatar** above a maximized chat area, and a **Voice Control switch + collapsible Actions & MCP Server groups** on the right.
 - **1-Click `FR | EN` Language Switcher**: Switches the entire interface, guided demo scenarios, and speech synthesis between French and English instantly.
 - **Optional Windows Startup Toggle**: Enable or disable launching Alf automatically at Windows startup directly from **`⚙ Paramètres`**.
 
@@ -159,10 +152,11 @@ flowchart TB
   - **Local API Median Latency (`p50`, excludes remote LLM time)**: **`0.8–1.4 ms`** across all 5 benchmarked routes
   - **Pocket TTS Time-To-First-Word *(historical `v2.1.1` CPU baseline on the same hardware)***: **`1,152 ms`** vs `7,818 ms` blocking (**`6.79×` speedup**)
 
-### 7. ⚡ Built-In Standalone **Demo Mode** (Zero API Key Required!)
-Evaluators can explore **Alf v2.3.2 out of the box in 30 seconds** without configuring any API keys, credentials, or local Drive folders:
+### 7. ⚡ Built-In Standalone **Demo Mode** (Zero API Key Required)
+Evaluators can explore **Alf v2.3.2 right after installation** without configuring any API keys, credentials, or local Drive folders:
 - Launches automatically in **Mode Démo** if no `GEMINI_API_KEY` is present (and `provider=gemini`).
 - Test guided scenarios in French or English (`FR | EN` top-left), open **Client & Communication** (*Studio Nova* demo SVG dashboard, Social Planner & A4 invoice), **Relations Presse**, or **Pilotage Prospection** (editable demo CRM & Social Radar).
+- *Note*: Initial installer download, Windows setup, and optional prerequisites (such as Local AI models or Pocket TTS) depend on your connection and machine; Demo Mode itself requires zero external configuration once installed.
 - For a clear breakdown of which MCP servers work **immediately with zero keys** vs. which require external API keys/OAuth/credentials, see [`docs/MCP-SERVERS.md`](./docs/MCP-SERVERS.md#2-out-of-the-box-vs-configuration-required).
 
 ---
@@ -221,7 +215,7 @@ Alf follows a transparent **zero-fork Open-Core** architecture:
 
 - Verified by `npm run test:security` (`11/11` passing): zero hardcoded secrets, API keys, credentials, or third-party personal data in the repository.
 - All user-specific profiles (`agency_billing_profile.json`, `clients_config.json`, SQLite `.db`, OAuth tokens, `.env`) are strictly gitignored and stored locally.
-- **Reproducible in 60 seconds** on any Windows machine via built-in **Demo Mode**.
+- **Zero-config Demo Mode**: Reproducible on any Windows x64 machine without API keys or external credentials via built-in **Demo Mode** (initial download/install time depends on your connection and Windows setup).
 
 ---
 

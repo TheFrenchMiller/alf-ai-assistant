@@ -49,7 +49,9 @@ Not all 8 Core MCP servers share the same prerequisites. Some tools work **immed
 
 ## 3. Core MCP Servers Catalog
 
-In addition to the built-in memory tool **`memoriser_note`** (handled natively in `server/memory.ts` across both Cloud and Local AI modes), Alf Core ships with **8 MCP servers**:
+In addition to the built-in memory tool **`memoriser_note`** (handled natively in `server/memory.ts` across both Cloud and Local AI modes), Alf Core ships with **8 Core MCP servers** exposing **67 Core MCP tools** in total (`5 + 4 + 6 + 2 + 9 + 19 + 11 + 11 = 67`, or **68** including `memoriser_note`).
+
+> **Why tool counts can differ in screenshots or test logs**: The number shown in `/status` reflects only the MCP servers currently connected on that machine **plus** any optional plugins discovered in `%APPDATA%\Alf\plugins\*` (for example, `57` tools in a 7-server screenshot capture, or `124` tools in [`evals/PROMPTFOO_REPORT.md`](../evals/PROMPTFOO_REPORT.md) where 8 Core servers = `67` tools + 7 locally linked external Pro/Community plugins = `57` tools).
 
 ### 1. `email` (`mcp-email.js`) — Domains: `messagerie`, `communication`
 Multi-account IMAP/SMTP connector (`thefrenchmiller`, `wearerockmetal`, `yahoo`) with TLS verification and press-kit extraction.

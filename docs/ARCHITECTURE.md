@@ -238,6 +238,7 @@ Alf keeps 100% of user data on local disk (strictly gitignored):
 4. Add FR/EN labels in `src/i18n.ts` if exposed directly in the UI.
 
 ### C. How to Add or Override a Persona
+- **Built-in Personas vs. API Modes**: `server/prompts/index.ts` defines **6 built-in cognitive modes** (`general`, `warmtv`, `prospection`, `dossiers`, `reporting`, `dev`) callable via `POST /chat { mode }`. To keep the sidebar Persona selector focused on roles and tone, `listAllModes()` exposes **3 default built-in Personas** in the UI (*Général*, *Rédaction & Média*, *Dev & Tech*) while the 3 business modules (`prospection`, `dossiers`, `reporting`) have dedicated full-screen workspaces. Users can create **unlimited custom personas** or override any built-in persona.
 - **Via UI / API (recommended for users & teams)**: Call `POST /personas` with `{ id?, label, description, systemPrompt }`. Passing an existing built-in `id` (e.g., `general`, `warmtv`, `dev`) cleanly overrides it without modifying source files; `DELETE /personas/:id` restores the built-in default.
 - **How injection works**: `buildSystemInstruction()` always prepends `core.md` and `security.md` before any custom persona prompt, guaranteeing that anti-injection and HITL rules cannot be accidentally stripped by a user persona.
 
