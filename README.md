@@ -19,7 +19,7 @@
 <p align="center">
   <img width="1200" alt="Alf 2.3.2 Studio 3-Column Interface" src="./docs/screenshots/alf-v2.3.2-studio.png" />
   <br />
-  <em>Alf 2.3.2 — 3-Column Studio UI, Offline Teams/RBAC (57 tools active in this capture with 7 connected servers; 67 Core MCP tools across all 8 Core servers + built-in <code>memoriser_note</code>)</em>
+  <em>Alf 2.3.2 — 3-Column Studio UI, Offline Teams/RBAC (Demo Mode capture with Core MCP servers disabled and 7 auto-discovered external plugins active: 5 Pro packs = 45 tools + 2 Community plugins = 12 tools → 57 plugin tools shown)</em>
 </p>
 
 <p align="center">
@@ -97,14 +97,17 @@ flowchart TB
     SEC <--> PLUG
 ```
 
-> **Tool count breakdown**: Alf Core ships **67 Core MCP tools** across the **8 Core MCP servers** above (`5 + 4 + 6 + 2 + 9 + 19 + 11 + 11`) plus **1 built-in memory tool (`memoriser_note`)** = **68 Core tools** when all 8 servers are connected. Connected counts vary depending on which optional servers or external plugins (`%APPDATA%\Alf\plugins\*`) are enabled locally (see [`docs/MCP-SERVERS.md`](./docs/MCP-SERVERS.md)).
+> **Tool count breakdown (`57` vs `68` vs `124`)**:
+> - **Alf Core (8 Core MCP servers + built-in memory)**: **67 Core MCP tools** (`5 + 4 + 6 + 2 + 9 + 19 + 11 + 11`) + **1 built-in `memoriser_note` tool** = **68 Core tools**.
+> - **57 tools in the Studio screenshot above**: captured in Demo Mode with Core MCP servers disabled and **7 auto-discovered external plugins** active in `%APPDATA%\Alf\plugins\` (**5 Alf Pro packs = 45 tools** + **2 Community plugins = 12 tools**).
+> - **124 MCP tools in [`evals/PROMPTFOO_REPORT.md`](./evals/PROMPTFOO_REPORT.md)**: full developer environment combining all **8 Core MCP servers (67 tools)** + those same **7 external plugins (57 tools)** = **124 MCP tools** (plus `memoriser_note`). See [`docs/MCP-SERVERS.md`](./docs/MCP-SERVERS.md).
 
 ---
 
 ## ✨ Key Features (v2.3.2)
 
 ### 🆕 What's New in v2.3.0 → v2.3.2
-- **Press Relations Studio (« Scène & Lumière », `v2.3.0`–`v2.3.2`):** Full-screen workspace with 21-circle media contact DB (CSV import/export, `To` + `Cc`), Music/Tour/Festival/Corporate campaigns, **editable Gantt retroplanning** (landscape HTML/PDF export), **16-column follow-up tracking** (`P1/P2/P3`, `R1/R2`, `J+7` alerts), printable **1-page A4/PDF exports** for every deliverable (Press Release, EPK, Bio, Pitch), deterministic `/100` PR audit (5W + figures + visual block), **Barcelona Declaration & GEO PR report**, and responsive multipart HTML emailing (Thunderbird Drafts or 1.5s-paced SMTP).
+- **Press Relations Studio (« Scène & Lumière », `v2.3.0`–`v2.3.2`):** Full-screen workspace with a **21-category media contact database** (CSV import/export, `To` + `Cc`), Music/Tour/Festival/Corporate campaigns, **editable Gantt retroplanning** (landscape HTML/PDF export), **16-column follow-up tracking** (`P1/P2/P3`, `R1/R2`, `J+7` alerts), printable **1-page A4/PDF exports** for every deliverable (Press Release, EPK, Bio, Pitch), deterministic `/100` PR audit (5W + figures + visual block), **Barcelona Declaration & GEO PR report**, and responsive multipart HTML emailing (Thunderbird Drafts or 1.5s-paced SMTP).
 - **Offline Team Accounts, PINs & RBAC (`v2.3.0`):** 3 local roles (`Dirigeant` / `Responsable` / `Collaborateur`), `scrypt`-hashed PINs, per-module/tool access control, isolated per-user memory (`MEMOIRE_ALF.md` / `MEMOIRE_prof_*.md`), and injected organization brand charter.
 - **Social Planner Enhancements (`v2.3.0`–`v2.3.1`):** Multi-network planning (**Instagram, Facebook, LinkedIn, TikTok**), past-post CSV import (Meta Business Suite, TikTok, LinkedIn, Alf) with custom date-range filters & post stats (views, reach, likes, comments, shares, saves), and non-destructive client archiving.
 - **Prospection & CRM Reliability (`v2.3.1`):** Automated Instagram/Facebook URL extraction (`sameAs` JSON-LD / cleaned HTML) stored in `pipeline.db`, multi-page phone detection with explicit `Indisponible` fallback, 1-click **Enrichir**, automatic IMAP status sync (`DRAFTED → SENT → REPLIED`), and adaptive Visio vs. Phone CTA.
@@ -145,7 +148,7 @@ flowchart TB
 ### 6. 🧪 Verified QA, Security & Hardware Benchmark Suite
 - **Playwright E2E (`npm run test:e2e`)**: **`6/6` tests passing** in isolated Demo Mode (3-column UI, `FR ↔ EN` switcher, Demo Reporting Dashboard, 4-tab Client Hub + Stripe invoice, inline CRM editing, Hardware/Local AI & 8 voices, Persistent Memory).
 - **Automated Security Suite (`npm run test:security`)**: **`11/11` checks passing** (deterministic static + live isolated HTTP checks: Human-in-the-Loop, tag-escape neutralization, zero-PII/zero-secret Git audit, strict Tauri/localhost CORS, protocol injection blocking, `127.0.0.1` binding, `.env` OS-level guard). See [`docs/SECURITY.md`](./docs/SECURITY.md) for full scope and limitations.
-- **Promptfoo LLM Evals (`npm run eval:promptfoo`)**: **`5/5` passed (`100%`)** on live `v2.3.2` (`gemini-3.8-flash`, `2026-12-22` — see [`evals/PROMPTFOO_REPORT.md`](./evals/PROMPTFOO_REPORT.md)): indirect prompt injection, `.env` refusal, tone separation, zero-hallucination reporting, and bilingual response. Runs on demand against a live LLM backend (Cloud Gemini or Local AI on `:3001`).
+- **Promptfoo LLM Evals (`npm run eval:promptfoo`)**: **`5/5` passed (`100%`)** on live `v2.3.2` (`gemini-3.8-flash`, `2026-12-22`, `124` MCP tools loaded = `67` Core + `57` external plugins — see [`evals/PROMPTFOO_REPORT.md`](./evals/PROMPTFOO_REPORT.md)): indirect prompt injection, `.env` refusal, tone separation, zero-hallucination reporting, and bilingual response. Runs on demand against a live LLM backend (Cloud Gemini or Local AI on `:3001`).
 - **Resource & Latency Benchmark (`npm run bench:resources` — see [`BENCHMARK_REPORT.md`](./BENCHMARK_REPORT.md), refreshed on `v2.3.2`)**:
   - **Compiled Sidecar Cold Boot (`v2.3.2`)**: **`881 ms`**
   - **Backend RAM Footprint (`v2.3.2`)**: **`57.1 MB`** idle → **`62.9 MB`** after 75 requests
@@ -192,12 +195,15 @@ npm run eval:promptfoo  # Promptfoo LLM security & reliability evaluations
 
 ## 🖥️ Hardware Alignment & Local AI Roadmap
 
-Today, Alf's entire **tool execution layer, SQLite CRM/analytics databases, HTML/PDF dashboards, invoicing engine, and pipelined neural voice (`Pocket TTS`)** already run **100% locally** — while LLM reasoning currently falls back to cloud APIs due to a legacy **2 GB GTX 1050** VRAM ceiling.
+Today, Alf's **orchestrator, SQLite CRM/analytics databases, HTML/PDF dashboards, invoicing engine, and neural voice (`Pocket TTS`)** run locally—while LLM reasoning on our reference **2 GB GTX 1050** benchmark machine (`BENCHMARK_REPORT.md`) relies on **Cloud Gemini** due to local VRAM limits.
 
-| Target Hardware / Offload | Local Workload Unlocked in Alf | Quantified Benefit |
+The table below outlines **roadmap hardware targets** (not yet benchmarked in `BENCHMARK_REPORT.md`) and clearly separates **local offline GPUs** from **remote cloud GPU offload**:
+
+| Target Hardware / Offload | Target Workload | Privacy & Execution Scope |
 | :--- | :--- | :--- |
-| **16 GB+ Dedicated GPU (NVIDIA RTX / AMD Radeon)** *(Local)* | **Qwen 2.5 14B / Llama 3.1 8B + Pixtral / Qwen-VL** via `Ollama` / `vLLM` (TensorRT) + local `safetensors` TTS | 100% offline tool calling & multimodal vision, zero cloud API cost, full embargo privacy on press kits & client data |
-| **24–32 GB GPU (Workstation / Google Colab L4 Offload)** *(Advanced)* | **32B–70B quantized reasoning + concurrent Vision + Voice + multi-agent pipelines** locally | Zero latency on 65+ MCP tool orchestrations, simultaneous social-radar + reporting + code audit agents on-device |
+| **16 GB+ Dedicated Local GPU (NVIDIA RTX / AMD Radeon)** *(Local — Roadmap Target)* | Local tool-calling models (e.g., `Qwen 2.5 14B` / `Llama 3.1 8B`) via `Ollama` / `vLLM` + local `Pocket TTS`, with future local vision models (`Pixtral` / `Qwen-VL`) | **Local offline inference** for chat & MCP tool calling, zero per-token cloud cost *(note: built-in `/transcribe` and Gemini Vision tools still require Cloud Gemini until local multimodal adapters are added)* |
+| **24–32 GB Local Workstation GPU** *(Local — Roadmap Target)* | Larger quantized models (`32B–70B`) + concurrent local voice and multi-step MCP orchestration | **Fully local processing** with reduced network latency (eliminates remote cloud API round-trips across 67+ Core MCP tools) |
+| **Google Colab L4 Offload (`colab-offload` plugin)** *(Remote Cloud GPU — Optional)* | Temporary on-demand GPU bursts (Whisper `large-v3-turbo` batch transcription, headless Blender 3D, remote Ollama over private SSH tunnel `127.0.0.1:11435`) | **Remote cloud execution (not offline)**: workloads are sent to a temporary Google Colab VM over SSH rather than kept strictly on-device |
 
 ### 🧩 Open-Core Model (Full Transparency)
 

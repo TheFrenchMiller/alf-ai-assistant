@@ -167,7 +167,7 @@ curl -s -X POST http://127.0.0.1:3001/reject-action \
 
 | Method & Route | Role | Query / Body | Response / Notes |
 | :--- | :--- | :--- | :--- |
-| `GET /press/store` | Load full press database (contacts across 21 media circles + campaigns) | — | `PressStore { contacts[], campaigns[] }` |
+| `GET /press/store` | Load full press database (contacts across 21 media categories + campaigns) | — | `PressStore { contacts[], campaigns[] }` |
 | `POST /press/contacts` | Create or update a press contact | `Partial<PressContact>` | `PressStore` |
 | `POST /press/contacts/import-csv` | Bulk-import & deduplicate 8-column press contact CSV | `{ csv: string }` | `{ imported, updated, skipped, total, store }` |
 | `GET /press/contacts/export-csv` | Export press contacts database to CSV | — | `text/csv` |
