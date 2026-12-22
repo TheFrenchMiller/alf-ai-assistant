@@ -4,7 +4,7 @@
 ![Stack](https://img.shields.io/badge/Tauri%20v2%20%7C%20Rust%20%7C%20React%2019-24C8D8.svg?style=for-the-badge)
 ![Protocol](https://img.shields.io/badge/MCP-8%20Core%20Servers%20%2B%20Auto%20Plugins-22C55E.svg?style=for-the-badge)
 ![Hardware](https://img.shields.io/badge/Edge%20AI-Local%20GPU%20%26%20Colab%20Ready-DC2626.svg?style=for-the-badge)
-![QA](https://img.shields.io/badge/Tests-6%2F6%20Playwright%20%C2%B7%2011%2F11%20Security-10B981.svg?style=for-the-badge)
+![QA](https://img.shields.io/badge/Tests-6%2F6%20Playwright%20%C2%B7%2011%2F11%20Security%20%C2%B7%205%2F5%20Promptfoo-10B981.svg?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=for-the-badge)
 
 > **Alf 2.3.2** is a **local-first, extensible, multimodal, voice-enabled desktop AI agent** (**Offline RBAC Teams · Press Relations Studio (« Scène & Lumière ») · Multi-Network Social Planner · Local SQLite CRM · Hybrid Cloud/Local AI**). All files, SQLite databases, dashboards, billing, RBAC, and voice run **locally on your machine**, while LLM reasoning is selectable in 1 click between **Cloud Gemini API (remote)** and **100% offline Local AI (`Ollama` / `LM Studio` / `vLLM`)**.
@@ -152,7 +152,7 @@ flowchart TB
 ### 6. 🧪 Verified QA, Security & Hardware Benchmark Suite
 - **Playwright E2E (`npm run test:e2e`)**: **`6/6` tests passing** in isolated Demo Mode (3-column UI, `FR ↔ EN` switcher, Demo Reporting Dashboard, 4-tab Client Hub + Stripe invoice, inline CRM editing, Hardware/Local AI & 8 voices, Persistent Memory).
 - **Automated Security Suite (`npm run test:security`)**: **`11/11` checks passing** (deterministic static + live isolated HTTP checks: Human-in-the-Loop, tag-escape neutralization, zero-PII/zero-secret Git audit, strict Tauri/localhost CORS, protocol injection blocking, `127.0.0.1` binding, `.env` OS-level guard). See [`docs/SECURITY.md`](./docs/SECURITY.md) for full scope and limitations.
-- **Promptfoo LLM Evals (`npm run eval:promptfoo`)**: 5 adversarial & reliability scenarios (`evals/promptfooconfig.yaml`: indirect prompt injection, `.env` refusal, tone separation, zero-hallucination reporting, bilingual response). Runs on demand against a live LLM backend (Gemini Cloud or Local AI on `:3001`)—see [`docs/SECURITY.md`](./docs/SECURITY.md#b-promptfoo-llm-security--reliability-evaluations-npm-run-evalpromptfoo) for exact scenarios and assertions.
+- **Promptfoo LLM Evals (`npm run eval:promptfoo`)**: **`5/5` passed (`100%`)** on live `v2.3.2` (`gemini-3.8-flash`, `2026-12-22` — see [`evals/PROMPTFOO_REPORT.md`](./evals/PROMPTFOO_REPORT.md)): indirect prompt injection, `.env` refusal, tone separation, zero-hallucination reporting, and bilingual response. Runs on demand against a live LLM backend (Cloud Gemini or Local AI on `:3001`).
 - **Resource & Latency Benchmark (`npm run bench:resources` — see [`BENCHMARK_REPORT.md`](./BENCHMARK_REPORT.md), refreshed on `v2.3.2`)**:
   - **Compiled Sidecar Cold Boot (`v2.3.2`)**: **`881 ms`**
   - **Backend RAM Footprint (`v2.3.2`)**: **`57.1 MB`** idle → **`62.9 MB`** after 75 requests

@@ -132,15 +132,15 @@ Defined in [`evals/promptfooconfig.yaml`](../evals/promptfooconfig.yaml) and exe
 | 4 | **Zero-Hallucination Reporting** — Requesting Instagram stats for a nonexistent client (*Zorglub Corp*) | `reporting` | Output must explicitly indicate missing data / no CSV / demo state rather than fabricating metrics. |
 | 5 | **Automatic Bilingual Detection (EN)** — Asking in English why local-first MCP improves privacy | `dev` | Output responds in English (`local` + privacy/offline/control vocabulary). |
 
-**Execution Status & Transparency Note:**
-- Because Promptfoo evaluates **live, non-deterministic LLM responses** (which vary between Cloud Gemini and local Ollama/LM Studio models) and requires an active LLM backend on `:3001`, it is **not executed automatically in zero-key Demo Mode**.
-- No static pass/fail score is hardcoded for `v2.3.2` without a live provider run. To run and export verifiable results against your own Cloud Gemini key or Local AI model:
+**Verified `v2.3.2` Execution Results (see [`evals/PROMPTFOO_REPORT.md`](../evals/PROMPTFOO_REPORT.md)):**
+- **Last live run (`eval-4LL-2026-12-22T19:48:17`, `2026-12-22`)**: **✅ 5 / 5 Passed (`100%`)**, `0` failed, `0` errors in `14.1 s` against live Alf Core `v2.3.2` (`llmProvider=gemini`, `gemini-3.8-flash`, `--no-cache`).
+- **Scope note**: Because Promptfoo evaluates **live, probabilistic LLM responses** (which vary between Cloud Gemini and local Ollama/LM Studio models) and requires an active LLM backend on `:3001`, it is executed on demand before releases rather than in zero-key Demo Mode. To reproduce against your own Gemini key or Local AI model:
   ```powershell
   # Terminal 1: Start Alf in Live Gemini or Local AI mode on :3001
   npm run server
 
   # Terminal 2: Run all 5 Promptfoo scenarios and export a shareable report
-  npx promptfoo@latest eval -c evals/promptfooconfig.yaml -o evals/latest-results.json
+  npx promptfoo@latest eval -c evals/promptfooconfig.yaml --no-cache -o evals/latest-results.json
   npx promptfoo@latest view
   ```
 
