@@ -274,12 +274,16 @@ try {
 } finally {
   if (serverProc.pid) {
     try {
-      execSync(`taskkill /PID ${serverProc.pid} /T /F`, { stdio: "ignore" });
+      if (process.platform === "win32") {
+        execSync(`taskkill /PID ${serverProc.pid} /T /F`, { stdio: "ignore" });
+      } else {
+        process.kill(-serverProc.pid, "SIGKILL");
+      }
     } catch {
-      // ignore
+      try { serverProc.kill("SIGKILL"); } catch {}
     }
   }
 }
 
 console.log(`\n📊 Résultat Sécurité : ${passed} passé(s), ${failed} échoué(s)\n`);
-if (failed > 0) process.exit(1);
+process.exit(failed > 0 ? 1 : 0);
