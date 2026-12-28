@@ -2,6 +2,7 @@
   "name": "alf-201-hq",
   "private": true,
   "version": "2.3.2",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
