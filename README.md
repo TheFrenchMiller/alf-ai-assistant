@@ -5,6 +5,7 @@
 ![Protocol](https://img.shields.io/badge/MCP-8%20Core%20Servers%20%2B%20Auto%20Plugins-22C55E.svg?style=for-the-badge)
 ![Hardware](https://img.shields.io/badge/Edge%20AI-Local%20GPU%20%26%20Colab%20Ready-DC2626.svg?style=for-the-badge)
 ![QA](https://img.shields.io/badge/Tests-6%2F6%20Playwright%20%C2%B7%2011%2F11%20Security%20%C2%B7%205%2F5%20Promptfoo-10B981.svg?style=for-the-badge)
+[![CI](https://github.com/TheFrenchMiller/alf-ai-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/TheFrenchMiller/alf-ai-assistant/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=for-the-badge)
 
 > **Alf 2.3.2** is a **local-first, extensible, multimodal, voice-enabled desktop AI agent** (**Offline RBAC Teams · Press Relations Studio (« Scène & Lumière ») · Multi-Network Social Planner · Local SQLite CRM · Hybrid Cloud/Local AI**). All files, SQLite databases, dashboards, billing, RBAC, and voice run **locally on your machine**, while LLM reasoning is selectable in 1 click between **Cloud Gemini API (remote)** and **100% offline Local AI (`Ollama` / `LM Studio` / `vLLM`)**.
