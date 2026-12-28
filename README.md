@@ -239,6 +239,18 @@ Alf follows a transparent **zero-fork Open-Core** architecture:
 
 ---
 
+## 💖 Support the Project
+
+Alf is an open-source project developed and maintained by **The French Miller**.  
+If Alf helps your daily workflow and you'd like to support its maintenance, improvements, and future releases, every contribution — regardless of amount — is appreciated:
+
+- **Support by card (Stripe):** [https://buy.stripe.com/7sY6oGh2W2AS6zWga33Ru04](https://buy.stripe.com/7sY6oGh2W2AS6zWga33Ru04)
+- **Support with PayPal:** [https://www.paypal.com/donate/?business=8AJJW6XGT6A9A&no_recurring=0&currency_code=EUR](https://www.paypal.com/donate/?business=8AJJW6XGT6A9A&no_recurring=0&currency_code=EUR)
+
+Thank you for helping keep Alf and its open-source ecosystem alive! *(You can also click the **Sponsor** button at the top of this repository.)*
+
+---
+
 ## 📄 License
 
 Licensed under the **Apache License, Version 2.0** — see [LICENSE](./LICENSE) for details.  
