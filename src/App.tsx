@@ -116,6 +116,7 @@ export default function App() {
   const [activeDomain, setActiveDomain] = useState<Domain | "all">("all");
   const [activeMode, setActiveMode] = useState<AlfMode>("general");
   const [conversationId, setConversationId] = useState<string | undefined>();
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [uiLang, setUiLang] = useState<UiLang>(() => {
@@ -403,6 +404,36 @@ export default function App() {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   }
 
+  async function handleSelectConversation(id: string) {
+    try {
+      const res = await fetch(`http://127.0.0.1:3001/conversations/${encodeURIComponent(id)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const conv = data.conversation;
+      if (!conv) return;
+      const loaded: ChatMessage[] = Array.isArray(conv.messages)
+        ? conv.messages.map((m: { role: string; content: string; timestamp: number }, idx: number) => ({
+            id: `hist-${conv.id}-${idx}-${m.timestamp}`,
+            role: m.role === "user" ? "user" : "agent",
+            content: m.content,
+            timestamp: m.timestamp,
+          }))
+        : [];
+      setConversationId(conv.id);
+      setMessages(loaded);
+      if (conv.mode) setActiveMode(conv.mode as AlfMode);
+      setActiveWorkspace("chat");
+    } catch {
+      // ignore
+    }
+  }
+
+  function handleNewConversation() {
+    setConversationId(undefined);
+    setMessages([]);
+    setActiveWorkspace("chat");
+  }
+
   async function handleSend(prompt: string, overrideMode?: AlfMode) {
     stop();
     const effectiveMode = overrideMode || activeMode;
@@ -437,6 +468,7 @@ export default function App() {
       }
 
       setConversationId(res.conversationId);
+      setHistoryRefreshKey((k) => k + 1);
       setAgentState("speaking");
 
       const agentMsg: ChatMessage = {
@@ -944,6 +976,7 @@ export default function App() {
                 tab={settingsTab}
                 lang={uiLang}
                 onLangChange={handleChangeLang}
+                onRefreshStatus={refreshServerState}
               />
             )}
 
@@ -1314,6 +1347,10 @@ export default function App() {
             hardwareBadge={hardwareBadge}
             lang={uiLang}
             onLangChange={handleChangeLang}
+            conversationId={conversationId}
+            historyRefreshKey={historyRefreshKey}
+            onSelectConversation={handleSelectConversation}
+            onNewConversation={handleNewConversation}
           />
         </div>
 

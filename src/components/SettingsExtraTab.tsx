@@ -129,10 +129,12 @@ export function SettingsExtraTab({
   tab,
   lang,
   onLangChange,
+  onRefreshStatus,
 }: {
   tab: Exclude<SettingsTab, "ia">;
   lang: "fr" | "en";
   onLangChange: (l: "fr" | "en") => void;
+  onRefreshStatus?: () => void;
 }) {
   const [sites, setSites] = useState<SiteItem[]>([]);
   const [cmsCatalog, setCmsCatalog] = useState<CmsCatalogItem[]>(DEFAULT_CMS_CATALOG);
@@ -275,7 +277,12 @@ export function SettingsExtraTab({
       setImapHost("");
       setSmtpHost("");
       setMailPass("");
-      setMailMsg("Boîte mail enregistrée en local (%APPDATA%\\Alf\\data\\mail-accounts.json).");
+      setMailMsg(
+        data.reloaded
+          ? "Boîte mail enregistrée et serveur email rechargé à chaud."
+          : "Boîte mail enregistrée en local (%APPDATA%\\Alf\\data\\mail-accounts.json)."
+      );
+      onRefreshStatus?.();
     } catch {
       setMailMsg("Serveur local indisponible.");
     }
@@ -285,6 +292,7 @@ export function SettingsExtraTab({
     try {
       await fetch(`${API_BASE}/settings/mail/${encodeURIComponent(id)}`, { method: "DELETE" });
       setMailAccounts((prev) => prev.filter((a) => a.id !== id));
+      onRefreshStatus?.();
     } catch {}
   }
 
@@ -310,7 +318,12 @@ export function SettingsExtraTab({
       setUserMcpServers((prev) => [...prev.filter((s) => s.id !== data.server.id), data.server]);
       setMcpId("");
       setMcpArgs("");
-      setMcpMsg("Extension MCP enregistrée en local. Relancez Alf pour la connecter.");
+      setMcpMsg(
+        data.status?.connected
+          ? `Extension MCP "${data.server.id}" connectée à chaud (${data.status.toolCount} outil(s)).`
+          : `Extension enregistrée (${data.status?.error || "vérifiez la commande"}).`
+      );
+      onRefreshStatus?.();
     } catch {
       setMcpMsg("Serveur local indisponible.");
     }
@@ -320,7 +333,24 @@ export function SettingsExtraTab({
     try {
       await fetch(`${API_BASE}/settings/mcp-extensions/${encodeURIComponent(id)}`, { method: "DELETE" });
       setUserMcpServers((prev) => prev.filter((s) => s.id !== id));
+      onRefreshStatus?.();
     } catch {}
+  }
+
+  async function handleHotReloadMcps() {
+    setMcpMsg("");
+    try {
+      const res = await fetch(`${API_BASE}/settings/mcp-extensions/reload`, { method: "POST" });
+      const data = await res.json();
+      setMcpMsg(
+        res.ok
+          ? `${data.reloaded || 0} extension(s) MCP rechargée(s) à chaud.`
+          : data.error || "Erreur de rechargement."
+      );
+      onRefreshStatus?.();
+    } catch {
+      setMcpMsg("Serveur local indisponible.");
+    }
   }
 
   async function handleAddSite(e: React.FormEvent) {
@@ -734,12 +764,21 @@ export function SettingsExtraTab({
             />
             Demander ma validation humaine avant chaque action
           </label>
-          <button
-            type="submit"
-            className="px-3 py-1.5 rounded bg-alf-accent text-white font-medium hover:opacity-90"
-          >
-            Ajouter le MCP tiers
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="submit"
+              className="px-3 py-1.5 rounded bg-alf-accent text-white font-medium hover:opacity-90"
+            >
+              Ajouter le MCP tiers
+            </button>
+            <button
+              type="button"
+              onClick={handleHotReloadMcps}
+              className="px-2.5 py-1.5 rounded border border-alf-border text-alf-text hover:border-alf-accent"
+            >
+              ↻ Recharger à chaud
+            </button>
+          </div>
           {mcpMsg && <div className="text-[11px] text-emerald-300">{mcpMsg}</div>}
         </form>
         {userMcpServers.length > 0 && (

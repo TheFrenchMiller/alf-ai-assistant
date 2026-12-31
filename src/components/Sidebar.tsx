@@ -35,6 +35,10 @@ interface SidebarProps {
   hardwareBadge: string;
   lang: UiLang;
   onLangChange: (lang: UiLang) => void;
+  conversationId?: string;
+  historyRefreshKey?: number;
+  onSelectConversation?: (id: string) => void;
+  onNewConversation?: () => void;
 }
 
 const DOMAIN_ICONS: Record<Domain, string> = {
@@ -80,6 +84,10 @@ export default function Sidebar({
   hardwareBadge,
   lang,
   onLangChange,
+  conversationId,
+  historyRefreshKey = 0,
+  onSelectConversation,
+  onNewConversation,
 }: SidebarProps) {
   const t = UI_TEXT[lang];
   const domainLabels = DOMAIN_LABELS_I18N[lang];
@@ -91,6 +99,35 @@ export default function Sidebar({
   const [newPersonaLabel, setNewPersonaLabel] = useState("");
   const [newPersonaDesc, setNewPersonaDesc] = useState("");
   const [newPersonaPrompt, setNewPersonaPrompt] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [conversations, setConversations] = useState<
+    Array<{ id: string; title: string; mode: string; messageCount: number; updatedAt: number }>
+  >([]);
+
+  useEffect(() => {
+    fetch("http://127.0.0.1:3001/conversations?limit=15")
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d.conversations)) {
+          setConversations(d.conversations);
+        }
+      })
+      .catch(() => {});
+  }, [historyRefreshKey]);
+
+  async function handleDeleteConversation(id: string) {
+    try {
+      await fetch(`http://127.0.0.1:3001/conversations/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+      if (conversationId === id) {
+        onNewConversation?.();
+      }
+    } catch {
+      // ignore
+    }
+  }
 
   useEffect(() => {
     fetch("http://127.0.0.1:3001/personas")
@@ -551,6 +588,75 @@ export default function Sidebar({
               </div>
             </div>
           </button>
+          )}
+        </div>
+
+        {/* Historique SQLite des conversations (S3) */}
+        <div className="mt-5 pt-4 border-t border-alf-border/70 space-y-2">
+          <div className="px-0.5 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((v) => !v)}
+              className="text-[10px] uppercase tracking-widest text-alf-accent font-semibold flex items-center gap-1.5 hover:opacity-80"
+            >
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-alf-accent" />
+              <span>{historyOpen ? "▾" : "▸"} {lang === "en" ? "History" : "Historique"}</span>
+              <span className="text-[10px] font-mono text-alf-muted">({conversations.length})</span>
+            </button>
+            {onNewConversation && (
+              <button
+                type="button"
+                onClick={onNewConversation}
+                className="text-[10px] px-1.5 py-0.5 rounded border border-alf-border text-alf-muted hover:text-alf-text hover:border-alf-accent"
+                title={lang === "en" ? "New chat" : "Nouvelle discussion"}
+              >
+                + {lang === "en" ? "New" : "Nouveau"}
+              </button>
+            )}
+          </div>
+
+          {historyOpen && (
+            <div className="max-h-44 overflow-y-auto space-y-1 pr-0.5">
+              {conversations.length === 0 ? (
+                <p className="text-[11px] text-alf-muted italic px-1">
+                  {lang === "en" ? "No saved conversations yet." : "Aucune conversation enregistrée."}
+                </p>
+              ) : (
+                conversations.map((conv) => {
+                  const isActive = conversationId === conv.id;
+                  return (
+                    <div
+                      key={conv.id}
+                      className={`flex items-center rounded border transition-colors ${
+                        isActive
+                          ? "border-alf-accent bg-alf-accent/15 text-alf-text font-medium"
+                          : "border-alf-border/70 bg-alf-bg/40 text-alf-muted hover:text-alf-text hover:border-alf-accent/50"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectConversation?.(conv.id)}
+                        title={conv.title}
+                        className="flex-1 min-w-0 px-2 py-1 text-[11px] text-left truncate"
+                      >
+                        {conv.title}
+                      </button>
+                      <span className="text-[9px] font-mono opacity-60 px-1 shrink-0">
+                        {conv.messageCount}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteConversation(conv.id)}
+                        title={lang === "en" ? "Delete" : "Supprimer"}
+                        className="px-1.5 py-1 text-[11px] text-alf-muted hover:text-rose-400 shrink-0"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           )}
         </div>
       </div>

@@ -1,8 +1,9 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { existsSync, readFileSync } from "fs";
+import os from "os";
+import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
-import { dirname, resolve } from "path";
 import { loadInstalledPlugins, type LoadedPluginManifest, type PluginGroup } from "./plugins-loader.js";
 import { registerPluginSecurityRules } from "./security.js";
 import type {
@@ -140,10 +141,129 @@ export class McpManager {
         `[Plugins] ${pluginsBundle.manifests.length} plugin(s) auto-chargé(s) depuis ${pluginsBundle.pluginsDir}`
       );
     }
+
+    // Chargement des serveurs MCP tiers utilisateur (%APPDATA%\Alf\data\user-mcp.json)
+    this.loadUserMcpServersFromDisk();
+  }
+
+  private resolveUserMcpPath(): string {
+    if (process.env.ALF_USER_MCP_PATH?.trim()) {
+      return resolve(process.env.ALF_USER_MCP_PATH.trim());
+    }
+    const appData =
+      process.env.APPDATA || join(os.homedir(), "AppData", "Roaming");
+    return resolve(join(appData, "Alf", "data", "user-mcp.json"));
+  }
+
+  private loadUserMcpServersFromDisk(): void {
+    const userMcpPath = this.resolveUserMcpPath();
+    if (!existsSync(userMcpPath)) return;
+    try {
+      const parsed = JSON.parse(readFileSync(userMcpPath, "utf-8"));
+      const list = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.servers)
+          ? parsed.servers
+          : [];
+      for (const s of list) {
+        if (!s || typeof s.id !== "string" || typeof s.command !== "string") continue;
+        if (this.servers.has(s.id)) continue;
+        this.servers.set(s.id, {
+          id: s.id,
+          config: resolveServerConfig({
+            command: s.command,
+            args: Array.isArray(s.args) ? s.args : [],
+            domains: ["general"],
+            description: String(s.description || `Extension MCP ${s.id}`),
+          }),
+          group: "extension",
+          client: null,
+          connected: false,
+          tools: [],
+        });
+      }
+    } catch (err) {
+      console.warn("[MCP] Erreur lecture user-mcp.json :", err);
+    }
   }
 
   getLoadedPlugins(): LoadedPluginManifest[] {
     return this.pluginManifests;
+  }
+
+  getServerToolNames(id: string): string[] {
+    return this.servers.get(id)?.tools.map((t) => t.name) || [];
+  }
+
+  /**
+   * Connecte ou recharge à chaud un serveur MCP sans redémarrer Alf.
+   */
+  async addOrReloadServer(
+    id: string,
+    config: McpServerConfig,
+    group: PluginGroup = "extension"
+  ): Promise<ServerStatus> {
+    const existing = this.servers.get(id);
+    if (existing) {
+      for (const tool of existing.tools) {
+        this.toolsIndex.delete(tool.name);
+      }
+      if (existing.client) {
+        try {
+          await existing.client.close();
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    const server: ManagedServer = {
+      id,
+      config: resolveServerConfig(config),
+      group,
+      client: null,
+      connected: false,
+      tools: [],
+    };
+    this.servers.set(id, server);
+    await this.connectServer(server);
+
+    return {
+      id: server.id,
+      connected: server.connected,
+      toolCount: server.tools.length,
+      group: server.group,
+      error: server.error,
+    };
+  }
+
+  /**
+   * Déconnecte et supprime à chaud un serveur MCP tiers.
+   */
+  async removeServer(id: string): Promise<boolean> {
+    const existing = this.servers.get(id);
+    if (!existing) return false;
+    for (const tool of existing.tools) {
+      this.toolsIndex.delete(tool.name);
+    }
+    if (existing.client) {
+      try {
+        await existing.client.close();
+      } catch {
+        // ignore
+      }
+    }
+    this.servers.delete(id);
+    return true;
+  }
+
+  /**
+   * Recharge à chaud le serveur MCP email (après ajout/suppression de boîte mail).
+   */
+  async reloadEmailServer(): Promise<ServerStatus | null> {
+    const emailServer = this.servers.get("email");
+    if (!emailServer) return null;
+    return this.addOrReloadServer("email", emailServer.config, emailServer.group);
   }
 
   async connectAll(): Promise<void> {

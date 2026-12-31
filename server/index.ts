@@ -79,6 +79,7 @@ import {
   listStoredConversations,
   recordConversationTurn,
 } from "./conversations-db.js";
+import { registerPluginSecurityRules } from "./security.js";
 import os from "os";
 import type {
   ChatRequest,
@@ -845,7 +846,7 @@ async function main() {
     }
   });
 
-  app.post("/settings/mail", (req, res) => {
+  app.post("/settings/mail", async (req, res) => {
     try {
       const body = req.body as {
         id?: string;
@@ -887,8 +888,10 @@ async function main() {
       const next = [...existing.filter((a) => a.id !== id), entry];
       mkdirSync(dirname(mailAccountsPath), { recursive: true });
       writeFileSync(mailAccountsPath, JSON.stringify({ accounts: next }, null, 2) + "\n", "utf-8");
+      const emailReload = await mcp.reloadEmailServer().catch(() => null);
       res.json({
         ok: true,
+        reloaded: Boolean(emailReload?.connected),
         account: {
           id: entry.id,
           label: entry.label,
@@ -906,13 +909,14 @@ async function main() {
     }
   });
 
-  app.delete("/settings/mail/:id", (req, res) => {
+  app.delete("/settings/mail/:id", async (req, res) => {
     try {
       const existing = readMailAccounts();
       const next = existing.filter((a) => a.id !== req.params.id);
       mkdirSync(dirname(mailAccountsPath), { recursive: true });
       writeFileSync(mailAccountsPath, JSON.stringify({ accounts: next }, null, 2) + "\n", "utf-8");
-      res.json({ ok: next.length !== existing.length });
+      const emailReload = await mcp.reloadEmailServer().catch(() => null);
+      res.json({ ok: next.length !== existing.length, reloaded: Boolean(emailReload?.connected) });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
@@ -953,7 +957,7 @@ async function main() {
     }
   });
 
-  app.post("/settings/mcp-extensions", (req, res) => {
+  app.post("/settings/mcp-extensions", async (req, res) => {
     try {
       const body = req.body as {
         id?: string;
@@ -1008,18 +1012,59 @@ async function main() {
       const next = [...existing.filter((s) => s.id !== rawId), entry];
       mkdirSync(dirname(userMcpPath), { recursive: true });
       writeFileSync(userMcpPath, JSON.stringify({ servers: next }, null, 2) + "\n", "utf-8");
-      res.json({ ok: true, server: entry });
+      const liveStatus = await mcp.addOrReloadServer(
+        entry.id,
+        {
+          command: entry.command,
+          args: entry.args,
+          domains: ["general"],
+          description: entry.description,
+        },
+        "extension"
+      );
+      if (entry.require_validation) {
+        registerPluginSecurityRules(mcp.getServerToolNames(entry.id), []);
+      }
+      res.json({ ok: true, server: entry, status: liveStatus });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
-  app.delete("/settings/mcp-extensions/:id", (req, res) => {
+  app.post("/settings/mcp-extensions/reload", async (_req, res) => {
+    try {
+      const list = readUserMcp();
+      const results = [];
+      for (const s of list) {
+        if (!s || typeof s.id !== "string" || typeof s.command !== "string") continue;
+        const st = await mcp.addOrReloadServer(
+          s.id,
+          {
+            command: s.command,
+            args: Array.isArray(s.args) ? s.args.map(String) : [],
+            domains: ["general"],
+            description: String(s.description || `Extension MCP ${s.id}`),
+          },
+          "extension"
+        );
+        if (s.require_validation !== false) {
+          registerPluginSecurityRules(mcp.getServerToolNames(s.id), []);
+        }
+        results.push(st);
+      }
+      res.json({ ok: true, reloaded: results.length, servers: results });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.delete("/settings/mcp-extensions/:id", async (req, res) => {
     try {
       const existing = readUserMcp();
       const next = existing.filter((s) => s.id !== req.params.id);
       mkdirSync(dirname(userMcpPath), { recursive: true });
       writeFileSync(userMcpPath, JSON.stringify({ servers: next }, null, 2) + "\n", "utf-8");
+      await mcp.removeServer(req.params.id);
       res.json({ ok: next.length !== existing.length });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
