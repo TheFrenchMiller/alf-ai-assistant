@@ -121,6 +121,7 @@ export default function App() {
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [quickVoiceTrigger, setQuickVoiceTrigger] = useState(0);
   const [focusMode, setFocusMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem("alf_focus_mode") === "1";
@@ -419,6 +420,7 @@ export default function App() {
         listen("alf://quick-voice", () => {
           stop();
           setActiveWorkspace("chat");
+          setQuickVoiceTrigger((n) => n + 1);
           setTimeout(() => {
             const input = document.querySelector<HTMLTextAreaElement | HTMLInputElement>(
               'textarea, input[type="text"]'
@@ -1583,6 +1585,7 @@ export default function App() {
                   disabled={agentState === "thinking"}
                   isDemoMode={isDemoMode}
                   lang={uiLang}
+                  quickVoiceTrigger={quickVoiceTrigger}
                 />
               </div>
             </>

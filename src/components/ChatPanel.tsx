@@ -133,6 +133,7 @@ interface ChatPanelProps {
   disabled: boolean;
   isDemoMode?: boolean;
   lang?: UiLang;
+  quickVoiceTrigger?: number;
 }
 
 export default function ChatPanel({
@@ -141,6 +142,7 @@ export default function ChatPanel({
   disabled,
   isDemoMode = false,
   lang = "fr",
+  quickVoiceTrigger = 0,
 }: ChatPanelProps) {
   const t = UI_TEXT[lang];
   const [input, setInput] = useState("");
@@ -161,6 +163,20 @@ export default function ChatPanel({
   useEffect(() => {
     if (recorderError) setMicError(recorderError);
   }, [recorderError]);
+
+  const lastQuickVoiceRef = useRef(0);
+  useEffect(() => {
+    if (
+      quickVoiceTrigger > 0 &&
+      quickVoiceTrigger !== lastQuickVoiceRef.current &&
+      micSupported &&
+      !isTranscribing &&
+      !disabled
+    ) {
+      lastQuickVoiceRef.current = quickVoiceTrigger;
+      void handleMicClick();
+    }
+  }, [quickVoiceTrigger, micSupported, isTranscribing, disabled]);
 
   useEffect(() => {
     if (scrollRef.current) {

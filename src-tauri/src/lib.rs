@@ -39,7 +39,11 @@ fn kill_alf_backend() {}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    use tauri::{Emitter, Manager};
+    use tauri::{
+        menu::{Menu, MenuItem},
+        tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+        Emitter, Manager,
+    };
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
 
     let app = tauri::Builder::default()
@@ -56,7 +60,9 @@ pub fn run() {
                         if let Some(win) = app.get_webview_window("main") {
                             let _ = win.unminimize();
                             let _ = win.show();
+                            let _ = win.set_always_on_top(true);
                             let _ = win.set_focus();
+                            let _ = win.set_always_on_top(false);
                         }
                         let _ = app.emit("alf://quick-voice", ());
                     }
@@ -69,11 +75,57 @@ pub fn run() {
             if let Err(err) = app.global_shortcut().register(shortcut) {
                 eprintln!("[GlobalShortcut] Impossible d'enregistrer Ctrl+Alt+Space: {}", err);
             }
+
+            // Icône dans la zone de notification (tray) : garder Alf actif en arrière-plan
+            let show_item = MenuItem::with_id(app, "show", "Ouvrir Alf", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+
+            let mut tray_builder = TrayIconBuilder::new()
+                .menu(&menu)
+                .tooltip("Alf — Assistant IA (Ctrl+Alt+Space)")
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "show" => {
+                        if let Some(win) = app.get_webview_window("main") {
+                            let _ = win.unminimize();
+                            let _ = win.show();
+                            let _ = win.set_focus();
+                        }
+                    }
+                    "quit" => {
+                        kill_alf_backend();
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        if let Some(win) = app.get_webview_window("main") {
+                            let _ = win.unminimize();
+                            let _ = win.show();
+                            let _ = win.set_focus();
+                        }
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+            let _ = tray_builder.build(app)?;
+
             Ok(())
         })
-        .on_window_event(|_window, event| {
-            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
-                kill_alf_backend();
+        .on_window_event(|window, event| {
+            // Fermer la fenêtre (X) cache Alf dans le tray au lieu de le quitter
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
             }
         })
         .invoke_handler(tauri::generate_handler![greet, prepare_for_update])
