@@ -1,7 +1,7 @@
 {
   "name": "alf-201-hq",
   "private": true,
-  "version": "2.6.7",
+  "version": "2.6.8",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
@@ -25,6 +25,7 @@
     "@tauri-apps/plugin-shell": "^2.3.6",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "cors": "^2.8.6",
+    "dompurify": "^3.5.3",
     "dotenv": "^18.0.1",
     "express": "^5.2.1",
     "mailparser": "^3.9.28",

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import DOMPurify from "dompurify";
 import type { PendingAction, Action } from "../../types";
 
 interface PrepareArticleRendererProps {
@@ -235,7 +236,7 @@ export default function PrepareArticleRenderer({
             <div className="p-2 overflow-y-auto border rounded bg-alf-panel border-alf-border/50 max-h-48">
               <div
                 className="text-xs leading-relaxed text-alf-text/90 [&_p]:mb-2 [&_h2]:font-bold [&_h2]:text-sm [&_h2]:mt-3 [&_h2]:mb-1 [&_strong]:font-semibold [&_strong]:text-alf-text [&_em]:italic"
-                dangerouslySetInnerHTML={{ __html: contenu }}
+                dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(contenu) }}
               />
             </div>
           </div>

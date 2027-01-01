@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
 import os from "os";
 import { dirname, join, resolve } from "path";
 import { recordAuditEvent } from "./audit-log.js";
@@ -66,7 +66,9 @@ function readPrefs(): Record<string, PersistedJobPrefs> {
 function writePrefs(prefs: Record<string, PersistedJobPrefs>): void {
   const filePath = resolveSchedulesPath();
   mkdirSync(dirname(filePath), { recursive: true });
-  writeFileSync(filePath, JSON.stringify(prefs, null, 2) + "\n", "utf-8");
+  const tmpPath = `${filePath}.tmp`;
+  writeFileSync(tmpPath, JSON.stringify(prefs, null, 2) + "\n", "utf-8");
+  renameSync(tmpPath, filePath);
 }
 
 export class LocalScheduler {

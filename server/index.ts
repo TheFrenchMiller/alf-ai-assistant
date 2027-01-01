@@ -26,8 +26,8 @@ import { deleteSocialPost, exportSocialCsv, exportSocialMarkdown, generateSocial
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import { dirname, join, resolve } from "path";
-import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "fs";
+import { basename, dirname, join, resolve, sep } from "path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "fs";
 import { execFileSync, spawn, ChildProcess } from "child_process";
 import { McpManager } from "./mcp-manager.js";
 import { Orchestrator } from "./orchestrator.js";
@@ -1059,6 +1059,27 @@ async function main() {
         return;
       }
 
+      const ALLOWED_MCP_COMMANDS = new Set([
+        "node",
+        "node.exe",
+        "npx",
+        "npx.cmd",
+        "python",
+        "python.exe",
+        "python3",
+        "python3.exe",
+        "uvx",
+        "uvx.exe",
+        "bun",
+        "bun.exe",
+      ]);
+      if (!ALLOWED_MCP_COMMANDS.has(basename(command).toLowerCase())) {
+        res.status(403).json({
+          error: `Commande MCP non autorisée ("${basename(command)}"). Autorisées : node, npx, python, python3, uvx, bun.`,
+        });
+        return;
+      }
+
       const entry = {
         id: rawId,
         command,
@@ -1071,7 +1092,9 @@ async function main() {
       const existing = readUserMcp();
       const next = [...existing.filter((s) => s.id !== rawId), entry];
       mkdirSync(dirname(userMcpPath), { recursive: true });
-      writeFileSync(userMcpPath, JSON.stringify({ servers: next }, null, 2) + "\n", "utf-8");
+      const userMcpTmp = `${userMcpPath}.tmp`;
+      writeFileSync(userMcpTmp, JSON.stringify({ servers: next }, null, 2) + "\n", "utf-8");
+      renameSync(userMcpTmp, userMcpPath);
       const liveStatus = await mcp.addOrReloadServer(
         entry.id,
         {
@@ -2158,15 +2181,23 @@ async function main() {
     }
 
     const resolved = resolve(rawPath);
+    const resolvedLower = resolved.toLowerCase();
+    const extraRoots = String(process.env.ALF_ALLOWED_OPEN_ROOTS || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
     const allowedRoots = [
-      resolve(TFM_CLIENTS_ROOT),
-      resolve(TFM_FACTURES_ROOT),
-      resolve("D:/Mon Drive/TFM"),
-      resolve("D:/Documents/2026 - Web"),
-    ];
-    const isAllowed = allowedRoots.some((root) =>
-      resolved.toLowerCase().startsWith(root.toLowerCase())
-    );
+      TFM_CLIENTS_ROOT,
+      TFM_FACTURES_ROOT,
+      process.env.ALF_SOCIAL_CLIENTS_ROOT || "",
+      ...extraRoots,
+    ]
+      .filter(Boolean)
+      .map((r) => resolve(r).toLowerCase());
+    const isAllowed = allowedRoots.some((rootLower) => {
+      const prefix = rootLower.endsWith(sep) ? rootLower : rootLower + sep;
+      return resolvedLower === rootLower || resolvedLower.startsWith(prefix);
+    });
     if (!isAllowed) {
       res.status(403).json({ error: "Accès refusé hors des dossiers autorisés." });
       return;
