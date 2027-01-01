@@ -3,14 +3,26 @@ import os from "os";
 import { dirname, resolve } from "path";
 import type { ToolDefinition } from "./types.js";
 import { getActiveMemoryFileName } from "./profiles.js";
+import {
+  addStructuredMemory,
+  buildContextualMemory,
+  deleteMemory,
+  listMemories,
+  migrateMarkdownMemoryIfEmpty,
+  searchMemories,
+  type StoredMemoryEntry,
+  type StructuredMemoryCategory,
+} from "./memory-db.js";
 
-export type MemoryCategory = "journal" | "directives" | "ecosysteme" | "jalons";
+export type MemoryCategory = StructuredMemoryCategory;
 
 const SECTION_HEADINGS: Record<MemoryCategory, string> = {
   journal: "## 5. Journal des Sessions",
   directives: "## 3. Directives Éditoriales et Habitudes de Travail",
   ecosysteme: "## 2. Écosystème Connecté",
   jalons: "## 4. Jalons Techniques & Évolutions",
+  projets: "## 6. Projets Actifs",
+  faits: "## 7. Faits & Contexte Temporaire",
 };
 
 const DEFAULT_MEMORY_TEMPLATE = `# Carnet de Mémoire Persistante d'Alf
@@ -117,13 +129,15 @@ export function savePersistentMemory(content: string): {
 
 export function appendMemoryEntry(
   note: string,
-  category: MemoryCategory = "journal"
+  category: MemoryCategory = "journal",
+  options?: { tags?: string | string[]; expiresInDays?: number | null }
 ): {
   ok: boolean;
   duplicate: boolean;
   entry: string;
   path: string;
   memory: string;
+  id?: number;
 } {
   const cleaned = String(note || "")
     .replace(/\r?\n+/g, " ")
@@ -132,7 +146,26 @@ export function appendMemoryEntry(
     throw new Error("La note à mémoriser est vide.");
   }
 
+  const profileKey = getActiveMemoryFileName();
   const current = loadPersistentMemory();
+  let dbId: number | undefined;
+  let dbDuplicate = false;
+
+  try {
+    migrateMarkdownMemoryIfEmpty(profileKey, current);
+    const dbResult = addStructuredMemory({
+      profileKey,
+      category,
+      content: cleaned,
+      tags: options?.tags,
+      expiresInDays: options?.expiresInDays,
+    });
+    dbId = dbResult.entry.id;
+    dbDuplicate = dbResult.duplicate;
+  } catch (err) {
+    console.warn("[MemoryDB] Fallback Markdown uniquement :", err);
+  }
+
   const dateLabel = formatFrenchDate(new Date());
   const bullet =
     category === "journal"
@@ -140,6 +173,16 @@ export function appendMemoryEntry(
       : `- ${cleaned} (ajouté le ${dateLabel})`;
 
   // Évite les doublons exacts
+  if (dbDuplicate && current.toLowerCase().includes(cleaned.toLowerCase())) {
+    return {
+      ok: true,
+      duplicate: true,
+      entry: bullet,
+      path: resolveMemoryPath(),
+      memory: current,
+      id: dbId,
+    };
+  }
   if (current.toLowerCase().includes(cleaned.toLowerCase())) {
     return {
       ok: true,
@@ -147,6 +190,7 @@ export function appendMemoryEntry(
       entry: bullet,
       path: resolveMemoryPath(),
       memory: current,
+      id: dbId,
     };
   }
 
@@ -183,7 +227,37 @@ export function appendMemoryEntry(
     entry: bullet,
     path: saved.path,
     memory: updatedContent,
+    id: dbId,
   };
+}
+
+export function loadContextualMemory(query = ""): string {
+  try {
+    const profileKey = getActiveMemoryFileName();
+    const md = loadPersistentMemory();
+    migrateMarkdownMemoryIfEmpty(profileKey, md);
+    const contextual = buildContextualMemory({ profileKey, query });
+    return contextual || md;
+  } catch (err) {
+    console.warn("[MemoryDB] Repli vers MEMOIRE_ALF.md :", err);
+    return loadPersistentMemory();
+  }
+}
+
+export function searchStructuredMemories(
+  query: string,
+  limit = 10
+): StoredMemoryEntry[] {
+  const profileKey = getActiveMemoryFileName();
+  migrateMarkdownMemoryIfEmpty(profileKey, loadPersistentMemory());
+  return query.trim()
+    ? searchMemories({ profileKey, query, limit })
+    : listMemories({ profileKey, limit });
+}
+
+export function deleteStructuredMemory(id: number): boolean {
+  const profileKey = getActiveMemoryFileName();
+  return deleteMemory(profileKey, id);
 }
 
 export const MEMORY_TOOL_NAME = "memoriser_note";
@@ -193,7 +267,7 @@ export const MEMORY_TOOL_DEFINITION: ToolDefinition = {
   serverId: "memoire",
   domain: "general",
   description:
-    "Enregistre définitivement une information importante, une préférence d'Erwan, une règle éditoriale ou un jalon de session dans le carnet de mémoire persistante locale (MEMOIRE_ALF.md). À utiliser dès qu'Erwan dit « retiens que… », « note dans ta mémoire… », « souviens-toi de… », ou lorsqu'une décision/habitude durable mérite d'être retenue entre sessions.",
+    "Enregistre définitivement une information importante, une préférence de l'utilisateur, un projet actif, un fait temporaire ou un jalon de session dans la mémoire structurée locale (SQLite FTS5 + miroir MEMOIRE_ALF.md). À utiliser dès que l'utilisateur dit « retiens que… », « note dans ta mémoire… », « souviens-toi de… », ou lorsqu'une décision/habitude durable mérite d'être retenue entre sessions.",
   inputSchema: {
     type: "object",
     properties: {
@@ -204,9 +278,17 @@ export const MEMORY_TOOL_DEFINITION: ToolDefinition = {
       },
       categorie: {
         type: "string",
-        enum: ["journal", "directives", "ecosysteme", "jalons"],
+        enum: ["journal", "directives", "projets", "ecosysteme", "jalons", "faits"],
         description:
-          "Rubrique cible dans MEMOIRE_ALF.md : 'journal' (défaut, entrée datée dans le Journal des Sessions), 'directives' (préférence / règle de travail), 'ecosysteme' (outil / compte), 'jalons' (évolution technique).",
+          "Rubrique cible : 'journal' (défaut, entrée datée), 'directives' (préférence / règle de travail durable), 'projets' (projet actif), 'ecosysteme' (outil / compte), 'jalons' (évolution technique), 'faits' (info ponctuelle / temporaire).",
+      },
+      tags: {
+        type: "string",
+        description: "Mots-clés séparés par des virgules pour faciliter la recherche FTS5 (optionnel).",
+      },
+      expires_in_days: {
+        type: "number",
+        description: "Durée de conservation en jours pour un fait temporaire (optionnel).",
       },
     },
     required: ["note"],
@@ -218,18 +300,24 @@ export function executeMemoryTool(args: Record<string, unknown>): string {
   const rawCat = String(args.categorie || "journal").toLowerCase();
   const category: MemoryCategory =
     rawCat === "directives" ||
+    rawCat === "projets" ||
     rawCat === "ecosysteme" ||
     rawCat === "jalons" ||
+    rawCat === "faits" ||
     rawCat === "journal"
       ? rawCat
       : "journal";
+  const tags = typeof args.tags === "string" ? args.tags : undefined;
+  const expiresInDays =
+    typeof args.expires_in_days === "number" ? args.expires_in_days : undefined;
 
-  const result = appendMemoryEntry(note, category);
+  const result = appendMemoryEntry(note, category, { tags, expiresInDays });
   return JSON.stringify({
     ok: result.ok,
     duplicate: result.duplicate,
+    id: result.id ?? null,
     categorie: category,
     entree_ajoutee: result.entry,
-    fichier: "MEMOIRE_ALF.md",
+    fichier: "memory.db + MEMOIRE_ALF.md",
   });
 }

@@ -64,8 +64,10 @@ import {
 } from "./local-llm.js";
 import {
   appendMemoryEntry,
+  deleteStructuredMemory,
   loadPersistentMemory,
   savePersistentMemory,
+  searchStructuredMemories,
   type MemoryCategory,
 } from "./memory.js";
 import {
@@ -1139,9 +1141,11 @@ async function main() {
 
   // --- POST /memory/append : ajouter rapidement une entrée datée ---
   app.post("/memory/append", (req, res) => {
-    const { note, categorie } = (req.body || {}) as {
+    const { note, categorie, tags, expires_in_days } = (req.body || {}) as {
       note?: string;
       categorie?: MemoryCategory;
+      tags?: string | string[];
+      expires_in_days?: number;
     };
     if (!note || typeof note !== "string" || !note.trim()) {
       res.status(400).json({ error: "Note vide" });
@@ -1150,17 +1154,54 @@ async function main() {
     try {
       const cat: MemoryCategory =
         categorie === "directives" ||
+        categorie === "projets" ||
         categorie === "ecosysteme" ||
         categorie === "jalons" ||
+        categorie === "faits" ||
         categorie === "journal"
           ? categorie
           : "journal";
-      const result = appendMemoryEntry(note, cat);
+      const result = appendMemoryEntry(note, cat, {
+        tags,
+        expiresInDays: typeof expires_in_days === "number" ? expires_in_days : undefined,
+      });
       orchestrator?.resetAllConversations();
       res.json(result);
     } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : "Erreur ajout mémoire",
+      });
+    }
+  });
+
+  // --- GET /memory/search : recherche structurée plein texte (SQLite FTS5) ---
+  app.get("/memory/search", (req, res) => {
+    try {
+      const q = String(req.query.q || "");
+      const limit = Number(req.query.limit || 10);
+      const results = searchStructuredMemories(q, Number.isFinite(limit) ? limit : 10);
+      res.json({ ok: true, count: results.length, results });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : "Erreur recherche mémoire",
+      });
+    }
+  });
+
+  // --- DELETE /memory/:id : supprimer un souvenir structuré ---
+  app.delete("/memory/:id", (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "ID mémoire invalide" });
+      return;
+    }
+    try {
+      const deleted = deleteStructuredMemory(id);
+      if (deleted) orchestrator?.resetAllConversations();
+      res.json({ ok: true, deleted, id });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : "Erreur suppression mémoire",
       });
     }
   });

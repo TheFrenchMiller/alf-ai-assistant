@@ -6,7 +6,7 @@ import {
   MEMORY_TOOL_DEFINITION,
   MEMORY_TOOL_NAME,
   executeMemoryTool,
-  loadPersistentMemory,
+  loadContextualMemory,
 } from "./memory.js";
 import {
   TOOLS_REQUIRING_VALIDATION,
@@ -241,14 +241,15 @@ export class Orchestrator {
   private getOrCreateSession(
     conversationId: string,
     mode: AlfMode = "general",
-    modelName: string = PRO_MODEL
+    modelName: string = PRO_MODEL,
+    query = ""
   ): ConversationSession {
     const existing = this.sessions.get(conversationId);
     if (existing && existing.mode === mode) {
       return existing;
     }
 
-    const memory = loadPersistentMemory();
+    const memory = loadContextualMemory(query);
     const profileCtx = buildActiveProfilePromptContext();
     const baseInstruction = buildSystemInstruction(mode, memory);
     const instruction = profileCtx
@@ -334,7 +335,7 @@ export class Orchestrator {
     const allTools = this.mcp.getAllTools();
     const selectedTools = selectRelevantTools(allTools, mode, prompt);
     const targetModel = selectModelForTurn(prompt, selectedTools.length);
-    const session = this.getOrCreateSession(cid, mode, targetModel);
+    const session = this.getOrCreateSession(cid, mode, targetModel, prompt);
     const actions: Action[] = [];
     const pendingActions: PendingAction[] = [];
     const externalSourcesSeen: string[] = [];
