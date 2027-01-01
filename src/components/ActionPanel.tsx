@@ -19,6 +19,8 @@ interface ActionPanelProps {
     connected: boolean;
     toolCount: number;
     group?: "core" | "pro" | "community" | "extension";
+    disabled?: boolean;
+    error?: string;
   }[];
   expanded: boolean;
   onToggleExpanded: () => void;
@@ -28,6 +30,7 @@ interface ActionPanelProps {
   onToggleVoice: () => void;
   focusMode: boolean;
   onToggleFocusMode: () => void;
+  onToggleMcp?: (id: string, enabled: boolean) => Promise<void>;
   lang: UiLang;
 }
 
@@ -47,11 +50,13 @@ export default function ActionPanel({
   onToggleVoice,
   focusMode,
   onToggleFocusMode,
+  onToggleMcp,
   lang,
 }: ActionPanelProps) {
   const t = UI_TEXT[lang];
   const [studioLaunching, setStudioLaunching] = useState(false);
   const [studioStatusMsg, setStudioStatusMsg] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [mcpOpen, setMcpOpen] = useState(true);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     core: true,
@@ -398,8 +403,10 @@ export default function ActionPanel({
                       </button>
                       {isOpen &&
                         items.map((s) => {
-                          const isDisabled = Boolean((s as { disabled?: boolean }).disabled);
+                          const isDisabled = Boolean(s.disabled);
+                          const isStandby = !s.connected && !isDisabled && !s.error;
                           const isOn = s.connected && !isDisabled;
+                          const isBusy = togglingId === s.id;
                           return (
                             <div
                               key={s.id}
@@ -408,8 +415,23 @@ export default function ActionPanel({
                               <span
                                 className="inline-block w-2 h-2 rounded-full shrink-0"
                                 style={{
-                                  background: isOn ? "#4dffb8" : isDisabled ? "#64748b" : "#ff4d6d",
+                                  background: isOn
+                                    ? "#4dffb8"
+                                    : isStandby
+                                      ? "#94a3b8"
+                                      : isDisabled
+                                        ? "#475569"
+                                        : "#ff4d6d",
                                 }}
+                                title={
+                                  isOn
+                                    ? "Actif"
+                                    : isStandby
+                                      ? "En veille (démarre à la demande)"
+                                      : isDisabled
+                                        ? "Désactivé manuellement"
+                                        : "Erreur"
+                                }
                               />
                               <span
                                 className={`capitalize truncate ${isDisabled ? "opacity-50 line-through" : "text-alf-text/90"}`}
@@ -418,33 +440,45 @@ export default function ActionPanel({
                                 {s.id}
                               </span>
                               <span className="ml-auto text-[10px] opacity-60 font-mono">
-                                {isDisabled ? "OFF" : s.toolCount}
+                                {isDisabled ? "OFF" : isStandby ? "veille" : s.toolCount}
                               </span>
                               <button
                                 type="button"
+                                disabled={isBusy}
                                 title={
-                                  isOn
-                                    ? `Désactiver ${s.id} (libère RAM/CPU)`
-                                    : `Activer ${s.id}`
+                                  isDisabled
+                                    ? `Réactiver ${s.id}`
+                                    : `Désactiver ${s.id} (ne se rallumera pas automatiquement)`
                                 }
                                 onClick={async () => {
+                                  if (isBusy) return;
+                                  setTogglingId(s.id);
                                   try {
-                                    await fetch("http://localhost:3001/mcp/toggle", {
-                                      method: "POST",
-                                      headers: { "Content-Type": "application/json" },
-                                      body: JSON.stringify({ id: s.id, enabled: !isOn }),
-                                    });
-                                  } catch {
-                                    // ignore
+                                    if (onToggleMcp) {
+                                      await onToggleMcp(s.id, isDisabled);
+                                    } else {
+                                      const apiBase =
+                                        (import.meta.env.VITE_API_BASE as string | undefined) ||
+                                        "http://127.0.0.1:3001";
+                                      await fetch(`${apiBase}/mcp/toggle`, {
+                                        method: "POST",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({ id: s.id, enabled: isDisabled }),
+                                      });
+                                    }
+                                  } finally {
+                                    setTogglingId(null);
                                   }
                                 }}
-                                className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold border transition-colors ${
-                                  isOn
-                                    ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/50"
-                                    : "border-alf-border bg-alf-bg text-alf-muted hover:border-alf-accent hover:text-alf-text"
+                                className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold border transition-colors disabled:opacity-50 ${
+                                  isDisabled
+                                    ? "border-alf-border bg-alf-bg text-alf-muted hover:border-alf-accent hover:text-alf-text"
+                                    : isStandby
+                                      ? "border-slate-500/40 bg-slate-500/10 text-slate-300 hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/50"
+                                      : "border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/50"
                                 }`}
                               >
-                                {isOn ? "ON" : "OFF"}
+                                {isBusy ? "…" : isDisabled ? "OFF" : "ON"}
                               </button>
                             </div>
                           );

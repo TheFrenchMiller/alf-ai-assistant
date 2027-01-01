@@ -1628,6 +1628,39 @@ export default function App() {
                 return next;
               });
             }}
+            onToggleMcp={async (id, enabled) => {
+              const apiBase =
+                (import.meta.env.VITE_API_BASE as string | undefined) || "http://127.0.0.1:3001";
+              try {
+                const resp = await fetch(`${apiBase}/mcp/toggle`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ id, enabled }),
+                });
+                const data = (await resp.json().catch(() => ({}))) as {
+                  ok?: boolean;
+                  error?: string;
+                  servers?: typeof serverStatus;
+                };
+                if (!resp.ok || !data.ok) {
+                  pushNotification(
+                    "MCP",
+                    data.error || `Impossible de basculer ${id} (HTTP ${resp.status}).`,
+                    "warning"
+                  );
+                  return;
+                }
+                if (Array.isArray(data.servers)) {
+                  setServerStatus(data.servers);
+                }
+              } catch (err) {
+                pushNotification(
+                  "MCP",
+                  err instanceof Error ? err.message : `Erreur réseau sur ${id}.`,
+                  "warning"
+                );
+              }
+            }}
           />
         </div>
       </div>

@@ -165,11 +165,7 @@ const MODE_DEFAULT_SERVERS: Record<string, string[]> = {
   dev: ["dev", "websearch", "mcp-eval-pro"],
 };
 
-function selectRelevantTools(
-  allTools: ToolDefinition[],
-  mode: string,
-  prompt: string
-): ToolDefinition[] {
+function getMatchedServerIds(mode: string, prompt: string): Set<string> {
   const matchedServers = new Set<string>(MODE_DEFAULT_SERVERS[mode] || []);
 
   for (const rule of SERVER_KEYWORD_MAP) {
@@ -177,6 +173,16 @@ function selectRelevantTools(
       matchedServers.add(rule.serverId);
     }
   }
+  return matchedServers;
+}
+
+function selectRelevantTools(
+  allTools: ToolDefinition[],
+  mode: string,
+  prompt: string,
+  matchedServersOverride?: Set<string>
+): ToolDefinition[] {
+  const matchedServers = matchedServersOverride ?? getMatchedServerIds(mode, prompt);
 
   const lowPrompt = prompt.toLowerCase();
   for (const t of allTools) {
@@ -194,7 +200,12 @@ function selectRelevantTools(
   return filtered;
 }
 
+const HEAVY_PROMPT_RE = /\b(architecture|audit|analyse\s+compl[eè]te|strat[eé]gie|bilan|r[eé]dige|rapport|refactor|s[eé]curit[eé]|chronique|communiqu[eé])\b/i;
+
 function selectModelForTurn(prompt: string, toolCount: number): string {
+  if (prompt.length < 450 && toolCount <= 12 && !HEAVY_PROMPT_RE.test(prompt)) {
+    return FAST_MODEL;
+  }
   if (toolCount <= 2 && prompt.length < 600) {
     return FAST_MODEL;
   }
@@ -332,8 +343,12 @@ export class Orchestrator {
     onTextChunk?: (chunk: string) => void
   ): Promise<ChatResponse> {
     const cid = conversationId || randomUUID();
+    const matchedServers = getMatchedServerIds(mode, prompt);
+    if (matchedServers.size > 0) {
+      await this.mcp.ensureServersConnected(matchedServers);
+    }
     const allTools = this.mcp.getAllTools();
-    const selectedTools = selectRelevantTools(allTools, mode, prompt);
+    const selectedTools = selectRelevantTools(allTools, mode, prompt, matchedServers);
     const targetModel = selectModelForTurn(prompt, selectedTools.length);
     const session = this.getOrCreateSession(cid, mode, targetModel, prompt);
     const actions: Action[] = [];

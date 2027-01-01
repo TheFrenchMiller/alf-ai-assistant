@@ -301,12 +301,14 @@ export function useSpeech(options: UseSpeechOptions = {}): UseSpeechReturn {
     async (token: number) => {
       if (drainingRef.current) return;
       drainingRef.current = true;
+      let prefetched: { text: string; promise: Promise<Blob> } | null = null;
       try {
         while (queueRef.current.length > 0) {
           if (playbackTokenRef.current !== token) return;
           const next = queueRef.current.shift()!;
           const lang = detectLanguage(next);
           if (engine === "instant" || lang === "en-US") {
+            prefetched = null;
             await new Promise<void>((resolve) => {
               if (!browserSupported || playbackTokenRef.current !== token) {
                 resolve();
@@ -329,8 +331,24 @@ export function useSpeech(options: UseSpeechOptions = {}): UseSpeechReturn {
             const controller = new AbortController();
             abortRef.current = controller;
             try {
-              const blob = await speakText(next, controller.signal, neuralVoice);
+              const currentPromise =
+                prefetched && prefetched.text === next
+                  ? prefetched.promise
+                  : speakText(next, controller.signal, neuralVoice);
+              prefetched = null;
+
+              const blob = await currentPromise;
               if (playbackTokenRef.current !== token) return;
+
+              // Pré-charge la phrase suivante pendant la lecture de la phrase courante
+              const upcoming = queueRef.current[0];
+              if (upcoming && detectLanguage(upcoming) !== "en-US") {
+                prefetched = {
+                  text: upcoming,
+                  promise: speakText(upcoming, controller.signal, neuralVoice),
+                };
+              }
+
               await playAudioBlob(blob, token);
             } catch (err) {
               if (playbackTokenRef.current !== token) return;

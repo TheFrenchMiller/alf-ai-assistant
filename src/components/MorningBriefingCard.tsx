@@ -44,7 +44,7 @@ export default function MorningBriefingCard({
   const [data, setData] = useState<JarvisBriefingData | null>(null);
 
   const apiBase =
-    (import.meta.env.VITE_API_BASE as string | undefined) || "http://localhost:3001";
+    (import.meta.env.VITE_API_BASE as string | undefined) || "http://127.0.0.1:3001";
 
   async function loadBriefing() {
     setLoading(true);

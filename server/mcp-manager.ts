@@ -23,9 +23,13 @@ interface ManagedServer {
   client: Client | null;
   connected: boolean;
   disabled?: boolean;
+  lastUsedAt?: number;
   tools: ToolDefinition[];
   error?: string;
 }
+
+const EAGER_SERVERS = new Set(["email", "prospection"]);
+const IDLE_SLEEP_MS = 15 * 60_000;
 
 function resolveMcpPrefsPath(): string {
   if (process.env.ALF_MCP_PREFS_PATH?.trim()) {
@@ -112,6 +116,8 @@ export class McpManager {
   private toolsIndex: Map<string, ToolDefinition> = new Map();
   private pluginManifests: LoadedPluginManifest[] = [];
   private disabledServers: Set<string> = readDisabledServers();
+  private idleTimer: NodeJS.Timeout | null = null;
+  private connectingPromises: Map<string, Promise<void>> = new Map();
 
   constructor(configPath?: string) {
     // Résolution du chemin de config :
@@ -299,6 +305,7 @@ export class McpManager {
   }
 
   async connectAll(): Promise<void> {
+    const lazyEnabled = process.env.ALF_DISABLE_LAZY_MCP !== "true";
     const promises = Array.from(this.servers.values()).map((server) => {
       if (this.disabledServers.has(server.id)) {
         server.disabled = true;
@@ -308,9 +315,71 @@ export class McpManager {
         return Promise.resolve();
       }
       server.disabled = false;
+      if (lazyEnabled && !EAGER_SERVERS.has(server.id)) {
+        server.connected = false;
+        server.tools = [];
+        console.log(`[MCP] En veille (lazy) : ${server.id}`);
+        return Promise.resolve();
+      }
       return this.connectServer(server);
     });
     await Promise.allSettled(promises);
+
+    if (lazyEnabled && !this.idleTimer) {
+      this.idleTimer = setInterval(() => {
+        void this.sleepIdleServers();
+      }, 60_000);
+      if (typeof this.idleTimer.unref === "function") {
+        this.idleTimer.unref();
+      }
+    }
+  }
+
+  /**
+   * Réveille uniquement les serveurs MCP demandés (s'ils ne sont pas désactivés manuellement).
+   */
+  async ensureServersConnected(ids: Iterable<string>): Promise<void> {
+    const tasks: Promise<void>[] = [];
+    for (const id of ids) {
+      const server = this.servers.get(id);
+      if (!server || server.disabled || this.disabledServers.has(id)) continue;
+      server.lastUsedAt = Date.now();
+      if (server.connected && server.client) continue;
+      const inFlight = this.connectingPromises.get(id);
+      if (inFlight) {
+        tasks.push(inFlight);
+        continue;
+      }
+      const p = this.connectServer(server).finally(() => {
+        this.connectingPromises.delete(id);
+      });
+      this.connectingPromises.set(id, p);
+      tasks.push(p);
+    }
+    if (tasks.length > 0) {
+      await Promise.allSettled(tasks);
+    }
+  }
+
+  private async sleepIdleServers(): Promise<void> {
+    const now = Date.now();
+    for (const server of this.servers.values()) {
+      if (EAGER_SERVERS.has(server.id)) continue;
+      if (!server.connected || !server.client) continue;
+      if (server.lastUsedAt && now - server.lastUsedAt < IDLE_SLEEP_MS) continue;
+      for (const tool of server.tools) {
+        this.toolsIndex.delete(tool.name);
+      }
+      server.tools = [];
+      server.connected = false;
+      try {
+        await server.client.close();
+      } catch {
+        // ignore
+      }
+      server.client = null;
+      console.log(`[MCP] Mis en veille après inactivité : ${server.id}`);
+    }
   }
 
   async setServerEnabled(id: string, enabled: boolean): Promise<ServerStatus | null> {
@@ -446,7 +515,17 @@ const client = new Client(
     if (!tool) throw new Error(`Outil inconnu : ${name}`);
 
     const server = this.servers.get(tool.serverId);
-    if (!server || !server.client) {
+    if (!server) {
+      throw new Error(`Serveur MCP "${tool.serverId}" introuvable`);
+    }
+    if (server.disabled || this.disabledServers.has(server.id)) {
+      throw new Error(`Serveur MCP "${tool.serverId}" désactivé`);
+    }
+    server.lastUsedAt = Date.now();
+    if (!server.client) {
+      await this.ensureServersConnected([server.id]);
+    }
+    if (!server.client) {
       throw new Error(`Serveur MCP "${tool.serverId}" non connecté`);
     }
 
@@ -481,6 +560,10 @@ const result = await server.client.callTool(
   }
 
   async shutdown(): Promise<void> {
+    if (this.idleTimer) {
+      clearInterval(this.idleTimer);
+      this.idleTimer = null;
+    }
     for (const server of this.servers.values()) {
       if (server.client) {
         try {
