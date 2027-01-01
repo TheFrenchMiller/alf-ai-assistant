@@ -87,7 +87,7 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
 
       // Détection de silence optionnelle (VAD local Web Audio, zéro dépendance)
       if (startOpts?.onSilence) {
-        const silenceMs = startOpts.silenceMs ?? 1600;
+        const silenceMs = startOpts.silenceMs ?? 800;
         try {
           const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
           const audioCtx = new AudioCtx();

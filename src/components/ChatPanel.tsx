@@ -238,7 +238,7 @@ export default function ChatPanel({
     } else {
       if (quickVoiceSessionRef.current) {
         await startRec({
-          silenceMs: 1600,
+          silenceMs: 800,
           onSilence: () => {
             void handleMicClickRef.current();
           },
