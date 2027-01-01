@@ -91,6 +91,25 @@ import type {
   Action,
 } from "./types.js";
 
+// Chargement optionnel de la config de chemins locaux privés (%APPDATA%\Alf\data\runtime.local.json)
+// Permet de ne coder aucun chemin personnel en dur dans le binaire public.
+try {
+  const runtimeCfgPath =
+    process.env.ALF_RUNTIME_CONFIG_PATH?.trim() ||
+    join(process.env.APPDATA || "", "Alf", "data", "runtime.local.json");
+  if (runtimeCfgPath && existsSync(runtimeCfgPath)) {
+    const parsed = JSON.parse(readFileSync(runtimeCfgPath, "utf-8")) as Record<string, unknown>;
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "string" && v.trim() && !process.env[k]) {
+        process.env[k] = v.trim();
+      }
+    }
+    console.log(`[Orchestrateur] Config locale chargée depuis : ${runtimeCfgPath}`);
+  }
+} catch (err) {
+  console.warn("[Orchestrateur] Impossible de lire runtime.local.json :", err);
+}
+
 const envPath =
   process.env.ALF_ENV_PATH || resolve(process.cwd(), "../mcp-servers/.env");
 

@@ -164,6 +164,7 @@ const serverProc = spawn("npx", ["tsx", "server/index.ts"], {
     ALF_PLUGINS_DIR: "Z:/nonexistent/plugins",
     ALF_USER_MCP_PATH: "Z:/nonexistent/user-mcp.json",
     ALF_LOCAL_PERSONA_PATH: "Z:/nonexistent/persona.local.md",
+    ALF_RUNTIME_CONFIG_PATH: "Z:/nonexistent/runtime.local.json",
     ALF_DISABLE_STARTUP_RADAR: "true",
     ALF_DISABLE_TTS_AUTOSTART: "true",
     GEMINI_API_KEY: "",
