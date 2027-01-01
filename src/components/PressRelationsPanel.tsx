@@ -682,7 +682,7 @@ export default function PressRelationsPanel({
       ]
         .filter(Boolean)
         .join("\n"),
-      "warmtv"
+      "editorial"
     );
   }
 
@@ -741,7 +741,7 @@ export default function PressRelationsPanel({
       ]
         .filter(Boolean)
         .join("\n"),
-      "warmtv"
+      "editorial"
     );
   }
 
@@ -1782,7 +1782,7 @@ export default function PressRelationsPanel({
                                 onClick={() =>
                                   onAskAlf(
                                     `Relis et peaufine ce document RP (${activeDeliverable.kind}) selon le protocole The French Miller (factuel, zéro superlatif, 5W, concis, 3e personne pour bio) :\n\n${draftContent}`,
-                                    "warmtv"
+                                    "editorial"
                                   )
                                 }
                                 className="text-xs px-3 py-1.5 rounded border border-alf-border bg-alf-surface text-alf-text hover:border-alf-accent"

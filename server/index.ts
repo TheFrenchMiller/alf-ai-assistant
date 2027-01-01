@@ -382,15 +382,15 @@ function generateDemoResponse(prompt: string, conversationId = "demo-conv"): Cha
         serverId: "email",
         args: { compte: "thefrenchmiller", uid: 1042 },
         result: isEn
-          ? "Email parsed: European tour announcement and new single from Devastator. 2 promo pictures downloaded to sources-warmtv."
-          : "Email extrait : Annonce de la tournée européenne et du single de Devastator. 2 photos de promo téléchargées dans sources-warmtv.",
+          ? "Email parsed: European tour announcement and new single. 2 promo pictures downloaded to sources-editorial."
+          : "Email extrait : Annonce de la tournée européenne et du single. 2 photos de promo téléchargées dans sources-editorial.",
         timestamp: timestamp + 200,
       },
     ];
 
     const response = isEn
-      ? "I inspected The French Miller's press relations inbox: a priority email from Listenable Records announces the upcoming European tour and new single from **Devastator**. I extracted the high-res promo visuals into the sources directory, eliminated tracking pixels, and drafted a structured news summary to feed WARM-TV."
-      : "J'ai inspecté la boîte de relations presse The French Miller : un email prioritaire de Listenable Records annonce la nouvelle tournée européenne de Devastator avec un single exclusif. J'ai extrait les visuels en haute résolution dans le dossier sources, supprimé les logos superflus et préparé une synthèse pour alimenter la rubrique News de WARM-TV.";
+      ? "I inspected the press relations inbox: a priority email announces the upcoming European tour and new single. I extracted the high-res promo visuals into the sources directory, eliminated tracking pixels, and drafted a structured news summary for the editorial desk."
+      : "J'ai inspecté la boîte de relations presse : un email prioritaire annonce la nouvelle tournée européenne avec un single exclusif. J'ai extrait les visuels en haute résolution dans le dossier sources, supprimé les logos superflus et préparé une synthèse pour alimenter la rubrique News.";
 
     return {
       conversationId,

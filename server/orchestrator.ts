@@ -159,7 +159,7 @@ const SERVER_KEYWORD_MAP: Array<{ serverId: string; keywords: RegExp }> = [
 
 const MODE_DEFAULT_SERVERS: Record<string, string[]> = {
   prospection: ["prospection", "pack-prospection-tpe", "websearch", "email"],
-  warmtv: ["pack-media-rp", "email", "wordpress", "websearch"],
+  editorial: ["pack-media-rp", "email", "wordpress", "websearch"],
   reporting: ["analytics", "pack-agence", "pack-social-planner", "pack-tfm-studio"],
   dossiers: ["pack-agence", "google-workspace", "email", "dev"],
   dev: ["dev", "websearch", "mcp-eval-pro"],

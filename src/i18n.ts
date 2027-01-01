@@ -62,12 +62,12 @@ export const MODE_OPTIONS_I18N: Record<
 > = {
   fr: [
     { id: "general", label: "Général", hint: "Assistant polyvalent (rédaction, agence, emails)" },
-    { id: "warmtv", label: "Rédaction & Média", hint: "Articles, chroniques, RP et WordPress/Yoast" },
+    { id: "editorial", label: "Rédaction & Média", hint: "Articles, chroniques, RP et WordPress/Yoast" },
     { id: "dev", label: "Dev & Tech", hint: "Code, architecture et projets locaux" },
   ],
   en: [
     { id: "general", label: "General", hint: "All-purpose copilot (media, agency, emails)" },
-    { id: "warmtv", label: "Editorial & Media", hint: "Articles, reviews, PR & WordPress/Yoast" },
+    { id: "editorial", label: "Editorial & Media", hint: "Articles, reviews, PR & WordPress/Yoast" },
     { id: "dev", label: "Dev & Tech", hint: "Codebase audit, architecture & local dev" },
   ],
 };

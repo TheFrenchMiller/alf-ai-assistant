@@ -4,7 +4,7 @@ export type AgentState = "idle" | "thinking" | "speaking" | "error";
 
 export type AlfMode =
   | "general"
-  | "warmtv"
+  | "editorial"
   | "prospection"
   | "dossiers"
   | "reporting"

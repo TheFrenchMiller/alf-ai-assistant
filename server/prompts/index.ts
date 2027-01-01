@@ -21,8 +21,8 @@ export const ALF_MODES: Record<AlfMode, ModeDefinition> = {
     description: "Assistant polyvalent (rédaction, emails, dossiers, projets)",
     modules: ["core.md", "security.md"],
   },
-  warmtv: {
-    id: "warmtv",
+  editorial: {
+    id: "editorial",
     label: "Rédaction & Média",
     description: "Rédaction éditoriale, RP culturelles et publication web/CMS",
     modules: ["core.md", "security.md", "editorial.md"],
