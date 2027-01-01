@@ -378,8 +378,8 @@ function generateDemoResponse(prompt: string, conversationId = "demo-conv"): Cha
     ];
 
     const response = isEn
-      ? "Here is the pre-formatted WARM-TV draft ready on WordPress: **Gojira** strikes hard with their monumental new release. Mario Duplantier's thunderous drumming crushes the speakers while Joe Duplantier's progressive riffs take the listener on a visceral sonic storm. I automatically extracted the high-resolution cover art, prepared the WordPress draft with editorial styling tags, and configured the Yoast SEO title and meta description."
-      : "Voici la chronique préformatée pour WARM-TV prête sur WordPress : Gojira ne fait pas semblant avec leur nouvelle sortie monumentale. Les rythmiques lourdes de Mario Duplantier fracassent les tympans tandis que les riffs de Joe Duplantier emmènent l'auditeur dans une tornade progressive. J'ai automatiquement extrait la pochette haute définition, préparé le brouillon WordPress avec les balises de mise en valeur éditoriale et configuré le titre SEO ainsi que la méta description pour Yoast.";
+      ? "Here is the pre-formatted editorial draft ready on WordPress: **Gojira** strikes hard with their monumental new release. Mario Duplantier's thunderous drumming crushes the speakers while Joe Duplantier's progressive riffs take the listener on a visceral sonic storm. I automatically extracted the high-resolution cover art, prepared the WordPress draft with editorial styling tags, and configured the Yoast SEO title and meta description."
+      : "Voici la chronique préformatée prête sur WordPress : Gojira ne fait pas semblant avec leur nouvelle sortie monumentale. Les rythmiques lourdes de Mario Duplantier fracassent les tympans tandis que les riffs de Joe Duplantier emmènent l'auditeur dans une tornade progressive. J'ai automatiquement extrait la pochette haute définition, préparé le brouillon WordPress avec les balises de mise en valeur éditoriale et configuré le titre SEO ainsi que la méta description pour Yoast.";
 
     return {
       conversationId,
@@ -471,8 +471,8 @@ function generateDemoResponse(prompt: string, conversationId = "demo-conv"): Cha
   }
 
   const response = isEn
-    ? `Welcome to **Alf 2.2.1** Demo Mode. I received your message: "${prompt}". Explore the MCP ecosystem, local persistent memory, Prompt Injection Sandbox, **Client & Communication** (Social Planner, reporting & billing), **Pilotage Prospection**, and **Colab Offload** — or enter an API key / connect a local LLM in Settings to switch to live mode.`
-    : `Bienvenue dans le mode démo d'**Alf 2.2.1**. J'ai bien reçu votre message : "${prompt}". Vous pouvez tester les scénarios guidés, ouvrir **Client & Communication** (Planning Social, reporting, facturation A4), **Pilotage Prospection** ou **Colab Offload**, ou renseigner une clé API / connecter un LLM local dans les paramètres pour passer en direct.`;
+    ? `Welcome to **Alf** Demo Mode. I received your message: "${prompt}". Explore the MCP ecosystem, local persistent memory, Prompt Injection Sandbox, **Client & Communication** (Social Planner, reporting & billing), **Pilotage Prospection**, and **Colab Offload** — or enter an API key / connect a local LLM in Settings to switch to live mode.`
+    : `Bienvenue dans le mode démo d'**Alf**. J'ai bien reçu votre message : "${prompt}". Vous pouvez tester les scénarios guidés, ouvrir **Client & Communication** (Planning Social, reporting, facturation A4), **Pilotage Prospection** ou **Colab Offload**, ou renseigner une clé API / connecter un LLM local dans les paramètres pour passer en direct.`;
 
   return {
     conversationId,

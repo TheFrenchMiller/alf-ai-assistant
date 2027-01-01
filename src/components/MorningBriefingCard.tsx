@@ -135,15 +135,15 @@ export default function MorningBriefingCard({
 
       {offlineServers.length > 0 && (
         <div className="mt-2 text-[11px] text-amber-400">
-          Serveurs MCP hors ligne : {offlineServers.join(", ")}
+          Serveurs MCP en veille / arrêtés : {offlineServers.join(", ")}
         </div>
       )}
 
-      {activeNotes.length > 0 && (
+      {!data.demoMode && activeNotes.length > 0 && (
         <div className="mt-2 space-y-0.5 text-[11px] text-alf-muted">
           {activeNotes.map((n) => (
             <div key={n.id} className="truncate">
-              • <span className="text-alf-text/80">{n.category}</span> : {n.content}
+              • <span className="text-alf-text/80">{n.category}</span> : {n.content.replace(/\*\*/g, "")}
             </div>
           ))}
         </div>

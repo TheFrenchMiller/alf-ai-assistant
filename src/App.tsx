@@ -1126,7 +1126,7 @@ export default function App() {
                 ⚙ Centre de Paramètres (6 onglets)
               </h3>
               <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-400/30">
-                Alf 2.3
+                Alf {__APP_VERSION__}
               </span>
             </div>
 
@@ -1228,7 +1228,7 @@ export default function App() {
 
               <div className="space-y-2 pt-1 border-t border-alf-border/60">
                 <div className="text-[11px] text-alf-muted">
-                  Serveur Local OpenAI-compatible (Ollama `11434`, LM Studio `1234`, vLLM `8000`)
+                  Serveur Local OpenAI-compatible (Ollama 11434, LM Studio 1234, vLLM 8000)
                 </div>
                 <div className="flex gap-1.5">
                   <input

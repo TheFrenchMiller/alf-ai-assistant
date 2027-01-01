@@ -181,7 +181,7 @@ export function getDemoDashboardHtml(): string {
 <body>
   <div class="wrap">
     <button class="btn" onclick="window.print()">🖨 Exporter en PDF</button>
-    <div class="eyebrow">ALF 2.2.1 · MODE DÉMO</div>
+    <div class="eyebrow">ALF · MODE DÉMO</div>
     <h1>STUDIO NOVA — <span>Novembre 2026</span></h1>
     <div class="kpis">
       <div class="card"><div class="lbl">Portée &amp; Vues</div><div class="val">18 420</div><span class="delta">▲ +34.2% vs M-1</span></div>
