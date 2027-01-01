@@ -1,6 +1,6 @@
 # Alf — Local-First Autonomous Desktop AI Assistant
 
-![Version](https://img.shields.io/badge/version-2.6.3-712882.svg?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-2.6.6-712882.svg?style=for-the-badge)
 ![Stack](https://img.shields.io/badge/Tauri%20v2%20%7C%20Rust%20%7C%20React%2019-24C8D8.svg?style=for-the-badge)
 ![Protocol](https://img.shields.io/badge/MCP-On--Demand%20Lazy%20Loading-22C55E.svg?style=for-the-badge)
 ![Security](https://img.shields.io/badge/Security%20Tests-11%2F11%20Passing-10B981.svg?style=for-the-badge)
@@ -9,13 +9,13 @@
 
 **Alf** is a **local-first, extensible, voice-enabled desktop AI assistant** built with **Tauri v2, Rust, React 19, TypeScript, and the Model Context Protocol (MCP)**. Your files, SQLite databases, memory, audit logs, and voice synthesis stay on your machine, while model inference can switch between **Google Gemini API** and **local offline LLMs (`Ollama` / `LM Studio` / `vLLM`)**.
 
-- **[Download latest Windows installer (`Alf_2.6.3_x64-setup.exe`)](https://github.com/TheFrenchMiller/alf-ai-assistant/releases/latest)**
+- **[Download latest Windows installer (`Alf_2.6.6_x64-setup.exe`)](https://github.com/TheFrenchMiller/alf-ai-assistant/releases/latest)**
 - **Website:** https://alf.thefrenchmiller.com
 - **Changelog:** [`CHANGELOG.md`](./CHANGELOG.md)
 
 ---
 
-## Key Features (`v2.6.3`)
+## Key Features (`v2.6.6`)
 
 - **On-Demand (Lazy) MCP & Live Toggles**: Essential servers (`email`, `prospection`) start immediately while other MCP servers stay in standby (`0 RAM / 0 CPU`), wake automatically when needed by the active mode or prompt, and sleep again after 15 minutes of inactivity. Right-panel **ON / standby / OFF** buttons update immediately; manually disabled servers never auto-wake.
 - **Hands-Free Voice & System Tray**: Press **`Ctrl+Alt+Space`** from anywhere to bring Alf to the front, interrupt ongoing speech (barge-in), start recording, stop automatically after **0.8s of silence**, transcribe, and send the message. Closing the window hides Alf to the Windows system tray.
@@ -52,7 +52,7 @@
 ## Quick Start
 
 ### Option A — Windows Installer (Recommended)
-1. Download the latest `Alf_2.6.3_x64-setup.exe` from [GitHub Releases](https://github.com/TheFrenchMiller/alf-ai-assistant/releases/latest).
+1. Download the latest `Alf_2.6.6_x64-setup.exe` from [GitHub Releases](https://github.com/TheFrenchMiller/alf-ai-assistant/releases/latest).
 2. Install and launch — **Demo Mode** starts automatically with zero API keys required.
 
 ### Option B — Run from Source
