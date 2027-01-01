@@ -32,20 +32,30 @@
 
 ## Interface Preview
 
-<p align="center">
-  <img width="1100" alt="Alf Studio 3-Column Interface" src="./docs/screenshots/alf-v2.3.2-studio.png" />
-</p>
-<p align="center">
-  <img width="1100" alt="Alf Social Planner" src="./docs/screenshots/alf-v2.3.2-client-social.png" />
-</p>
-<p align="center">
-  <img width="1100" alt="Alf Prospection CRM" src="./docs/screenshots/alf-v2.3.2-prospection-crm.png" />
-</p>
-<p align="center">
-  <img width="1100" alt="Alf Press Relations Studio" src="./docs/screenshots/alf-v2.3.2-relations-presse.png" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img alt="Alf v2.6.7 Studio & Morning Briefing" src="./docs/screenshots/alf-v2.6.7-studio.png" /><br/>
+      <sub><b>Studio & Morning Briefing</b> (<code>v2.6.7</code>)</sub>
+    </td>
+    <td width="50%" align="center">
+      <img alt="Alf v2.6.7 Prospection CRM" src="./docs/screenshots/alf-v2.6.7-prospection-crm.png" /><br/>
+      <sub><b>Local SQLite CRM & Prospection</b> (<code>v2.6.7</code>)</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img alt="Alf v2.6.7 Settings & Local AI" src="./docs/screenshots/alf-v2.6.7-settings.png" /><br/>
+      <sub><b>Settings, Edge AI & Voice Engine</b> (<code>v2.6.7</code>)</sub>
+    </td>
+    <td width="50%" align="center">
+      <img alt="Alf Social Planner" src="./docs/screenshots/alf-v2.3.2-client-social.png" /><br/>
+      <sub><b>Client Hub & Social Planner</b> (Demo Mode)</sub>
+    </td>
+  </tr>
+</table>
 
-*Screenshots captured in Demo Mode (`v2.3.2`).*
+*Screenshots captured in zero-key Demo Mode.*
 
 ---
 
