@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "fs";
-import { dirname, resolve } from "path";
+import os from "os";
+import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 import type { AlfMode } from "../types.js";
 
@@ -17,14 +18,14 @@ export const ALF_MODES: Record<AlfMode, ModeDefinition> = {
   general: {
     id: "general",
     label: "Général",
-    description: "Assistant polyvalent (WARM-TV, agence, emails, dossiers)",
-    modules: ["core.md", "security.md", "warmtv.md"],
+    description: "Assistant polyvalent (rédaction, emails, dossiers, projets)",
+    modules: ["core.md", "security.md"],
   },
   warmtv: {
     id: "warmtv",
     label: "Rédaction & Média",
-    description: "Rédaction éditoriale, RP culturelles et WordPress/Yoast",
-    modules: ["core.md", "security.md", "warmtv.md"],
+    description: "Rédaction éditoriale, RP culturelles et publication web/CMS",
+    modules: ["core.md", "security.md", "editorial.md"],
   },
   prospection: {
     id: "prospection",
@@ -79,6 +80,26 @@ function loadPromptModule(filename: string): string {
     return readFileSync(filePath, "utf-8").trim();
   } catch (err) {
     console.warn(`[Prompts] Erreur lecture ${filename}:`, err);
+    return "";
+  }
+}
+
+function resolveLocalPersonaPath(): string {
+  if (process.env.ALF_LOCAL_PERSONA_PATH?.trim()) {
+    return resolve(process.env.ALF_LOCAL_PERSONA_PATH.trim());
+  }
+  const appData =
+    process.env.APPDATA || join(os.homedir(), "AppData", "Roaming");
+  return resolve(join(appData, "Alf", "data", "persona.local.md"));
+}
+
+function loadLocalPersona(): string {
+  const filePath = resolveLocalPersonaPath();
+  if (!existsSync(filePath)) return "";
+  try {
+    return readFileSync(filePath, "utf-8").trim();
+  } catch (err) {
+    console.warn(`[Prompts] Erreur lecture persona local ${filePath}:`, err);
     return "";
   }
 }
@@ -166,11 +187,16 @@ export function buildSystemInstruction(
   const def = ALF_MODES[mode] || ALF_MODES.general;
   const sections: string[] = [];
 
+  const localPersona = loadLocalPersona();
+
   if (customPersona) {
     const coreContent = loadPromptModule("core.md");
     const secContent = loadPromptModule("security.md");
     if (coreContent) sections.push(coreContent);
     if (secContent) sections.push(secContent);
+    if (localPersona) {
+      sections.push(`## COUCHE PERSONNALITÉ LOCALE (PRIVÉE)\n${localPersona}`);
+    }
     sections.push(
       `## PERSONA PERSONNALISÉ : ${customPersona.label}\n${customPersona.systemPrompt.trim()}`
     );
@@ -179,6 +205,9 @@ export function buildSystemInstruction(
       const content = loadPromptModule(mod);
       if (content) {
         sections.push(content);
+      }
+      if (mod === "security.md" && localPersona) {
+        sections.push(`## COUCHE PERSONNALITÉ LOCALE (PRIVÉE)\n${localPersona}`);
       }
     }
   }
@@ -193,7 +222,7 @@ export function buildSystemInstruction(
   // En mode général, ajoute un rappel léger de bascule de ton pour les tâches business/dossiers
   if (mode === "general") {
     sections.push(
-      `## ADAPTATION DU TON EN MODE GÉNÉRAL\nSi Erwan te demande un email professionnel, une prospection commerciale ou un suivi de dossier client, adopte immédiatement un ton pro, clair et sobre (sans utiliser les tics stylistiques ni les calembours de WARM-TV). Réserve la plume WARM-TV exclusivement au webzine rock/metal.`
+      `## ADAPTATION DU TON EN MODE GÉNÉRAL\nSi l'utilisateur te demande un email professionnel, une prospection commerciale ou un suivi de dossier client, adopte immédiatement un ton pro, clair et sobre.`
     );
   }
 

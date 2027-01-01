@@ -3,13 +3,10 @@ import { Command, type Child } from "@tauri-apps/plugin-shell";
 
 type BackendStatus = "starting" | "ready" | "error";
 
-const ENV_PATH =
-  "D:\\Documents\\2026 - Web\\2026.09_DEV_GEMINI\\mcp-servers\\.env";
-const MCP_CONFIG_PATH =
-  "D:\\Documents\\2026 - Web\\2026.09_DEV_GEMINI\\alf-2.0.1-hq\\server\\mcp.config.json";
-const MCP_SERVERS_DIR =
-  "D:\\Documents\\2026 - Web\\2026.09_DEV_GEMINI\\mcp-servers";
-const DEV_ROOT_PATH = "D:\\Documents\\2026 - Web";
+const ENV_PATH = import.meta.env.VITE_ALF_ENV_PATH as string | undefined;
+const MCP_CONFIG_PATH = import.meta.env.VITE_ALF_MCP_CONFIG_PATH as string | undefined;
+const MCP_SERVERS_DIR = import.meta.env.VITE_MCP_SERVERS_DIR as string | undefined;
+const DEV_ROOT_PATH = import.meta.env.VITE_DEV_ROOT_PATH as string | undefined;
 
 function isTauriEnvironment(): boolean {
   return (
@@ -54,13 +51,14 @@ export function useBackend() {
       // 2. Si nous sommes dans le runtime Tauri natif (app installée ou npm run tauri dev)
       try {
         console.log("[Backend] Runtime Tauri détecté. Lancement du sidecar...");
+        const sidecarEnv: Record<string, string> = {};
+        if (ENV_PATH) sidecarEnv.ALF_ENV_PATH = ENV_PATH;
+        if (MCP_CONFIG_PATH) sidecarEnv.ALF_MCP_CONFIG_PATH = MCP_CONFIG_PATH;
+        if (MCP_SERVERS_DIR) sidecarEnv.MCP_SERVERS_DIR = MCP_SERVERS_DIR;
+        if (DEV_ROOT_PATH) sidecarEnv.DEV_ROOT_PATH = DEV_ROOT_PATH;
+
         const command = Command.sidecar("binaries/alf-backend", [], {
-          env: {
-            ALF_ENV_PATH: ENV_PATH,
-            ALF_MCP_CONFIG_PATH: MCP_CONFIG_PATH,
-            MCP_SERVERS_DIR: MCP_SERVERS_DIR,
-            DEV_ROOT_PATH: DEV_ROOT_PATH,
-          },
+          env: sidecarEnv,
         });
 
         command.stdout.on("data", (line) => {

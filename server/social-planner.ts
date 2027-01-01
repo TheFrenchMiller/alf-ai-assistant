@@ -58,11 +58,14 @@ export interface SocialPlan {
   updatedAt: string;
 }
 
-const DEFAULT_CLIENTS_ROOT =
-  "D:\\Mon Drive\\TFM\\THE FRENCH MILLER - WORKSPACE\\01_TFM\\01_CLIENTS EN COURS";
-
 function resolveClientsRoot(): string {
-  return resolve(process.env.ALF_SOCIAL_CLIENTS_ROOT?.trim() || DEFAULT_CLIENTS_ROOT);
+  const configured = process.env.ALF_SOCIAL_CLIENTS_ROOT?.trim();
+  if (!configured) {
+    throw new Error(
+      "ALF_SOCIAL_CLIENTS_ROOT non défini : configure le dossier racine des clients sociaux dans .env."
+    );
+  }
+  return resolve(configured);
 }
 
 function slugify(input: string): string {

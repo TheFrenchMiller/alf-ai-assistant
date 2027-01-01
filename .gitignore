@@ -55,7 +55,10 @@ playwright-report/
 test-results/
 evals/output/
 
-# Personal persistent AI memory
+# Personal persistent AI memory & local private persona
 MEMOIRE_ALF.md
+SAUVEGARDE_CONVERSATION_*.md
+*.local.md
+persona.local.md
 *.key
 *.pem

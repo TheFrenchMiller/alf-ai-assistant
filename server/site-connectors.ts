@@ -271,11 +271,20 @@ export async function testSiteConnection(entry: StoredSiteEntry) {
   }
 
   if (type === "sanity") {
-    const projectId = cfg.project_id || "";
-    const dataset = cfg.dataset || "production";
-    const docType = cfg.doc_type || "post";
+    const projectId = (cfg.project_id || "").trim();
+    const dataset = (cfg.dataset || "production").trim();
+    const docType = (cfg.doc_type || "post").trim();
     if (!projectId || !cfg.api_token) {
       return { ok: false, message: "Sanity : Project ID et Token API requis." };
+    }
+    if (!/^[a-z0-9-]+$/i.test(projectId)) {
+      return { ok: false, message: "Sanity : Project ID invalide (caractères autorisés : a-z, 0-9, -)." };
+    }
+    if (!/^[a-z0-9_-]+$/i.test(dataset)) {
+      return { ok: false, message: "Sanity : Dataset invalide (caractères autorisés : a-z, 0-9, _, -)." };
+    }
+    if (!/^[a-zA-Z0-9_-]+$/.test(docType)) {
+      return { ok: false, message: "Sanity : Type de document invalide (caractères autorisés : a-z, A-Z, 0-9, _, -)." };
     }
     const groq = encodeURIComponent(`count(*[_type == "${docType}"])`);
     const endpoint = `https://${projectId}.api.sanity.io/v2024-06-01/data/query/${dataset}?query=${groq}`;

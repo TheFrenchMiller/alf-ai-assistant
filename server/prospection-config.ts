@@ -268,6 +268,7 @@ export async function analyzeTargetsWithLocalLlm(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ model, prompt, stream: false }),
+        signal: AbortSignal.timeout(10000),
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const data = (await r.json()) as { response?: string };
@@ -282,6 +283,7 @@ export async function analyzeTargetsWithLocalLlm(
         messages: [{ role: "user", content: prompt }],
         temperature: 0.4,
       }),
+      signal: AbortSignal.timeout(10000),
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const data = (await r.json()) as { choices?: Array<{ message?: { content?: string } }> };

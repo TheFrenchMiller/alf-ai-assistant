@@ -1845,6 +1845,7 @@ async function main() {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: body.toString(),
+        signal: AbortSignal.timeout(10000),
       });
 
       const tokens = (await tokenRes.json()) as Record<string, unknown>;
