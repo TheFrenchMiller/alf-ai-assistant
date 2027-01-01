@@ -4,6 +4,7 @@ import Sidebar from "./components/Sidebar";
 import ChatPanel from "./components/ChatPanel";
 import ActionPanel from "./components/ActionPanel";
 import CrmPanel from "./components/CrmPanel";
+import MorningBriefingCard from "./components/MorningBriefingCard";
 import ReportingPanel from "./components/ReportingPanel";
 import ColabOffloadPanel from "./components/ColabOffloadPanel";
 import PressRelationsPanel from "./components/PressRelationsPanel";
@@ -1509,6 +1510,12 @@ export default function App() {
               <div className="flex flex-col items-center justify-center px-4 py-3.5 border-b border-alf-border bg-alf-panel/40">
                 <Avatar state={agentState} size={92} isSpeaking={isSpeaking} lang={uiLang} />
               </div>
+              {messages.length === 0 && (
+                <MorningBriefingCard
+                  onOpenCrm={() => setActiveWorkspace("crm")}
+                  onAskAlf={(prompt) => handleSend(prompt)}
+                />
+              )}
               <div className="flex-1 overflow-hidden">
                 <ChatPanel
                   messages={messages}

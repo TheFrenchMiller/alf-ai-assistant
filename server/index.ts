@@ -1271,6 +1271,105 @@ async function main() {
     }
   });
 
+  // --- GET /jarvis/briefing : synthèse matinale lecture seule (zéro coût LLM) ---
+  app.get("/jarvis/briefing", async (_req, res) => {
+    const generatedAt = new Date().toISOString();
+    const servers = mcp.getStatus();
+    const connectedCount = servers.filter((s) => s.connected).length;
+    const offlineServers = servers.filter((s) => !s.connected).map((s) => s.id);
+
+    if (forceDemoMode || !orchestrator) {
+      const demo = getDemoCrmData();
+      res.json({
+        ok: true,
+        generatedAt,
+        demoMode: true,
+        counts: {
+          repliedProspects: demo.overview.replied_prospects?.length ?? 0,
+          dueFollowups: demo.overview.due_followups?.length ?? 0,
+          draftsWaiting: demo.overview.drafts_waiting_in_thunderbird?.length ?? 0,
+          priorityDossiers: demo.overview.priority_or_due_dossiers?.length ?? 0,
+          unreadEmails: 0,
+          memoriesCount: searchStructuredMemories("", 50).length,
+          mcpConnected: connectedCount,
+          mcpTotal: servers.length,
+        },
+        offlineServers,
+        activeNotes: searchStructuredMemories("", 3).map((m) => ({
+          id: m.id,
+          category: m.category,
+          content: m.content,
+        })),
+      });
+      return;
+    }
+
+    const [crmSettled, mailSettled] = await Promise.allSettled([
+      mcp.callTool("briefing_du_jour", {}),
+      mcp.callTool("lister_emails_non_lus", {}),
+    ]);
+
+    let repliedProspects = 0;
+    let dueFollowups = 0;
+    let draftsWaiting = 0;
+    let priorityDossiers = 0;
+    if (crmSettled.status === "fulfilled") {
+      try {
+        const b = JSON.parse(crmSettled.value) as Record<string, unknown[]>;
+        repliedProspects = Array.isArray(b.replied_prospects) ? b.replied_prospects.length : 0;
+        dueFollowups = Array.isArray(b.due_followups) ? b.due_followups.length : 0;
+        draftsWaiting = Array.isArray(b.drafts_waiting_in_thunderbird)
+          ? b.drafts_waiting_in_thunderbird.length
+          : 0;
+        priorityDossiers = Array.isArray(b.priority_or_due_dossiers)
+          ? b.priority_or_due_dossiers.length
+          : 0;
+      } catch {
+        // ignore parse failure on individual source
+      }
+    }
+
+    let unreadEmails = 0;
+    if (mailSettled.status === "fulfilled") {
+      try {
+        const m = JSON.parse(mailSettled.value) as { emails?: unknown[]; total?: number } | unknown[];
+        unreadEmails = Array.isArray(m)
+          ? m.length
+          : typeof m.total === "number"
+            ? m.total
+            : Array.isArray(m.emails)
+              ? m.emails.length
+              : 0;
+      } catch {
+        // ignore parse failure on individual source
+      }
+    }
+
+    const allNotes = searchStructuredMemories("", 100);
+    const activeNotes = allNotes
+      .filter((n) => n.category === "projets" || n.category === "faits" || n.category === "journal")
+      .slice(0, 3)
+      .map((n) => ({ id: n.id, category: n.category, content: n.content }));
+
+    res.json({
+      ok: true,
+      generatedAt,
+      demoMode: false,
+      counts: {
+        repliedProspects,
+        dueFollowups,
+        draftsWaiting,
+        priorityDossiers,
+        unreadEmails,
+        memoriesCount: allNotes.length,
+        mcpConnected: connectedCount,
+        mcpTotal: servers.length,
+      },
+      offlineServers,
+      activeNotes,
+    });
+  });
+
   app.post("/crm/sync-imap", async (req, res) => {
     try {
       const { compte = "thefrenchmiller", days_back = 30 } = (req.body || {}) as {
