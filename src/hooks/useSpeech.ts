@@ -17,6 +17,7 @@ interface UseSpeechReturn {
   isSupported: boolean;
   isSpeaking: boolean;
   speak: (text: string) => void;
+  enqueue: (sentence: string) => void;
   stop: () => void;
   availableVoices: SpeechSynthesisVoice[];
 }
@@ -94,6 +95,8 @@ export function useSpeech(options: UseSpeechOptions = {}): UseSpeechReturn {
   const currentUrlRef = useRef<string | null>(null);
   const playbackTokenRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const queueRef = useRef<string[]>([]);
+  const drainingRef = useRef(false);
 
   const browserSupported =
     typeof window !== "undefined" && "speechSynthesis" in window;
@@ -116,6 +119,8 @@ export function useSpeech(options: UseSpeechOptions = {}): UseSpeechReturn {
 
   const stop = useCallback(() => {
     playbackTokenRef.current += 1;
+    queueRef.current = [];
+    drainingRef.current = false;
     if (abortRef.current) {
       abortRef.current.abort();
       abortRef.current = null;
@@ -292,6 +297,68 @@ export function useSpeech(options: UseSpeechOptions = {}): UseSpeechReturn {
     [engine, speakWithBackendPipelined, speakWithBrowser, stop]
   );
 
+  const drainQueue = useCallback(
+    async (token: number) => {
+      if (drainingRef.current) return;
+      drainingRef.current = true;
+      try {
+        while (queueRef.current.length > 0) {
+          if (playbackTokenRef.current !== token) return;
+          const next = queueRef.current.shift()!;
+          const lang = detectLanguage(next);
+          if (engine === "instant" || lang === "en-US") {
+            await new Promise<void>((resolve) => {
+              if (!browserSupported || playbackTokenRef.current !== token) {
+                resolve();
+                return;
+              }
+              const u = new SpeechSynthesisUtterance(next);
+              u.lang = lang;
+              u.rate = rate;
+              u.pitch = pitch;
+              u.volume = volume;
+              u.onstart = () => {
+                if (playbackTokenRef.current === token) setIsSpeaking(true);
+              };
+              u.onend = () => resolve();
+              u.onerror = () => resolve();
+              utteranceRef.current = u;
+              window.speechSynthesis.speak(u);
+            });
+          } else {
+            const controller = new AbortController();
+            abortRef.current = controller;
+            try {
+              const blob = await speakText(next, controller.signal, neuralVoice);
+              if (playbackTokenRef.current !== token) return;
+              await playAudioBlob(blob, token);
+            } catch (err) {
+              if (playbackTokenRef.current !== token) return;
+              if (err instanceof Error && err.name === "AbortError") return;
+              speakWithBrowser(next);
+            }
+          }
+        }
+      } finally {
+        if (playbackTokenRef.current === token) {
+          drainingRef.current = false;
+          setIsSpeaking(false);
+        }
+      }
+    },
+    [browserSupported, engine, neuralVoice, pitch, playAudioBlob, rate, speakWithBrowser, volume]
+  );
+
+  const enqueue = useCallback(
+    (sentence: string) => {
+      const trimmed = String(sentence || "").replace(/\s+/g, " ").trim();
+      if (!trimmed) return;
+      queueRef.current.push(trimmed);
+      void drainQueue(playbackTokenRef.current);
+    },
+    [drainQueue]
+  );
+
   useEffect(() => {
     return () => {
       stop();
@@ -303,6 +370,7 @@ export function useSpeech(options: UseSpeechOptions = {}): UseSpeechReturn {
     isSupported: true,
     isSpeaking,
     speak,
+    enqueue,
     stop,
     availableVoices,
   };

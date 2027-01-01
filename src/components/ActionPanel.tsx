@@ -26,6 +26,8 @@ interface ActionPanelProps {
   voiceEnabled: boolean;
   voiceEngineLabel: string;
   onToggleVoice: () => void;
+  focusMode: boolean;
+  onToggleFocusMode: () => void;
   lang: UiLang;
 }
 
@@ -43,6 +45,8 @@ export default function ActionPanel({
   voiceEnabled,
   voiceEngineLabel,
   onToggleVoice,
+  focusMode,
+  onToggleFocusMode,
   lang,
 }: ActionPanelProps) {
   const t = UI_TEXT[lang];
@@ -173,6 +177,25 @@ export default function ActionPanel({
             >
               <span className="w-4 h-4 rounded-full bg-white shadow" />
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleFocusMode}
+            className={`mt-2 w-full px-3 py-2 rounded-lg border transition-all flex items-center justify-between gap-2 text-xs ${
+              focusMode
+                ? "border-amber-400/60 bg-amber-500/15 text-alf-text"
+                : "border-alf-border bg-alf-bg/50 text-alf-muted hover:text-alf-text hover:border-alf-muted"
+            }`}
+            title="Mode Focus : coupe les alertes et la voix non critiques (les validations humaines restent visibles)"
+          >
+            <span className="flex items-center gap-2 min-w-0 truncate">
+              <span aria-hidden="true">{focusMode ? "🔕" : "🔔"}</span>
+              <span className="truncate font-medium">
+                {focusMode ? "Mode Focus actif" : "Mode Focus"}
+              </span>
+            </span>
+            <span className="text-[10px] shrink-0">{focusMode ? "ON" : "OFF"}</span>
           </button>
         </div>
       )}

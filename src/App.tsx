@@ -121,6 +121,13 @@ export default function App() {
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [focusMode, setFocusMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("alf_focus_mode") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [uiLang, setUiLang] = useState<UiLang>(() => {
     try {
       const saved = localStorage.getItem("alf_ui_lang");
@@ -223,6 +230,7 @@ export default function App() {
     isSupported: voiceSupported,
     isSpeaking,
     speak,
+    enqueue,
     stop,
     availableVoices,
   } = useSpeech({
@@ -395,12 +403,40 @@ export default function App() {
     message: string,
     variant: "success" | "info" | "warning" = "success"
   ) {
+    // Mode Focus : filtre les alertes non critiques (garde les warnings)
+    if (focusMode && variant !== "warning") return;
     const id = `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setNotifications((prev) => [...prev.slice(-3), { id, title, message, variant }]);
     setTimeout(() => {
       setNotifications((prev) => prev.filter((n) => n.id !== id));
     }, 9000);
   }
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen("alf://quick-voice", () => {
+          stop();
+          setActiveWorkspace("chat");
+          setTimeout(() => {
+            const input = document.querySelector<HTMLTextAreaElement | HTMLInputElement>(
+              'textarea, input[type="text"]'
+            );
+            input?.focus();
+          }, 80);
+        })
+      )
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {
+        // Hors environnement Tauri (navigateur) : ignoré
+      });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [stop]);
 
   function dismissNotification(id: string) {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
@@ -458,6 +494,11 @@ export default function App() {
       let streamedText = "";
       let streamBubbleAdded = false;
       let res: Awaited<ReturnType<typeof sendMessage>> | null = null;
+      let spokenCursor = 0;
+      let streamedVoiceUsed = false;
+
+      // Barge-in : interrompt immédiatement toute lecture TTS en cours
+      stop();
 
       try {
         const apiBase =
@@ -493,6 +534,20 @@ export default function App() {
                 };
                 if (ev.type === "delta" && ev.text) {
                   streamedText += ev.text;
+                  // Voix streaming phrase par phrase (désactivée en Mode Focus)
+                  if (voiceEnabled && !focusMode) {
+                    const pendingSpeech = streamedText.slice(spokenCursor);
+                    const sentenceEnd = pendingSpeech.search(/[.!?]\s/);
+                    if (sentenceEnd !== -1) {
+                      const sentence = pendingSpeech.slice(0, sentenceEnd + 1);
+                      spokenCursor += sentenceEnd + 1;
+                      const clean = cleanForSpeech(sentence);
+                      if (clean.length >= 12) {
+                        streamedVoiceUsed = true;
+                        enqueue(clean);
+                      }
+                    }
+                  }
                   if (!streamBubbleAdded) {
                     streamBubbleAdded = true;
                     setAgentState("speaking");
@@ -636,8 +691,13 @@ export default function App() {
         setAllPendingActions((prev) => [...prev, ...newPending]);
       }
 
-      if (voiceEnabled && res.response) {
-        speak(cleanForSpeech(res.response));
+      if (voiceEnabled && !focusMode && res.response) {
+        if (streamedVoiceUsed) {
+          const tail = cleanForSpeech(streamedText.slice(spokenCursor));
+          if (tail.length > 0) enqueue(tail);
+        } else {
+          speak(cleanForSpeech(res.response));
+        }
       }
 
       if (!voiceEnabled) {
@@ -1551,6 +1611,19 @@ export default function App() {
             onToggleVoice={() => {
               if (voiceEnabled) stop();
               setVoiceEnabled(!voiceEnabled);
+            }}
+            focusMode={focusMode}
+            onToggleFocusMode={() => {
+              setFocusMode((prev) => {
+                const next = !prev;
+                if (next) stop();
+                try {
+                  localStorage.setItem("alf_focus_mode", next ? "1" : "0");
+                } catch {
+                  // ignore
+                }
+                return next;
+              });
             }}
           />
         </div>
