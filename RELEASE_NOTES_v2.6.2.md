@@ -1,5 +1,5 @@
-# Alf v2.6.2 — Détection de silence auto (0,8 s) & version dynamique
+# Alf v2.6.2 — Hands-Free Voice (0.8s VAD) & Dynamic Version
 
-## Améliorations
-- **100 % mains libres sur `Ctrl+Alt+Space`** (`src/hooks/useAudioRecorder.ts` + `src/components/ChatPanel.tsx`) : détection automatique de fin de parole (**0,8 s de silence** via Web Audio `AnalyserNode`, zéro dépendance) → arrêt automatique, transcription et envoi immédiat du message sans clic supplémentaire.
-- **Version dynamique `__APP_VERSION__`** (`vite.config.ts` + `Sidebar.tsx`, `McpBottomBar.tsx`, `FeedbackModal.tsx`) : la version affichée partout provient désormais automatiquement de `package.json` (plus aucune version `2.3.13` codée en dur).
+## Highlights
+- **Hands-free voice capture**: Added local Web Audio silence detection (**0.8s** after speech ends, zero external dependencies) in `useAudioRecorder.ts`. Stopping automatically transcribes and sends the message when triggered via `Ctrl+Alt+Space`.
+- **Dynamic version display**: Replaced hardcoded version strings with Vite `__APP_VERSION__` injected from `package.json` across `Sidebar`, `McpBottomBar`, and `FeedbackModal`.

@@ -1,7 +1,5 @@
-# Alf v2.4.1 — Correctif chargement serveurs MCP core
+# Alf v2.4.1 — Restore Local Runtime Config for Core MCP Servers
 
-## Correctif
-- **CRM / serveurs MCP core (`Outil inconnu : briefing_du_jour`)** : chargement optionnel de `%APPDATA%\Alf\data\runtime.local.json` (ou `ALF_RUNTIME_CONFIG_PATH`) au démarrage de `server/index.ts`, avant `dotenv.config` et `new McpManager()`.
-  - Restaure le chargement des 8 serveurs MCP core (`prospection`, `email`, `dev`, `websearch`, `wordpress`, `analytics`, `instagram`, `google-workspace`) sur les postes locaux sans coder aucun chemin personnel en dur dans le dépôt public ou l'installeur.
-  - Les variables d'environnement déjà définies gardent la priorité.
-- **Tests sécurité** : isolation de `ALF_RUNTIME_CONFIG_PATH` dans `tests/security.test.mjs` (**11/11 PASS**).
+## Fixes
+- **Core MCP servers on installed builds**: Added optional loading of `%APPDATA%\Alf\data\runtime.local.json` (or `ALF_RUNTIME_CONFIG_PATH`) at backend startup before `dotenv` and `McpManager`.
+- Restores local core MCP server paths (including `briefing_du_jour` / CRM) without hardcoding personal paths in the public repository or installer. Existing environment variables always take precedence.

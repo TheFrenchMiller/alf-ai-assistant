@@ -1,5 +1,5 @@
-# Alf v2.6.1 — Envoi vocal automatique sur `Ctrl+Alt+Space`
+# Alf v2.6.1 — Auto-Send After Global Voice Shortcut
 
-## Amélioration
-- **Flux mains libres `Ctrl+Alt+Space`** (`src/components/ChatPanel.tsx`) : lorsque la dictée est démarrée via `Ctrl+Alt+Space`, l'arrêt de l'enregistrement (`Ctrl+Alt+Space` ou `⏹`) transcrit puis **envoie automatiquement** le message.
-- Un clic manuel sur le bouton `🎤` conserve le comportement habituel (pré-remplissage éditable avant envoi).
+## Highlights
+- **Auto-send for `Ctrl+Alt+Space` dictation**: Stopping a shortcut-initiated recording now transcribes and sends the message automatically.
+- Manual clicks on the microphone button keep the editable preview before sending.

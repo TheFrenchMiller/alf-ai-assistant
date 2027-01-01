@@ -1,14 +1,14 @@
-# Alf v2.4.0 — Double couche persona locale & socle public neutre
+# Alf v2.4.0 — Local Persona Layer, Neutral Public Prompts & Security Fixes
 
-## Nouveautés
-- **Double couche de personnalité locale privée** : `server/prompts/index.ts` charge désormais optionnellement `%APPDATA%\Alf\data\persona.local.md` (ou `ALF_LOCAL_PERSONA_PATH`) juste après `security.md`. Ce fichier reste strictement local et hors Git (`*.local.md`, `persona.local.md` ajoutés au `.gitignore`).
-- **Socle de prompts public neutre** : retrait des références personnelles/agence/média spécifiques des prompts embarqués (`core.md`, `security.md`, `dev.md`, `dossiers.md`, `prospection.md`, `reporting.md`).
-- **Mode rédactionnel générique** : remplacement de l'ancien module privé par `server/prompts/editorial.md`, générique et réutilisable par tout utilisateur.
+## Highlights
+- **Dual-layer private persona**: `server/prompts/index.ts` optionally loads `%APPDATA%\Alf\data\persona.local.md` (or `ALF_LOCAL_PERSONA_PATH`) right after `security.md`. Local persona files stay strictly outside Git (`*.local.md`).
+- **Neutral public prompts**: Removed personal/agency/media-specific references from bundled prompts and replaced the private editorial module with a generic `server/prompts/editorial.md`.
+- **Mode ID cleanup**: Renamed the internal editorial mode key to `editorial`.
 
-## Sécurité & qualité
-- **S-01** : fichiers de mémoire et d'historique de conversation retirés de l'index Git (`SAUVEGARDE_CONVERSATION_*.md` ignoré).
-- **S-02** : suppression des chemins locaux codés en dur dans `src/hooks/useBackend.ts` (`VITE_*` optionnels) et `server/social-planner.ts` (`ALF_SOCIAL_CLIENTS_ROOT` requis).
-- **S-03** : validation regex stricte des paramètres Sanity (`project_id`, `dataset`, `doc_type`) dans `server/site-connectors.ts`.
-- **S-05** : ajout de timeouts `AbortSignal.timeout(10000)` sur les appels `fetch` externes et locaux.
-- **S-06** : suppression du composant inutilisé `src/components/UpdateBanner.tsx`.
-- **Suite sécurité isolée** : correction de `tests/security.test.mjs` (`ALF_MCP_CONFIG_PATH`, `ALF_PLUGINS_DIR`, `ALF_USER_MCP_PATH`, `ALF_LOCAL_PERSONA_PATH`) — **11/11 PASS**.
+## Security
+- Removed tracked personal memory/history files from Git index and ignored `SAUVEGARDE_CONVERSATION_*.md`.
+- Removed hardcoded local paths from `src/hooks/useBackend.ts` and `server/social-planner.ts`.
+- Added strict regex validation for Sanity connector parameters (`project_id`, `dataset`, `doc_type`).
+- Added `AbortSignal.timeout(10000)` to external/local `fetch` calls.
+- Removed unused `src/components/UpdateBanner.tsx`.
+- Isolated `tests/security.test.mjs` environment variables (**11/11** passing).

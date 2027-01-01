@@ -1,8 +1,10 @@
-# Alf v2.6.3 — Lazy MCP à la demande, boutons ON/OFF réparés & vitesse
+# Alf v2.6.3 — Lazy MCP, Fixed Toggles & Performance
 
-## Correctifs & performances
-- **Lazy MCP à la demande (`server/mcp-manager.ts`, `server/orchestrator.ts`)** : seuls les serveurs essentiels (`email`, `prospection`) démarrent au lancement ; les autres restent en **veille (`standby`, 0 RAM / 0 CPU)** et se réveillent automatiquement selon le mode et les mots-clés du message, puis se rendorment après **15 min d'inactivité**.
-- **Boutons ON/OFF MCP réparés (`ActionPanel.tsx`, `App.tsx`)** : mise à jour immédiate de l'état dans l'interface, indicateur visuel **ON / veille / OFF**, état d'attente pendant la bascule, et alerte en cas d'erreur. Un serveur passé sur `OFF` ne se rallume jamais automatiquement.
-- **Routage modèle plus réactif (`orchestrator.ts`)** : `FAST_MODEL` conservé pour les requêtes courtes simples (`< 450` car., `<= 12` outils, hors tâches lourdes).
-- **Voix streaming sans blancs (`useSpeech.ts`)** : pré-chargement parallèle de la phrase `N+1` pendant la lecture de la phrase `N`.
-- **`127.0.0.1` par défaut** (`ActionPanel.tsx`, `MorningBriefingCard.tsx`) : évite la latence de résolution IPv6 `localhost` sous Windows.
+## Highlights
+- **On-demand (Lazy) MCP loading**: Only essential servers (`email`, `prospection`) start at launch. All other MCP servers stay in standby (`0 RAM / 0 CPU`), wake automatically when needed by the active mode/prompt, and return to standby after **15 minutes of inactivity**.
+- **Fixed MCP ON/OFF toggles**: The right-hand Action Panel now updates immediately from the server response, distinguishes **ON / standby / OFF**, disables the button while toggling, and surfaces errors. Manually disabled (`OFF`) servers never auto-wake.
+- **Faster routing & speech**: Expanded `FAST_MODEL` routing for short, non-heavy turns; added parallel `N+1` sentence prefetching in the streaming TTS queue; switched default local API calls to `127.0.0.1` to avoid Windows IPv6 fallback latency.
+
+## Verification
+- `tsc && vite build` passing
+- `npm run test:security` passing (**11/11**)

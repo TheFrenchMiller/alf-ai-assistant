@@ -1,11 +1,7 @@
-# Alf v2.6.0 — Jarvis Phase 3 (Journal d'audit, Planificateur local, Tray & Micro auto)
+# Alf v2.6.0 — Audit Log, Local Scheduler, System Tray & Auto-Mic
 
-## Nouveautés
-- **Journal d'audit unifié (`server/audit-log.ts`)** : base SQLite locale (`%APPDATA%\Alf\data\audit.db`, sans dépendance) traçant les actions exécutées, refusées et en erreur (`POST /execute-action`, `POST /reject-action`), avec masquage automatique `[REDACTED]` des secrets/tokens. Routes `GET /audit` & `DELETE /audit`.
-- **Planificateur local (`server/scheduler.ts`)** : état persisté dans `%APPDATA%\Alf\data\schedules.json`, routines de maintenance non destructives par défaut (`mcp-health` toutes les 30 min, `memory-purge` toutes les 6 h). Routes `GET /scheduler/jobs`, `POST /scheduler/toggle`, `POST /scheduler/run-now`.
-- **Icône dans la zone de notification (tray)** : menu **Ouvrir Alf** / **Quitter** ; fermer la fenêtre (`X`) cache Alf en arrière-plan afin que **`Ctrl+Alt+Space`** reste disponible en permanence.
-- **Démarrage micro auto sur `Ctrl+Alt+Space`** : ramène Alf au premier plan (`always_on_top` toggle), coupe la voix en cours et démarre/arrête l'enregistrement micro automatiquement.
-
-## Vérifications
-- `tsc && vite build` : OK.
-- `npm run test:security` : **11/11 PASS**.
+## Highlights
+- **Unified SQLite Audit Log** (`server/audit-log.ts`): Tracks executed, rejected, and failed Human-in-the-Loop actions locally in `%APPDATA%\Alf\data\audit.db` with automatic secret/token redaction (`[REDACTED]`). Added `GET /audit` and `DELETE /audit`.
+- **Local Maintenance Scheduler** (`server/scheduler.ts`): Zero-dependency background routines (`mcp-health` every 30 min, `memory-purge` every 6 h), persisted in `%APPDATA%\Alf\data\schedules.json`. Added `GET /scheduler/jobs`, `POST /scheduler/toggle`, and `POST /scheduler/run-now`.
+- **Windows System Tray**: Closing the window (`X`) hides Alf to the tray so `Ctrl+Alt+Space` stays available at all times. Tray menu provides **Open Alf** and **Quit**.
+- **Auto-mic on `Ctrl+Alt+Space`**: Restores Alf to the foreground, interrupts ongoing speech, and starts/stops recording automatically.
