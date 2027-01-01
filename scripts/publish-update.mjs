@@ -13,8 +13,7 @@ const TAURI_CONF = JSON.parse(fs.readFileSync(path.join(ROOT, "src-tauri", "taur
 const VERSION = TAURI_CONF.version;
 const NSIS_DIR = path.join(ROOT, "src-tauri", "target", "release", "bundle", "nsis");
 const ENV_PATH =
-  process.env.TFM_ENV_PATH?.trim() ||
-  "D:\\Documents\\2026 - Web\\2026.09_DEV_GEMINI\\mcp-servers\\.env";
+  process.env.TFM_ENV_PATH?.trim() || path.join(ROOT, ".env");
 
 const BUCKET = "alf-releases";
 const PUBLIC_BASE = "https://pub-628528c6315b4a0c8f80c07b99393618.r2.dev";
