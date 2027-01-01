@@ -70,6 +70,14 @@ import {
   searchStructuredMemories,
   type MemoryCategory,
 } from "./memory.js";
+import { purgeExpiredMemories } from "./memory-db.js";
+import {
+  clearAuditEvents,
+  listAuditEvents,
+  recordAuditEvent,
+  type AuditSource,
+} from "./audit-log.js";
+import { LocalScheduler } from "./scheduler.js";
 import {
   deleteCustomPersona,
   getModesWithCustomPersonas,
@@ -2415,14 +2423,37 @@ async function main() {
         conversationId
       );
       if (result.error) {
+        recordAuditEvent({
+          source: "hitl",
+          actionType: "error",
+          toolName,
+          summary: `Échec exécution '${toolName}' : ${result.error}`,
+          status: "error",
+          details: { pendingId, conversationId, args: args || {} },
+        });
         res.status(500).json({ error: result.error });
         return;
       }
+      recordAuditEvent({
+        source: "hitl",
+        actionType: "executed",
+        toolName,
+        summary: `Action '${toolName}' validée et exécutée.`,
+        status: "ok",
+        details: { pendingId, conversationId, alreadyExecuted: Boolean(result.alreadyExecuted) },
+      });
       res.json({
         result: result.result,
         alreadyExecuted: Boolean(result.alreadyExecuted),
       });
     } catch (error) {
+      recordAuditEvent({
+        source: "hitl",
+        actionType: "error",
+        toolName,
+        summary: `Exception '${toolName}' : ${error instanceof Error ? error.message : String(error)}`,
+        status: "error",
+      });
       res.status(500).json({
         error: error instanceof Error ? error.message : String(error),
       });
@@ -2450,12 +2481,100 @@ async function main() {
         conversationId,
         reason
       );
+      recordAuditEvent({
+        source: "hitl",
+        actionType: "rejected",
+        summary: `Action en attente refusée (${pendingId}).`,
+        status: "rejected",
+        details: { pendingId, conversationId, reason: reason || null },
+      });
       res.json(result);
     } catch (error) {
       res.status(500).json({
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  });
+
+  // --- Journal d'audit unifié (4B) ---
+  app.get("/audit", (req, res) => {
+    try {
+      const limit = Number(req.query.limit || 50);
+      const rawSource = String(req.query.source || "").toLowerCase();
+      const source: AuditSource | undefined =
+        rawSource === "hitl" || rawSource === "scheduler" || rawSource === "system"
+          ? rawSource
+          : undefined;
+      const events = listAuditEvents({
+        limit: Number.isFinite(limit) ? limit : 50,
+        source,
+      });
+      res.json({ ok: true, count: events.length, events });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : "Erreur lecture journal d'audit",
+      });
+    }
+  });
+
+  app.delete("/audit", (_req, res) => {
+    try {
+      const deleted = clearAuditEvents();
+      res.json({ ok: true, deleted });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : "Erreur purge journal d'audit",
+      });
+    }
+  });
+
+  // --- Planificateur local (routines lecture seule / maintenance) ---
+  const scheduler = new LocalScheduler({
+    "mcp-health": () => {
+      const servers = mcp.getStatus();
+      const online = servers.filter((s) => s.connected).length;
+      const offline = servers.filter((s) => !s.connected).map((s) => s.id);
+      return offline.length > 0
+        ? `MCP : ${online}/${servers.length} en ligne (hors ligne : ${offline.join(", ")})`
+        : `MCP : ${online}/${servers.length} en ligne`;
+    },
+    "memory-purge": () => {
+      const purged = purgeExpiredMemories();
+      return `Mémoire : ${purged} souvenir(s) expiré(s) purgé(s)`;
+    },
+  });
+  scheduler.start();
+
+  app.get("/scheduler/jobs", (_req, res) => {
+    res.json({ ok: true, jobs: scheduler.listJobs() });
+  });
+
+  app.post("/scheduler/toggle", (req, res) => {
+    const { id, enabled } = (req.body || {}) as { id?: string; enabled?: boolean };
+    if (!id || typeof enabled !== "boolean") {
+      res.status(400).json({ error: "Paramètres id / enabled invalides" });
+      return;
+    }
+    const job = scheduler.toggleJob(id, enabled);
+    if (!job) {
+      res.status(404).json({ error: `Routine inconnue : ${id}` });
+      return;
+    }
+    res.json({ ok: true, job });
+  });
+
+  app.post("/scheduler/run-now", async (req, res) => {
+    const { id } = (req.body || {}) as { id?: string };
+    if (!id || typeof id !== "string") {
+      res.status(400).json({ error: "Paramètre id invalide" });
+      return;
+    }
+    const job = await scheduler.runJobNow(id);
+    if (!job) {
+      res.status(404).json({ error: `Routine inconnue : ${id}` });
+      return;
+    }
+    res.json({ ok: true, job });
   });
 
   // --- POST /speak : synthèse vocale via Pocket TTS ---
