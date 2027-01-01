@@ -684,6 +684,14 @@ export default function App() {
                 "success"
               );
             }
+          } else if (act.toolName === "gerer_mcp") {
+            void getStatus()
+              .then((st) => {
+                if (Array.isArray(st.servers)) {
+                  setServerStatus(st.servers);
+                }
+              })
+              .catch(() => {});
           }
         }
       }

@@ -85,12 +85,15 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
         setDuration((d) => d + 1);
       }, 1000);
 
-      // Détection de silence optionnelle (VAD local Web Audio, zéro dépendance)
+      // Détection de silence optionnelle (VAD local Web Audio adaptatif, zéro dépendance)
       if (startOpts?.onSilence) {
         const silenceMs = startOpts.silenceMs ?? 800;
         try {
           const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
           const audioCtx = new AudioCtx();
+          if (audioCtx.state === "suspended") {
+            await audioCtx.resume().catch(() => {});
+          }
           const source = audioCtx.createMediaStreamSource(stream);
           const analyser = audioCtx.createAnalyser();
           analyser.fftSize = 1024;
@@ -98,8 +101,12 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
           audioCtxRef.current = audioCtx;
 
           const samples = new Uint8Array(analyser.fftSize);
+          const startedAt = Date.now();
+          let noiseFloorSum = 0;
+          let noiseFloorCount = 0;
+          let noiseFloor = 0.01;
           let speechDetected = false;
-          let lastSpeechAt = Date.now();
+          let lastSpeechAt = startedAt;
           let fired = false;
 
           vadTimerRef.current = window.setInterval(() => {
@@ -112,15 +119,30 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
             }
             const rms = Math.sqrt(sumSq / samples.length);
             const now = Date.now();
-            if (rms > 0.015) {
+
+            // Calibration du bruit de fond pendant les 300 premières ms
+            if (now - startedAt < 300) {
+              noiseFloorSum += rms;
+              noiseFloorCount += 1;
+              noiseFloor = noiseFloorSum / noiseFloorCount;
+              return;
+            }
+
+            const threshold = Math.max(0.028, noiseFloor * 2.5);
+            if (rms > threshold) {
               speechDetected = true;
               lastSpeechAt = now;
             } else if (speechDetected && now - lastSpeechAt >= silenceMs) {
               fired = true;
               cleanupVad();
               startOpts.onSilence?.();
+            } else if (!speechDetected && now - startedAt >= 15000) {
+              // Sécurité anti-micro bloqué si aucune parole détectée après 15 s
+              fired = true;
+              cleanupVad();
+              startOpts.onSilence?.();
             }
-          }, 100);
+          }, 80);
         } catch {
           // Si Web Audio indisponible, l'arrêt manuel reste fonctionnel
         }
