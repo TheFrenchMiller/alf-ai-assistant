@@ -2,6 +2,7 @@ import { IconBuilding, IconChat, IconClose, IconCpu, IconEdit, IconMegaphone, Ic
 import { useEffect, useState } from "react";
 import type { Domain } from "../types";
 import type { AlfModuleId, PublicProfile, ToolDefinition } from "../api";
+import FeedbackModal from "./FeedbackModal";
 import {
   DOMAIN_LABELS_I18N,
   DOMAIN_SUMMARIES_I18N,
@@ -100,6 +101,7 @@ export default function Sidebar({
   const [newPersonaDesc, setNewPersonaDesc] = useState("");
   const [newPersonaPrompt, setNewPersonaPrompt] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [conversations, setConversations] = useState<
     Array<{ id: string; title: string; mode: string; messageCount: number; updatedAt: number }>
   >([]);
@@ -215,7 +217,7 @@ export default function Sidebar({
       <div className="px-4 py-3.5 border-b border-alf-border space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-lg font-bold tracking-tight text-alf-text leading-none">
-            Alf 2.3.2
+            Alf 2.3.13
           </h1>
           {/* Switch rapide FR / EN */}
           <div
@@ -688,6 +690,15 @@ export default function Sidebar({
 
         <button
           type="button"
+          onClick={() => setFeedbackOpen(true)}
+          className="w-full text-[11px] px-2.5 py-1.5 rounded border border-alf-border/70 text-alf-muted hover:text-alf-text hover:border-alf-accent transition-colors flex items-center justify-center gap-1.5"
+        >
+          <span>💬</span>
+          <span className="truncate">{lang === "fr" ? "Retour / Signaler un bug" : "Feedback / Report bug"}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={onToggleDemo}
           className={`w-full text-[11px] px-2.5 py-1.5 rounded border transition-all flex items-center justify-center gap-1.5 ${
             isDemoMode
@@ -704,6 +715,7 @@ export default function Sidebar({
           </span>
         </button>
       </div>
+      {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
     </div>
   );
 }

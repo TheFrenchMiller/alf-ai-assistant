@@ -134,6 +134,73 @@ interface ConversationSession {
   pendingTurn: PendingTurnState | null;
 }
 
+const FAST_MODEL = process.env.ALF_FAST_MODEL?.trim() || "gemini-3.5-flash-lite";
+const PRO_MODEL = process.env.ALF_PRO_MODEL?.trim() || "gemini-3.8-flash";
+
+const SERVER_KEYWORD_MAP: Array<{ serverId: string; keywords: RegExp }> = [
+  { serverId: "email", keywords: /\b(e-?mails?|mails?|imap|smtp|thunderbird|inbox|non[\s-]?lus?|brouillons?|messages?|bo[iî]te)\b/i },
+  { serverId: "instagram", keywords: /\b(instagram|insta|ig|reels?|carrousels?|carousel|stories|story|hashtags?|followers?|abonn[eé]s?)\b/i },
+  { serverId: "pack-instagram-agent", keywords: /\b(instagram|insta|ig|reels?|carrousels?|carousel|stories|story|hook|accroche|l[eé]gende|caption|swipe|voice\.md|slop|humanis)\b/i },
+  { serverId: "pack-tfm-studio", keywords: /\b(studio|french\s*studio|tfm|carrousel|carousel|story|stories|reel|slide|charte|logo|biblioth[eè]que|assets?|brand|brief|davinci|colab|programme|meta|r2|backup|conversation|dashboard)\b/i },
+  { serverId: "pack-social-planner", keywords: /\b(planning|calendrier|publication|posts?|r[eé]seaux?\s*sociaux|social|linkedin|tiktok|facebook|instagram|stats|csv|plan\.json)\b/i },
+  { serverId: "analytics", keywords: /\b(stats?|statistiques?|analytics?|audiences?|vues?|port[eé]e|reach|engagement|kpi|rapport|bilan|reporting)\b/i },
+  { serverId: "pack-agence", keywords: /\b(agence|clients?|facture|devis|mission|brief|dossier|onboarding|reporting|suivi)\b/i },
+  { serverId: "pack-media-rp", keywords: /\b(rp|presse|m[eé]dia|journaliste|communiqu[eé]|epk|chronique|interview|live\s*report|festival|concert|album|warm-?tv|promo|relance\s*presse)\b/i },
+  { serverId: "prospection", keywords: /\b(prospect|prospection|crm|leads?|pipeline|entreprises?|contacts?|siret|audit|cold|relance)\b/i },
+  { serverId: "pack-prospection-tpe", keywords: /\b(prospect|prospection|tpe|crm|leads?|audit|site\s*web|pitch|relance|obsidian)\b/i },
+  { serverId: "pack-association", keywords: /\b(association|asso|adh[eé]rents?|b[eé]n[eé]voles?|cotisation|ag|assembl[eé]e|subvention)\b/i },
+  { serverId: "wordpress", keywords: /\b(wordpress|wp|article|blog|seo|pages?|site\s*web|wp-json)\b/i },
+  { serverId: "google-workspace", keywords: /\b(google|drive|docs?|sheets?|slides?|calendar|agenda|rdv|rendez-?vous|gmail)\b/i },
+  { serverId: "colab-offload", keywords: /\b(colab|gpu|notebook|vram|whisper|transcription|rendu\s*lourd|cuda|offload)\b/i },
+  { serverId: "mcp-eval-pro", keywords: /\b(eval|benchmark|promptfoo|test\s*mcp|qualit[eé])\b/i },
+  { serverId: "dev", keywords: /\b(code|fichier|dossier|lire|modifier|[eé]crire|script|terminal|git|bug|erreur|build|npm|node|python|rust|tauri)\b/i },
+  { serverId: "websearch", keywords: /\b(recherche|cherche|web|internet|actualit[eé]|veille|url|lien|http|https|source|trouve)\b/i },
+];
+
+const MODE_DEFAULT_SERVERS: Record<string, string[]> = {
+  prospection: ["prospection", "pack-prospection-tpe", "websearch", "email"],
+  warmtv: ["pack-media-rp", "email", "wordpress", "websearch"],
+  reporting: ["analytics", "pack-agence", "pack-social-planner", "pack-tfm-studio"],
+  dossiers: ["pack-agence", "google-workspace", "email", "dev"],
+  dev: ["dev", "websearch", "mcp-eval-pro"],
+};
+
+function selectRelevantTools(
+  allTools: ToolDefinition[],
+  mode: string,
+  prompt: string
+): ToolDefinition[] {
+  const matchedServers = new Set<string>(MODE_DEFAULT_SERVERS[mode] || []);
+
+  for (const rule of SERVER_KEYWORD_MAP) {
+    if (rule.keywords.test(prompt)) {
+      matchedServers.add(rule.serverId);
+    }
+  }
+
+  const lowPrompt = prompt.toLowerCase();
+  for (const t of allTools) {
+    if (t.name && lowPrompt.includes(t.name.toLowerCase())) {
+      matchedServers.add(t.serverId);
+    }
+  }
+
+  if (matchedServers.size === 0) {
+    return [MEMORY_TOOL_DEFINITION];
+  }
+
+  const filtered = allTools.filter((t) => matchedServers.has(t.serverId));
+  filtered.push(MEMORY_TOOL_DEFINITION);
+  return filtered;
+}
+
+function selectModelForTurn(prompt: string, toolCount: number): string {
+  if (toolCount <= 2 && prompt.length < 600) {
+    return FAST_MODEL;
+  }
+  return PRO_MODEL;
+}
+
 export class Orchestrator {
   private ai: GoogleGenAI;
   private mcp: McpManager;
@@ -147,19 +214,19 @@ export class Orchestrator {
     this.mcp = mcp;
   }
 
-  private buildGeminiTools(): {
+  private buildGeminiTools(tools?: ToolDefinition[]): {
     functionDeclarations: Array<{
       name: string;
       description: string;
       parameters: Record<string, unknown>;
     }>;
   } {
-    const tools: ToolDefinition[] = [
+    const list: ToolDefinition[] = tools ?? [
       ...this.mcp.getAllTools(),
       MEMORY_TOOL_DEFINITION,
     ];
     return {
-      functionDeclarations: tools.map((tool) => ({
+      functionDeclarations: list.map((tool) => ({
         name: tool.name,
         description: tool.description,
         parameters: {
@@ -173,7 +240,8 @@ export class Orchestrator {
 
   private getOrCreateSession(
     conversationId: string,
-    mode: AlfMode = "general"
+    mode: AlfMode = "general",
+    modelName: string = PRO_MODEL
   ): ConversationSession {
     const existing = this.sessions.get(conversationId);
     if (existing && existing.mode === mode) {
@@ -188,9 +256,8 @@ export class Orchestrator {
       : baseInstruction;
 
     const chat = this.ai.chats.create({
-      model: "gemini-3.8-flash",
+      model: modelName,
       config: {
-        tools: [this.buildGeminiTools()],
         systemInstruction: instruction,
       },
     });
@@ -260,13 +327,51 @@ export class Orchestrator {
   async chat(
     prompt: string,
     conversationId?: string,
-    mode: AlfMode = "general"
+    mode: AlfMode = "general",
+    onTextChunk?: (chunk: string) => void
   ): Promise<ChatResponse> {
     const cid = conversationId || randomUUID();
-    const session = this.getOrCreateSession(cid, mode);
+    const allTools = this.mcp.getAllTools();
+    const selectedTools = selectRelevantTools(allTools, mode, prompt);
+    const targetModel = selectModelForTurn(prompt, selectedTools.length);
+    const session = this.getOrCreateSession(cid, mode, targetModel);
     const actions: Action[] = [];
     const pendingActions: PendingAction[] = [];
     const externalSourcesSeen: string[] = [];
+
+    console.log(
+      `[Orchestrator] Route -> model=${targetModel} | tools=${selectedTools.length}/${allTools.length + 1} | mode=${mode} | stream=${Boolean(onTextChunk)}`
+    );
+
+    const runGeminiTurn = async (
+      payload: Parameters<typeof session.chat.sendMessage>[0]
+    ): Promise<{ text: string; functionCalls: Array<{ id?: string; name?: string; args?: Record<string, unknown> }> }> => {
+      if (!onTextChunk) {
+        const res = await withRetry("Chat", () => session.chat.sendMessage(payload));
+        return {
+          text: res.text || "",
+          functionCalls: (res.functionCalls || []) as Array<{ id?: string; name?: string; args?: Record<string, unknown> }>,
+        };
+      }
+      const stream = await withRetry("ChatStream", () =>
+        session.chat.sendMessageStream(payload)
+      );
+      let fullText = "";
+      const collectedCalls: Array<{ id?: string; name?: string; args?: Record<string, unknown> }> = [];
+      for await (const chunk of stream) {
+        const delta = chunk.text || "";
+        if (delta) {
+          fullText += delta;
+          onTextChunk(delta);
+        }
+        if (chunk.functionCalls && chunk.functionCalls.length > 0) {
+          collectedCalls.push(
+            ...(chunk.functionCalls as Array<{ id?: string; name?: string; args?: Record<string, unknown> }>)
+          );
+        }
+      }
+      return { text: fullText, functionCalls: collectedCalls };
+    };
 
     try {
       // Si un tour précédent avait laissé des actions en attente non résolues,
@@ -275,9 +380,12 @@ export class Orchestrator {
         await this.flushPendingTurnToChat(session);
       }
 
-      let response = await withRetry("Chat", () =>
-        session.chat.sendMessage({ message: prompt })
-      );
+      let response = await runGeminiTurn({
+        message: prompt,
+        config: {
+          tools: [this.buildGeminiTools(selectedTools)],
+        },
+      });
 
       const MAX_TOOL_TURNS = 20;
       let safetyCounter = 0;
@@ -404,11 +512,9 @@ export class Orchestrator {
         }
 
         // Sinon, tous les appels du tour ont une réponse : on continue la boucle.
-        response = await withRetry("ChatToolLoop", () =>
-          session.chat.sendMessage({
-            message: turnResponses,
-          })
-        );
+        response = await runGeminiTurn({
+          message: turnResponses,
+        });
       }
 
       // Si la limite d'appels d'outils a été atteinte alors que le modèle voulait encore appeler un outil,
@@ -431,18 +537,16 @@ export class Orchestrator {
             },
           }));
 
-        response = await withRetry("ChatFinalSynthesis", () =>
-          session.chat.sendMessage({
-            message: finalClosureResponses,
-            config: {
-              toolConfig: {
-                functionCallingConfig: {
-                  mode: FunctionCallingConfigMode.NONE,
-                },
+        response = await runGeminiTurn({
+          message: finalClosureResponses,
+          config: {
+            toolConfig: {
+              functionCallingConfig: {
+                mode: FunctionCallingConfigMode.NONE,
               },
             },
-          })
-        );
+          },
+        });
       }
 
       const fallbackPendingText =

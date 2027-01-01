@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Action, PendingAction } from "../types";
 import { UI_TEXT, type UiLang } from "../i18n";
 import {
@@ -45,12 +46,56 @@ export default function ActionPanel({
   lang,
 }: ActionPanelProps) {
   const t = UI_TEXT[lang];
+  const [studioLaunching, setStudioLaunching] = useState(false);
+  const [studioStatusMsg, setStudioStatusMsg] = useState<string | null>(null);
   const [mcpOpen, setMcpOpen] = useState(true);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     core: true,
     pro: true,
     extensions: true,
   });
+  const activeCount = serverStatus.filter(
+    (s) => s.connected && !(s as { disabled?: boolean }).disabled
+  ).length;
+
+  const handleOpenFrenchStudio = async () => {
+    if (studioLaunching) return;
+    setStudioLaunching(true);
+    setStudioStatusMsg(null);
+    const apiBase =
+      (import.meta.env.VITE_API_BASE as string | undefined) || "http://localhost:3001";
+    const studioUrl = "http://127.0.0.1:3000/";
+    try {
+      const res = await fetch(`${apiBase}/execute-action`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ toolName: "tfm_studio_social_app_start", args: {} }),
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      // Laisse un court instant au serveur local pour écouter sur le port 3000
+      for (let i = 0; i < 12; i++) {
+        try {
+          await fetch(studioUrl, { mode: "no-cors" });
+          break;
+        } catch {
+          await new Promise((r) => setTimeout(r, 250));
+        }
+      }
+      try {
+        await openUrl(studioUrl);
+      } catch {
+        window.open(studioUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch (err) {
+      setStudioStatusMsg(
+        err instanceof Error ? `Erreur : ${err.message}` : "Impossible de démarrer Studio Social"
+      );
+    } finally {
+      setStudioLaunching(false);
+    }
+  };
 
   // Évite d'afficher en doublon dans la liste "actions" les exécutions déjà représentées par leur carte pending
   const linkedTimestamps = new Set(
@@ -86,7 +131,6 @@ export default function ActionPanel({
     prevTotalRef.current = total;
   }, [total, expanded, onToggleExpanded]);
 
-  const connectedCount = serverStatus.filter((s) => s.connected).length;
 
   return (
     <div className="flex flex-col h-full border-l bg-alf-panel border-alf-border">
@@ -130,6 +174,34 @@ export default function ActionPanel({
               <span className="w-4 h-4 rounded-full bg-white shadow" />
             </span>
           </button>
+        </div>
+      )}
+
+      {/* Raccourci privé Studio Social (affiché uniquement si pack-tfm-studio est installé) */}
+      {serverStatus.some((s) => s.id === "pack-tfm-studio") && (
+        <div className="px-3.5 py-2.5 border-b border-alf-border">
+          <button
+            type="button"
+            onClick={() => void handleOpenFrenchStudio()}
+            disabled={studioLaunching}
+            className="w-full px-3 py-2 rounded-lg border border-alf-accent/50 bg-alf-bg/60 hover:bg-alf-accent/15 disabled:opacity-60 text-alf-text flex items-center justify-between gap-2 text-xs font-semibold transition-colors"
+            title="Démarrer et ouvrir Le French Studio (carrousels, Stories, vidéo, bibliothèque & polices)"
+          >
+            <span className="flex items-center gap-2 min-w-0 truncate">
+              <span aria-hidden="true">🎬</span>
+              <span className="truncate">
+                {studioLaunching ? "Démarrage…" : "Le French Studio"}
+              </span>
+            </span>
+            <span className="text-[10px] text-alf-muted shrink-0">
+              {studioLaunching ? "…" : "Lancer ↗"}
+            </span>
+          </button>
+          {studioStatusMsg && (
+            <div className="mt-1.5 text-[10px] text-red-400 truncate">
+              {studioStatusMsg}
+            </div>
+          )}
         </div>
       )}
 
@@ -228,7 +300,7 @@ export default function ActionPanel({
         )}
       </div>
 
-      {/* Section 2 (ANCRÉE EN BAS) : Serveurs MCP */}
+      {/* Section 2 : Serveurs MCP (liste verticale lisible + ON/OFF) */}
       <div className="border-t border-alf-border">
         <button
           type="button"
@@ -241,14 +313,14 @@ export default function ActionPanel({
               {t.mcpServers}
             </span>
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-alf-bg border border-alf-border text-alf-muted font-mono">
-              {connectedCount}/{serverStatus.length}
+              {activeCount}/{serverStatus.length}
             </span>
           </div>
           <span className="text-[11px] text-alf-muted">{mcpOpen ? "▾" : "▸"}</span>
         </button>
 
         {mcpOpen && (
-          <div className="px-3.5 pb-3 space-y-2 max-h-56 overflow-y-auto">
+          <div className="px-3.5 pb-3 space-y-2 max-h-[42vh] overflow-y-auto">
             {serverStatus.length === 0 ? (
               <div className="text-[11px] text-alf-muted italic">
                 {t.mcpAutonomous}
@@ -256,8 +328,26 @@ export default function ActionPanel({
             ) : (
               (() => {
                 const classify = (s: { id: string; group?: string }) => {
-                  if (s.group === "pro" || s.id.startsWith("pack-agence") || s.id.startsWith("pack-media") || s.id.startsWith("pack-prospection") || s.id === "mcp-eval-pro") return "pro";
-                  if (s.group === "community" || s.group === "extension" || s.id === "pack-association") return "extensions";
+                  if (
+                    s.group === "pro" ||
+                    s.id.startsWith("pack-agence") ||
+                    s.id.startsWith("pack-media") ||
+                    s.id.startsWith("pack-prospection") ||
+                    s.id.startsWith("pack-social") ||
+                    s.id.startsWith("pack-tfm") ||
+                    s.id === "mcp-eval-pro"
+                  ) {
+                    return "pro";
+                  }
+                  if (
+                    s.group === "community" ||
+                    s.group === "extension" ||
+                    s.id === "pack-association" ||
+                    s.id === "pack-instagram-agent" ||
+                    s.id === "colab-offload"
+                  ) {
+                    return "extensions";
+                  }
                   return "core";
                 };
                 const groups: Array<{ key: "core" | "pro" | "extensions"; label: string }> = [
@@ -284,23 +374,58 @@ export default function ActionPanel({
                         <span className="font-mono">{items.length}</span>
                       </button>
                       {isOpen &&
-                        items.map((s) => (
-                          <div
-                            key={s.id}
-                            className="flex items-center gap-2 pl-2 text-xs text-alf-muted"
-                          >
-                            <span
-                              className="inline-block w-2 h-2 rounded-full shrink-0"
-                              style={{
-                                background: s.connected ? "#4dffb8" : "#ff4d6d",
-                              }}
-                            />
-                            <span className="capitalize truncate">{s.id}</span>
-                            <span className="ml-auto text-[11px] opacity-60 font-mono">
-                              {s.toolCount}
-                            </span>
-                          </div>
-                        ))}
+                        items.map((s) => {
+                          const isDisabled = Boolean((s as { disabled?: boolean }).disabled);
+                          const isOn = s.connected && !isDisabled;
+                          return (
+                            <div
+                              key={s.id}
+                              className="flex items-center gap-2 pl-2 text-xs text-alf-muted"
+                            >
+                              <span
+                                className="inline-block w-2 h-2 rounded-full shrink-0"
+                                style={{
+                                  background: isOn ? "#4dffb8" : isDisabled ? "#64748b" : "#ff4d6d",
+                                }}
+                              />
+                              <span
+                                className={`capitalize truncate ${isDisabled ? "opacity-50 line-through" : "text-alf-text/90"}`}
+                                title={s.id}
+                              >
+                                {s.id}
+                              </span>
+                              <span className="ml-auto text-[10px] opacity-60 font-mono">
+                                {isDisabled ? "OFF" : s.toolCount}
+                              </span>
+                              <button
+                                type="button"
+                                title={
+                                  isOn
+                                    ? `Désactiver ${s.id} (libère RAM/CPU)`
+                                    : `Activer ${s.id}`
+                                }
+                                onClick={async () => {
+                                  try {
+                                    await fetch("http://localhost:3001/mcp/toggle", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ id: s.id, enabled: !isOn }),
+                                    });
+                                  } catch {
+                                    // ignore
+                                  }
+                                }}
+                                className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold border transition-colors ${
+                                  isOn
+                                    ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/50"
+                                    : "border-alf-border bg-alf-bg text-alf-muted hover:border-alf-accent hover:text-alf-text"
+                                }`}
+                              >
+                                {isOn ? "ON" : "OFF"}
+                              </button>
+                            </div>
+                          );
+                        })}
                     </div>
                   );
                 });

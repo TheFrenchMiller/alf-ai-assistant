@@ -253,6 +253,74 @@ export default function SocialPlannerTab({
     onLaunchPrompt(prompt);
   }
 
+  function handleSchedulePost(post: Partial<SocialPost>) {
+    const clientSlug = clientFolderName || "the-french-miller";
+    const fmtLow = String(post.format || "Post").toLowerCase();
+    const mediaType = fmtLow.includes("carrousel")
+      ? "CAROUSEL"
+      : fmtLow.includes("story")
+        ? "STORIES"
+        : fmtLow.includes("reel") || fmtLow.includes("vidéo") || fmtLow.includes("video")
+          ? "REELS"
+          : "IMAGE";
+    const caption = [post.hook, post.body, post.cta, post.hashtags]
+      .filter((s) => Boolean(s && String(s).trim()))
+      .join("\n\n");
+    const scheduledAt =
+      post.date ? `${post.date}T${post.time || "10:00"}:00` : "à préciser";
+
+    const prompt = [
+      `Prépare la programmation Instagram (Human-in-the-Loop) pour cette publication de "${clientDisplayName}" (client_slug: "${clientSlug}") :`,
+      `- Format Meta : ${mediaType}`,
+      `- Date / heure prévue : ${scheduledAt}`,
+      post.mediaRef && /^https?:\/\//i.test(post.mediaRef)
+        ? `- URL média existante : ${post.mediaRef}`
+        : `- Média : à exporter depuis Studio Social puis déposer sur Cloudflare R2 (tfm-media-staging).`,
+      "",
+      `Légende proposée :`,
+      caption || "(à compléter)",
+      "",
+      `Utilise tfm_studio_schedule_post en commençant OBLIGATOIREMENT par l'aperçu (human_approved: false) avant de me demander ma validation explicite.`,
+    ].join("\n");
+
+    setEditing(null);
+    onLaunchPrompt(prompt);
+  }
+
+  function handleCreateVisuals(post: Partial<SocialPost>) {
+    const format = (post.format || "Post").trim();
+    const network = post.network || "Instagram";
+    const fmtLow = format.toLowerCase();
+    const clientSlug = clientFolderName || "the-french-miller";
+
+    let actionLine = `Génère le visuel dans Le French Studio avec tfm_studio_push_to_social (client_slug: "${clientSlug}") en utilisant la charte graphique, le fond et le logo du client, puis propose d'ouvrir Le French Studio pour ajuster la mise en page.`;
+    if (fmtLow.includes("carrousel") || fmtLow.includes("carousel")) {
+      actionLine = `Structure un carrousel (4 à 6 slides claires) et charge-le dans Le French Studio via tfm_studio_push_to_social (client_slug: "${clientSlug}") avec la charte, le fond et le logo du client.`;
+    } else if (fmtLow.includes("story")) {
+      actionLine = `Génère les frames Story 1080×1920 (safe zones y=250..1600) avec tfm_studio_render_story (client_slug: "${clientSlug}") en appliquant la charte graphique, le fond et le logo du client.`;
+    } else if (fmtLow.includes("reel") || fmtLow.includes("vidéo") || fmtLow.includes("video")) {
+      actionLine = `Prépare les visuels / le storyboard du ${format} et génère un pack de production via tfm_studio_export_davinci_pack (client_slug: "${clientSlug}") — ou un aperçu rapide via tfm_studio_render_snack_video si des médias sont déjà prêts.`;
+    }
+
+    const prompt = [
+      `Crée les visuels pour cette publication du planning social de "${clientDisplayName}" (client_slug: "${clientSlug}") :`,
+      `- Réseau : ${network}`,
+      `- Format : ${format}`,
+      post.date ? `- Date prévue : ${post.date}${post.time ? ` à ${post.time}` : ""}` : "",
+      post.hook ? `- Accroche (Hook) : ${post.hook}` : post.topic ? `- Sujet : ${post.topic}` : "",
+      post.body ? `- Corps / Script :\n${post.body}` : "",
+      post.cta ? `- CTA : ${post.cta}` : "",
+      post.visualNotes ? `- Notes visuelles : ${post.visualNotes}` : "",
+      "",
+      actionLine,
+    ]
+      .filter((line) => line !== "")
+      .join("\n");
+
+    setEditing(null);
+    onLaunchPrompt(prompt);
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-alf-border bg-alf-bg/60">
@@ -556,18 +624,42 @@ export default function SocialPlannerTab({
               )}
               <div className="flex items-center justify-between gap-2 text-[11px] text-alf-muted pt-0.5">
                 <span>{p.format} · {p.status}</span>
-                {p.mediaRef && /^https?:\/\//i.test(p.mediaRef) && (
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      void openExternalUrl(p.mediaRef);
+                      handleCreateVisuals(p);
                     }}
-                    className="inline-flex items-center gap-1 text-[10px] text-alf-accent hover:underline"
+                    title="Initier la création des visuels dans Alf / Le French Studio"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-alf-accent/40 bg-alf-accent/10 text-[10px] font-semibold text-alf-accent hover:bg-alf-accent/20 transition-colors"
                   >
-                    <IconGlobe size={11} />Voir
+                    <IconSparkles size={11} />Visuels
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSchedulePost(p);
+                    }}
+                    title="Préparer la programmation Instagram (validation humaine requise)"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-alf-cta/50 bg-alf-cta/10 text-[10px] font-semibold text-alf-cta hover:bg-alf-cta/20 transition-colors"
+                  >
+                    Programmer
+                  </button>
+                  {p.mediaRef && /^https?:\/\//i.test(p.mediaRef) && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void openExternalUrl(p.mediaRef);
+                      }}
+                      className="inline-flex items-center gap-1 text-[10px] text-alf-accent hover:underline"
+                    >
+                      <IconGlobe size={11} />Voir
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ))}
@@ -764,6 +856,20 @@ export default function SocialPlannerTab({
                 </button>
               ) : <span />}
               <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCreateVisuals(editing)}
+                  className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded border border-alf-accent/50 bg-alf-accent/10 text-alf-accent font-medium hover:bg-alf-accent/20"
+                >
+                  <IconSparkles size={12} />Créer les visuels
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSchedulePost(editing)}
+                  className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded border border-alf-cta/50 bg-alf-cta/10 text-alf-cta font-medium hover:bg-alf-cta/20"
+                >
+                  Programmer IG
+                </button>
                 <button type="button" onClick={() => setEditing(null)} className="text-xs px-3 py-1.5 rounded border border-alf-border text-alf-muted">Annuler</button>
                 <button type="button" onClick={handleSavePost} className="text-xs px-3 py-1.5 rounded bg-alf-cta hover:opacity-90 text-white font-medium">Enregistrer</button>
               </div>

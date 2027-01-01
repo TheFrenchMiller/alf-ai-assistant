@@ -8,6 +8,7 @@ import ReportingPanel from "./components/ReportingPanel";
 import ColabOffloadPanel from "./components/ColabOffloadPanel";
 import PressRelationsPanel from "./components/PressRelationsPanel";
 import TeamProfilesPanel from "./components/TeamProfilesPanel";
+import McpBottomBar from "./components/McpBottomBar";
 import MemoryModal from "./components/MemoryModal";
 import {
   SETTINGS_TABS,
@@ -452,18 +453,95 @@ export default function App() {
     setError(null);
 
     try {
-      const res = await sendMessage(prompt, conversationId, effectiveMode);
+      const streamMsgId = `agent-${Date.now()}`;
+      let streamedText = "";
+      let streamBubbleAdded = false;
+      let res: Awaited<ReturnType<typeof sendMessage>> | null = null;
+
+      try {
+        const apiBase =
+          (import.meta.env.VITE_API_BASE as string | undefined) || "http://localhost:3001";
+        const streamResp = await fetch(`${apiBase}/chat/stream`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt, conversationId, mode: effectiveMode }),
+        });
+
+        if (streamResp.ok && streamResp.body) {
+          const reader = streamResp.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n\n");
+            buffer = lines.pop() || "";
+
+            for (const block of lines) {
+              const line = block.trim();
+              if (!line.startsWith("data:")) continue;
+              const jsonStr = line.slice(5).trim();
+              if (!jsonStr) continue;
+              try {
+                const ev = JSON.parse(jsonStr) as {
+                  type?: string;
+                  text?: string;
+                  response?: Awaited<ReturnType<typeof sendMessage>>;
+                };
+                if (ev.type === "delta" && ev.text) {
+                  streamedText += ev.text;
+                  if (!streamBubbleAdded) {
+                    streamBubbleAdded = true;
+                    setAgentState("speaking");
+                    setMessages((prev) => [
+                      ...prev,
+                      {
+                        id: streamMsgId,
+                        role: "agent",
+                        content: streamedText,
+                        timestamp: Date.now(),
+                      },
+                    ]);
+                  } else {
+                    setMessages((prev) =>
+                      prev.map((m) =>
+                        m.id === streamMsgId ? { ...m, content: streamedText } : m
+                      )
+                    );
+                  }
+                } else if (ev.type === "done" && ev.response) {
+                  res = ev.response;
+                }
+              } catch {
+                // Ignore malformed SSE chunk
+              }
+            }
+          }
+        }
+      } catch {
+        // Fallback to classic /chat below
+      }
+
+      if (!res) {
+        res = await sendMessage(prompt, conversationId, effectiveMode);
+      }
 
       if (res.error) {
         setError(res.error);
         setAgentState("error");
         const errorMsg: ChatMessage = {
-          id: `agent-${Date.now()}`,
+          id: streamMsgId,
           role: "agent",
           content: `Erreur : ${res.error}`,
           timestamp: Date.now(),
         };
-        setMessages((prev) => [...prev, errorMsg]);
+        setMessages((prev) =>
+          streamBubbleAdded
+            ? prev.map((m) => (m.id === streamMsgId ? errorMsg : m))
+            : [...prev, errorMsg]
+        );
         return;
       }
 
@@ -472,14 +550,18 @@ export default function App() {
       setAgentState("speaking");
 
       const agentMsg: ChatMessage = {
-        id: `agent-${Date.now()}`,
+        id: streamMsgId,
         role: "agent",
-        content: res.response,
+        content: res.response || streamedText,
         timestamp: Date.now(),
         actions: res.actions,
         pendingActions: res.pendingActions,
       };
-      setMessages((prev) => [...prev, agentMsg]);
+      setMessages((prev) =>
+        streamBubbleAdded
+          ? prev.map((m) => (m.id === streamMsgId ? agentMsg : m))
+          : [...prev, agentMsg]
+      );
 
       if (res.actions && res.actions.length > 0) {
         setAllActions((prev) => [...prev, ...res.actions]);
@@ -1466,6 +1548,9 @@ export default function App() {
           />
         </div>
       </div>
+
+      {/* Barre horizontale MCP pleine largeur en bas de l'application */}
+      <McpBottomBar serverStatus={serverStatus} lang={uiLang} />
     </div>
   );
 }

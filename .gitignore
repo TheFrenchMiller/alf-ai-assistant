@@ -54,3 +54,8 @@ clients_config.json
 playwright-report/
 test-results/
 evals/output/
+
+# Personal persistent AI memory
+MEMOIRE_ALF.md
+*.key
+*.pem

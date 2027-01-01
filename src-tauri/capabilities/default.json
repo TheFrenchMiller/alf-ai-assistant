@@ -6,6 +6,8 @@
   "permissions": [
     "core:default",
     "opener:default",
+    "updater:default",
+    "process:allow-restart",
     "core:webview:allow-get-all-webviews",
     "core:webview:allow-set-webview-zoom",
     "core:webview:allow-print",

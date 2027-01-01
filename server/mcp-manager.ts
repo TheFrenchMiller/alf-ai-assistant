@@ -1,6 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { existsSync, readFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import os from "os";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
@@ -22,8 +22,39 @@ interface ManagedServer {
   group: PluginGroup;
   client: Client | null;
   connected: boolean;
+  disabled?: boolean;
   tools: ToolDefinition[];
   error?: string;
+}
+
+function resolveMcpPrefsPath(): string {
+  if (process.env.ALF_MCP_PREFS_PATH?.trim()) {
+    return resolve(process.env.ALF_MCP_PREFS_PATH.trim());
+  }
+  const appData = process.env.APPDATA || join(os.homedir(), "AppData", "Roaming");
+  return resolve(join(appData, "Alf", "data", "mcp-prefs.json"));
+}
+
+function readDisabledServers(): Set<string> {
+  const filePath = resolveMcpPrefsPath();
+  if (!existsSync(filePath)) return new Set();
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, "utf-8"));
+    const list = Array.isArray(parsed?.disabled) ? parsed.disabled : [];
+    return new Set(list.map((s: unknown) => String(s || "").trim()).filter(Boolean));
+  } catch {
+    return new Set();
+  }
+}
+
+function writeDisabledServers(disabled: Set<string>): void {
+  const filePath = resolveMcpPrefsPath();
+  mkdirSync(dirname(filePath), { recursive: true });
+  writeFileSync(
+    filePath,
+    JSON.stringify({ disabled: Array.from(disabled).sort() }, null, 2) + "\n",
+    "utf-8"
+  );
 }
 
 /**
@@ -80,6 +111,7 @@ export class McpManager {
   private servers: Map<string, ManagedServer> = new Map();
   private toolsIndex: Map<string, ToolDefinition> = new Map();
   private pluginManifests: LoadedPluginManifest[] = [];
+  private disabledServers: Set<string> = readDisabledServers();
 
   constructor(configPath?: string) {
     // Résolution du chemin de config :
@@ -267,10 +299,60 @@ export class McpManager {
   }
 
   async connectAll(): Promise<void> {
-    const promises = Array.from(this.servers.values()).map((server) =>
-      this.connectServer(server)
-    );
+    const promises = Array.from(this.servers.values()).map((server) => {
+      if (this.disabledServers.has(server.id)) {
+        server.disabled = true;
+        server.connected = false;
+        server.tools = [];
+        console.log(`[MCP] Ignoré (désactivé) : ${server.id}`);
+        return Promise.resolve();
+      }
+      server.disabled = false;
+      return this.connectServer(server);
+    });
     await Promise.allSettled(promises);
+  }
+
+  async setServerEnabled(id: string, enabled: boolean): Promise<ServerStatus | null> {
+    const server = this.servers.get(id);
+    if (!server) return null;
+
+    if (!enabled) {
+      this.disabledServers.add(id);
+      writeDisabledServers(this.disabledServers);
+      for (const tool of server.tools) {
+        this.toolsIndex.delete(tool.name);
+      }
+      server.tools = [];
+      server.connected = false;
+      server.disabled = true;
+      server.error = undefined;
+      if (server.client) {
+        try {
+          await server.client.close();
+        } catch {
+          // ignore
+        }
+        server.client = null;
+      }
+      console.log(`[MCP] Désactivé à chaud : ${id}`);
+    } else {
+      this.disabledServers.delete(id);
+      writeDisabledServers(this.disabledServers);
+      server.disabled = false;
+      server.error = undefined;
+      await this.connectServer(server);
+      console.log(`[MCP] Activé à chaud : ${id} (${server.tools.length} outils)`);
+    }
+
+    return {
+      id: server.id,
+      connected: server.connected,
+      toolCount: server.tools.length,
+      group: server.group,
+      error: server.error,
+      ...(server.disabled ? { disabled: true } : {}),
+    } as ServerStatus;
   }
 
   private async connectServer(server: ManagedServer): Promise<void> {
@@ -394,7 +476,8 @@ const result = await server.client.callTool(
       toolCount: s.tools.length,
       group: s.group,
       error: s.error,
-    }));
+      ...(s.disabled ? { disabled: true } : {}),
+    } as ServerStatus));
   }
 
   async shutdown(): Promise<void> {

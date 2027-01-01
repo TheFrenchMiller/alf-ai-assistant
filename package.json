@@ -1,7 +1,7 @@
 {
   "name": "alf-201-hq",
   "private": true,
-  "version": "2.3.2",
+  "version": "2.3.13",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
@@ -19,9 +19,11 @@
   "dependencies": {
     "@google/genai": "^2.23.0",
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "@tauri-apps/api": "^2",
+    "@tauri-apps/api": "~2.13.0",
     "@tauri-apps/plugin-opener": "^2",
+    "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-shell": "^2.3.6",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "cors": "^2.8.6",
     "dotenv": "^18.0.1",
     "express": "^5.2.1",

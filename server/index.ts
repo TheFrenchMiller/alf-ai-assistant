@@ -1,3 +1,4 @@
+import { normalizeFrenchForSpeech } from "./french-tts-normalizer.js";
 import { auditPressText, deletePressCampaign, deletePressContact, exportPressContactsCsv, exportPressDeliverableHtml, exportPressReportHtml, exportPressReportMarkdown, extractContactEmails, generateCampaignDeliverable, getConfiguredPressEmailAccounts, importPressContactsCsv, readPressStore, recordPressEmailBatch, renderPressEmailTemplate, upsertPressCampaign, upsertPressContact, type PitchStatus, type PressEmailAccount, type PressEmailLog, type PressEmailMode } from "./press-relations.js";
 import {
   SUPPORTED_CMS_CATALOG,
@@ -179,6 +180,8 @@ async function startPocketTts(): Promise<void> {
     pocketTtsProcess = spawn(
       uvxExecutable,
       [
+        "--with",
+        "tokenizers<0.22",
         "pocket-tts",
         "serve",
         "--language",
@@ -510,6 +513,34 @@ async function main() {
       localModel: localLlmModel,
     };
     res.json(status);
+  });
+
+  // --- POST /mcp/toggle : active ou désactive à chaud un serveur/pack MCP (libère RAM/CPU) ---
+  app.post("/mcp/toggle", async (req, res) => {
+    try {
+      const id = String(req.body?.id || "").trim();
+      const enabled = Boolean(req.body?.enabled);
+      if (!id) {
+        res.status(400).json({ error: "Identifiant de serveur MCP requis." });
+        return;
+      }
+      const updated = await mcp.setServerEnabled(id, enabled);
+      if (!updated) {
+        res.status(404).json({ error: `Serveur MCP introuvable : ${id}` });
+        return;
+      }
+      orchestrator?.resetSessions();
+      res.json({
+        ok: true,
+        server: updated,
+        servers: mcp.getStatus(),
+        totalTools: mcp.getAllTools().length,
+      });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   });
 
   // --- GET /system/hardware : télémétrie matérielle locale (CPU, RAM, GPU, VRAM) ---
@@ -1989,6 +2020,94 @@ async function main() {
   });
 
   // --- POST /chat : envoyer un message à Alf ---
+  // --- POST /chat/stream : réponse en streaming SSE (mots affichés au fil de l'eau) ---
+  app.post("/chat/stream", async (req, res) => {
+    const body = (req.body || {}) as ChatRequest;
+    if (!body.prompt || typeof body.prompt !== "string") {
+      res.status(400).json({ error: "prompt manquant ou invalide" });
+      return;
+    }
+
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders?.();
+
+    const sendEvent = (payload: Record<string, unknown>) => {
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    if (forceDemoMode || (llmProvider === "gemini" && !orchestrator)) {
+      const demoRes = generateDemoResponse(body.prompt, body.conversationId);
+      sendEvent({ type: "done", response: demoRes });
+      res.end();
+      return;
+    }
+
+    const mode = isValidMode(body.mode) ? body.mode : "general";
+
+    if (llmProvider === "local") {
+      try {
+        const memText = loadPersistentMemory();
+        const result = await chatWithLocalLlm({
+          prompt: body.prompt,
+          conversationId: body.conversationId,
+          mode,
+          baseUrl: localLlmBaseUrl,
+          model: localLlmModel,
+          mcp,
+          persistentMemory: memText,
+        });
+        sendEvent({ type: "done", response: result });
+      } catch (error) {
+        sendEvent({
+          type: "done",
+          response: {
+            conversationId: body.conversationId || "",
+            mode,
+            response: "",
+            actions: [],
+            pendingActions: [],
+            error: `Erreur moteur Local AI (${localLlmModel}) : ${error instanceof Error ? error.message : String(error)}`,
+          },
+        });
+      }
+      res.end();
+      return;
+    }
+
+    try {
+      const result = await orchestrator!.chat(
+        body.prompt,
+        body.conversationId,
+        mode,
+        (chunk) => sendEvent({ type: "delta", text: chunk })
+      );
+      if (result.conversationId && !result.error) {
+        recordConversationTurn({
+          conversationId: result.conversationId,
+          userPrompt: body.prompt,
+          assistantReply: result.response,
+          mode,
+        });
+      }
+      sendEvent({ type: "done", response: result });
+    } catch (error) {
+      sendEvent({
+        type: "done",
+        response: {
+          conversationId: body.conversationId || "",
+          mode,
+          response: "",
+          actions: [],
+          pendingActions: [],
+          error: `Erreur de communication avec le modèle : ${error instanceof Error ? error.message : String(error)}`,
+        },
+      });
+    }
+    res.end();
+  });
+
   app.post("/chat", async (req, res) => {
     const body = (req.body || {}) as ChatRequest;
     if (!body.prompt || typeof body.prompt !== "string") {
@@ -2208,11 +2327,12 @@ async function main() {
           ? requestedVoice
           : POCKET_TTS_VOICE;
 
+      const spokenText = normalizeFrenchForSpeech(text);
       console.log(
         `[PocketTTS /speak] Synthese en cours avec la voix : ${effectiveVoice} sur ${POCKET_TTS_URL}`
       );
       const form = new FormData();
-      form.append("text", text);
+      form.append("text", spokenText || text);
 
       const CATALOG_VOICES = new Set([
         "estelle",
