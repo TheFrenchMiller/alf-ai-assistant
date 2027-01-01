@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 const FEEDBACK_URL = "https://alf-feedback.thefrenchmiller.workers.dev/feedback";
-const APP_VERSION = "2.3.13";
+const APP_VERSION = __APP_VERSION__;
 
 interface FeedbackModalProps {
   onClose: () => void;

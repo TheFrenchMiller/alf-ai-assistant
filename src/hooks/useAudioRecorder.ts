@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from "react";
 interface UseAudioRecorderReturn {
   isRecording: boolean;
   isSupported: boolean;
-  start: () => Promise<void>;
+  start: (options?: { onSilence?: () => void; silenceMs?: number }) => Promise<void>;
   stop: () => Promise<{ base64: string; mimeType: string } | null>;
   error: string | null;
   duration: number;
@@ -18,20 +18,34 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<number | null>(null);
+  const vadTimerRef = useRef<number | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
   const resolveRef = useRef<((value: { base64: string; mimeType: string } | null) => void) | null>(null);
+
+  const cleanupVad = useCallback(() => {
+    if (vadTimerRef.current !== null) {
+      clearInterval(vadTimerRef.current);
+      vadTimerRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+  }, []);
 
   const isSupported =
     typeof navigator !== "undefined" &&
     !!navigator.mediaDevices &&
     typeof MediaRecorder !== "undefined";
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (startOpts?: { onSilence?: () => void; silenceMs?: number }) => {
     if (!isSupported) {
       setError("L'enregistrement audio n'est pas supporté par ce navigateur.");
       return;
     }
 
     setError(null);
+    cleanupVad();
     chunksRef.current = [];
     setDuration(0);
 
@@ -70,6 +84,47 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
       timerRef.current = window.setInterval(() => {
         setDuration((d) => d + 1);
       }, 1000);
+
+      // Détection de silence optionnelle (VAD local Web Audio, zéro dépendance)
+      if (startOpts?.onSilence) {
+        const silenceMs = startOpts.silenceMs ?? 1600;
+        try {
+          const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          const audioCtx = new AudioCtx();
+          const source = audioCtx.createMediaStreamSource(stream);
+          const analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 1024;
+          source.connect(analyser);
+          audioCtxRef.current = audioCtx;
+
+          const samples = new Uint8Array(analyser.fftSize);
+          let speechDetected = false;
+          let lastSpeechAt = Date.now();
+          let fired = false;
+
+          vadTimerRef.current = window.setInterval(() => {
+            if (fired) return;
+            analyser.getByteTimeDomainData(samples);
+            let sumSq = 0;
+            for (let i = 0; i < samples.length; i++) {
+              const v = (samples[i] - 128) / 128;
+              sumSq += v * v;
+            }
+            const rms = Math.sqrt(sumSq / samples.length);
+            const now = Date.now();
+            if (rms > 0.015) {
+              speechDetected = true;
+              lastSpeechAt = now;
+            } else if (speechDetected && now - lastSpeechAt >= silenceMs) {
+              fired = true;
+              cleanupVad();
+              startOpts.onSilence?.();
+            }
+          }, 100);
+        } catch {
+          // Si Web Audio indisponible, l'arrêt manuel reste fonctionnel
+        }
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg.includes("NotAllowed") || msg.includes("Permission")) {
@@ -81,9 +136,10 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
       }
       setIsRecording(false);
     }
-  }, [isSupported]);
+  }, [cleanupVad, isSupported]);
 
   const stop = useCallback(async (): Promise<{ base64: string; mimeType: string } | null> => {
+    cleanupVad();
     return new Promise((resolve) => {
       const recorder = mediaRecorderRef.current;
       if (!recorder || recorder.state === "inactive") {
@@ -130,7 +186,7 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
 
       recorder.stop();
     });
-  }, []);
+  }, [cleanupVad]);
 
   return { isRecording, isSupported, start, stop, error, duration };
 }

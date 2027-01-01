@@ -166,6 +166,7 @@ export default function ChatPanel({
 
   const lastQuickVoiceRef = useRef(0);
   const quickVoiceSessionRef = useRef(false);
+  const handleMicClickRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     if (
       quickVoiceTrigger > 0 &&
@@ -178,9 +179,9 @@ export default function ChatPanel({
       if (!isRecording) {
         quickVoiceSessionRef.current = true;
       }
-      void handleMicClick();
+      void handleMicClickRef.current();
     }
-  }, [quickVoiceTrigger, micSupported, isTranscribing, disabled]);
+  }, [quickVoiceTrigger, micSupported, isTranscribing, disabled, isRecording]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -235,9 +236,19 @@ export default function ChatPanel({
         setIsTranscribing(false);
       }
     } else {
-      await startRec();
+      if (quickVoiceSessionRef.current) {
+        await startRec({
+          silenceMs: 1600,
+          onSilence: () => {
+            void handleMicClickRef.current();
+          },
+        });
+      } else {
+        await startRec();
+      }
     }
   };
+  handleMicClickRef.current = handleMicClick;
 
   const formatTime = (ts: number) => {
     const d = new Date(ts);

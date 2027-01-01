@@ -91,7 +91,7 @@ export default function McpBottomBar({ serverStatus, lang = "fr" }: McpBottomBar
           style={{ background: activeCount > 0 ? "#4dffb8" : "#64748b" }}
         />
         <span className="font-medium text-alf-text/80">Alf</span>
-        <span className="opacity-60 font-mono">2.3.13</span>
+        <span className="opacity-60 font-mono">{__APP_VERSION__}</span>
       </div>
 
       {/* Zone centrale : annonce sobre de mise à jour (sinon vide & épurée) */}
