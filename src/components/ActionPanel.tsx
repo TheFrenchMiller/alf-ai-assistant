@@ -446,16 +446,19 @@ export default function ActionPanel({
                                 type="button"
                                 disabled={isBusy}
                                 title={
-                                  isDisabled
-                                    ? `Réactiver ${s.id}`
-                                    : `Désactiver ${s.id} (ne se rallumera pas automatiquement)`
+                                  isOn
+                                    ? `Désactiver ${s.id} (ne se rallumera pas automatiquement)`
+                                    : isStandby
+                                      ? `Réveiller ${s.id} maintenant`
+                                      : `Réactiver ${s.id}`
                                 }
                                 onClick={async () => {
                                   if (isBusy) return;
                                   setTogglingId(s.id);
+                                  const nextEnabled = !isOn;
                                   try {
                                     if (onToggleMcp) {
-                                      await onToggleMcp(s.id, isDisabled);
+                                      await onToggleMcp(s.id, nextEnabled);
                                     } else {
                                       const apiBase =
                                         (import.meta.env.VITE_API_BASE as string | undefined) ||
@@ -463,7 +466,7 @@ export default function ActionPanel({
                                       await fetch(`${apiBase}/mcp/toggle`, {
                                         method: "POST",
                                         headers: { "Content-Type": "application/json" },
-                                        body: JSON.stringify({ id: s.id, enabled: isDisabled }),
+                                        body: JSON.stringify({ id: s.id, enabled: nextEnabled }),
                                       });
                                     }
                                   } finally {
@@ -474,11 +477,11 @@ export default function ActionPanel({
                                   isDisabled
                                     ? "border-alf-border bg-alf-bg text-alf-muted hover:border-alf-accent hover:text-alf-text"
                                     : isStandby
-                                      ? "border-slate-500/40 bg-slate-500/10 text-slate-300 hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/50"
+                                      ? "border-slate-500/40 bg-slate-500/10 text-slate-300 hover:bg-emerald-500/20 hover:text-emerald-300 hover:border-emerald-500/50"
                                       : "border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/50"
                                 }`}
                               >
-                                {isBusy ? "…" : isDisabled ? "OFF" : "ON"}
+                                {isBusy ? "…" : isDisabled ? "OFF" : isStandby ? "⚡" : "ON"}
                               </button>
                             </div>
                           );

@@ -137,18 +137,45 @@ interface ConversationSession {
 const FAST_MODEL = process.env.ALF_FAST_MODEL?.trim() || "gemini-3.5-flash-lite";
 const PRO_MODEL = process.env.ALF_PRO_MODEL?.trim() || "gemini-3.8-flash";
 
+const MCP_TOOL_NAME = "gerer_mcp";
+
+const MCP_TOOL_DEFINITION: ToolDefinition = {
+  name: MCP_TOOL_NAME,
+  serverId: "mcp",
+  domain: "general",
+  description:
+    "Inspecte en direct et pilote les serveurs MCP (ON / veille / OFF). IMPORTANT : appelle TOUJOURS gerer_mcp avec action='status' avant d'affirmer qu'un serveur MCP (WordPress, pack-agence, pack-media-rp, etc.) est actif, en veille ou désactivé — ne jamais deviner.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: {
+        type: "string",
+        enum: ["status", "enable", "disable"],
+        description:
+          "'status' pour lire l'état réel de tous les serveurs MCP, 'enable' pour allumer/réveiller un serveur, 'disable' pour éteindre un serveur.",
+      },
+      id: {
+        type: "string",
+        description:
+          "Identifiant exact du serveur MCP (ex: 'wordpress', 'pack-agence', 'pack-media-rp', 'email', 'dev'). Requis pour enable/disable.",
+      },
+    },
+    required: ["action"],
+  },
+};
+
 const SERVER_KEYWORD_MAP: Array<{ serverId: string; keywords: RegExp }> = [
   { serverId: "email", keywords: /\b(e-?mails?|mails?|imap|smtp|thunderbird|inbox|non[\s-]?lus?|brouillons?|messages?|bo[iî]te)\b/i },
   { serverId: "instagram", keywords: /\b(instagram|insta|ig|reels?|carrousels?|carousel|stories|story|hashtags?|followers?|abonn[eé]s?)\b/i },
-  { serverId: "pack-instagram-agent", keywords: /\b(instagram|insta|ig|reels?|carrousels?|carousel|stories|story|hook|accroche|l[eé]gende|caption|swipe|voice\.md|slop|humanis)\b/i },
-  { serverId: "pack-tfm-studio", keywords: /\b(studio|french\s*studio|tfm|carrousel|carousel|story|stories|reel|slide|charte|logo|biblioth[eè]que|assets?|brand|brief|davinci|colab|programme|meta|r2|backup|conversation|dashboard)\b/i },
-  { serverId: "pack-social-planner", keywords: /\b(planning|calendrier|publication|posts?|r[eé]seaux?\s*sociaux|social|linkedin|tiktok|facebook|instagram|stats|csv|plan\.json)\b/i },
+  { serverId: "pack-instagram-agent", keywords: /\b(instagram|insta|ig|reels?|carrousels?|carousel|stories|story|hook|accroche|l[eé]gende|caption|swipe|voice\.md|slop|humanis|pack[- ]?insta)/i },
+  { serverId: "pack-tfm-studio", keywords: /\b(studio|french\s*studio|tfm|carrousel|carousel|story|stories|reel|slide|charte|logo|biblioth[eè]que|assets?|brand|brief|davinci|colab|programme|meta|r2|backup|conversation|dashboard|pack[- ]?tfm|pack[- ]?studio)/i },
+  { serverId: "pack-social-planner", keywords: /\b(planning|calendrier|publication|posts?|r[eé]seaux?\s*sociaux|social|linkedin|tiktok|facebook|instagram|stats|csv|plan\.json|pack[- ]?social)/i },
   { serverId: "analytics", keywords: /\b(stats?|statistiques?|analytics?|audiences?|vues?|port[eé]e|reach|engagement|kpi|rapport|bilan|reporting)\b/i },
-  { serverId: "pack-agence", keywords: /\b(agence|clients?|facture|devis|mission|brief|dossier|onboarding|reporting|suivi)\b/i },
-  { serverId: "pack-media-rp", keywords: /\b(rp|presse|m[eé]dia|journaliste|communiqu[eé]|epk|chronique|interview|live\s*report|festival|concert|album|warm-?tv|promo|relance\s*presse)\b/i },
+  { serverId: "pack-agence", keywords: /\b(agence|clients?|facture|devis|mission|brief|dossier|onboarding|reporting|suivi|pack[- ]?agences?)/i },
+  { serverId: "pack-media-rp", keywords: /\b(rp|presse|m[eé]dias?|journaliste|communiqu[eé]|epk|chronique|interview|live\s*report|festival|concert|album|promo|relance\s*presse|pack[- ]?m[eé]dias?)/i },
   { serverId: "prospection", keywords: /\b(prospect|prospection|crm|leads?|pipeline|entreprises?|contacts?|siret|audit|cold|relance)\b/i },
-  { serverId: "pack-prospection-tpe", keywords: /\b(prospect|prospection|tpe|crm|leads?|audit|site\s*web|pitch|relance|obsidian)\b/i },
-  { serverId: "pack-association", keywords: /\b(association|asso|adh[eé]rents?|b[eé]n[eé]voles?|cotisation|ag|assembl[eé]e|subvention)\b/i },
+  { serverId: "pack-prospection-tpe", keywords: /\b(prospect|prospection|tpe|crm|leads?|audit|site\s*web|pitch|relance|obsidian|pack[- ]?prospection)/i },
+  { serverId: "pack-association", keywords: /\b(association|asso|adh[eé]rents?|b[eé]n[eé]voles?|cotisation|ag|assembl[eé]e|subvention|pack[- ]?asso)/i },
   { serverId: "wordpress", keywords: /\b(wordpress|wp|article|blog|seo|pages?|site\s*web|wp-json)\b/i },
   { serverId: "google-workspace", keywords: /\b(google|drive|docs?|sheets?|slides?|calendar|agenda|rdv|rendez-?vous|gmail)\b/i },
   { serverId: "colab-offload", keywords: /\b(colab|gpu|notebook|vram|whisper|transcription|rendu\s*lourd|cuda|offload)\b/i },
@@ -192,11 +219,11 @@ function selectRelevantTools(
   }
 
   if (matchedServers.size === 0) {
-    return [MEMORY_TOOL_DEFINITION];
+    return [MEMORY_TOOL_DEFINITION, MCP_TOOL_DEFINITION];
   }
 
   const filtered = allTools.filter((t) => matchedServers.has(t.serverId));
-  filtered.push(MEMORY_TOOL_DEFINITION);
+  filtered.push(MEMORY_TOOL_DEFINITION, MCP_TOOL_DEFINITION);
   return filtered;
 }
 
@@ -235,6 +262,7 @@ export class Orchestrator {
     const list: ToolDefinition[] = tools ?? [
       ...this.mcp.getAllTools(),
       MEMORY_TOOL_DEFINITION,
+      MCP_TOOL_DEFINITION,
     ];
     return {
       functionDeclarations: list.map((tool) => ({
@@ -457,10 +485,48 @@ export class Orchestrator {
           }
 
           try {
-            const rawResult =
-              callName === MEMORY_TOOL_NAME
-                ? executeMemoryTool(callArgs)
-                : await this.mcp.callTool(callName, callArgs);
+            let rawResult: string;
+            if (callName === MEMORY_TOOL_NAME) {
+              rawResult = executeMemoryTool(callArgs);
+            } else if (callName === MCP_TOOL_NAME) {
+              const action = String(callArgs.action || "status").toLowerCase();
+              const targetId = String(callArgs.id || "").trim();
+              if (action === "enable" || action === "disable") {
+                if (!targetId) {
+                  rawResult = JSON.stringify({
+                    ok: false,
+                    error: "Paramètre 'id' requis pour enable/disable.",
+                  });
+                } else {
+                  const updated = await this.mcp.setServerEnabled(
+                    targetId,
+                    action === "enable"
+                  );
+                  rawResult = updated
+                    ? JSON.stringify({ ok: true, action, server: updated })
+                    : JSON.stringify({
+                        ok: false,
+                        error: `Serveur MCP introuvable : ${targetId}`,
+                      });
+                }
+              } else {
+                const status = this.mcp.getStatus().map((s) => ({
+                  id: s.id,
+                  state: s.disabled
+                    ? "OFF"
+                    : s.connected
+                      ? "ON"
+                      : s.error
+                        ? "ERROR"
+                        : "STANDBY",
+                  toolCount: s.toolCount,
+                  error: s.error || null,
+                }));
+                rawResult = JSON.stringify({ ok: true, servers: status });
+              }
+            } else {
+              rawResult = await this.mcp.callTool(callName, callArgs);
+            }
 
             if (UNTRUSTED_CONTENT_TOOLS.has(callName)) {
               externalSourcesSeen.push(callName);
@@ -472,7 +538,9 @@ export class Orchestrator {
               serverId:
                 callName === MEMORY_TOOL_NAME
                   ? "memoire"
-                  : this.mcp.getTool(callName)?.serverId || "unknown",
+                  : callName === MCP_TOOL_NAME
+                    ? "mcp"
+                    : this.mcp.getTool(callName)?.serverId || "unknown",
               args: callArgs,
               result: rawResult,
               timestamp: Date.now(),
