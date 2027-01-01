@@ -107,8 +107,6 @@ feat: release Alf v2.3.13 (streaming, dynamic MCP routing, ON/OFF toggles, Pocke
 ## Commandes pour le push vers un nouveau repo GitHub
 
 ```powershell
-cd "D:\Documents\2026 - Web\2026.09_DEV_GEMINI\alf-2.0.1-hq"
-
 # 1. Ajouter uniquement le code (en laissant MEMOIRE_ALF.md de côté)
 git add package.json package-lock.json server/ src/ src-tauri/ scripts/publish-update.mjs RELEASE_NOTES_v2.3.13.md
 
