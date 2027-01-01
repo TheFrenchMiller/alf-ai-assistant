@@ -122,6 +122,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [quickVoiceTrigger, setQuickVoiceTrigger] = useState(0);
+  const conversationalVoiceRef = useRef(false);
+  const wasSpeakingRef = useRef(false);
   const [focusMode, setFocusMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem("alf_focus_mode") === "1";
@@ -419,6 +421,7 @@ export default function App() {
       .then(({ listen }) =>
         listen("alf://quick-voice", () => {
           stop();
+          conversationalVoiceRef.current = true;
           setActiveWorkspace("chat");
           setQuickVoiceTrigger((n) => n + 1);
           setTimeout(() => {
@@ -992,11 +995,32 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!isSpeaking && agentState === "speaking" && voiceEnabled) {
-      const t = setTimeout(() => setAgentState("idle"), 300);
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape" && conversationalVoiceRef.current) {
+        conversationalVoiceRef.current = false;
+        stop();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [stop]);
+
+  useEffect(() => {
+    if (isSpeaking) {
+      wasSpeakingRef.current = true;
+      return;
+    }
+    if (agentState === "speaking" && voiceEnabled) {
+      const t = setTimeout(() => {
+        setAgentState("idle");
+        if (wasSpeakingRef.current && conversationalVoiceRef.current && !focusMode) {
+          wasSpeakingRef.current = false;
+          setQuickVoiceTrigger((n) => n + 1);
+        }
+      }, 450);
       return () => clearTimeout(t);
     }
-  }, [isSpeaking, agentState, voiceEnabled]);
+  }, [isSpeaking, agentState, voiceEnabled, focusMode]);
 
   if (backendStatus === "starting") {
     return (
@@ -1594,6 +1618,9 @@ export default function App() {
                   isDemoMode={isDemoMode}
                   lang={uiLang}
                   quickVoiceTrigger={quickVoiceTrigger}
+                  onCancelVoiceLoop={() => {
+                    conversationalVoiceRef.current = false;
+                  }}
                 />
               </div>
             </>
@@ -1619,15 +1646,21 @@ export default function App() {
             voiceEnabled={voiceEnabled}
             voiceEngineLabel={voiceEngineLabel}
             lang={uiLang}
-            onToggleVoice={() => {
-              if (voiceEnabled) stop();
+              onToggleVoice={() => {
+              if (voiceEnabled) {
+                conversationalVoiceRef.current = false;
+                stop();
+              }
               setVoiceEnabled(!voiceEnabled);
             }}
             focusMode={focusMode}
             onToggleFocusMode={() => {
               setFocusMode((prev) => {
                 const next = !prev;
-                if (next) stop();
+                if (next) {
+                  conversationalVoiceRef.current = false;
+                  stop();
+                }
                 try {
                   localStorage.setItem("alf_focus_mode", next ? "1" : "0");
                 } catch {

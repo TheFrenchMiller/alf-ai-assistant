@@ -134,6 +134,7 @@ interface ChatPanelProps {
   isDemoMode?: boolean;
   lang?: UiLang;
   quickVoiceTrigger?: number;
+  onCancelVoiceLoop?: () => void;
 }
 
 export default function ChatPanel({
@@ -143,6 +144,7 @@ export default function ChatPanel({
   isDemoMode = false,
   lang = "fr",
   quickVoiceTrigger = 0,
+  onCancelVoiceLoop,
 }: ChatPanelProps) {
   const t = UI_TEXT[lang];
   const [input, setInput] = useState("");
@@ -193,6 +195,7 @@ export default function ChatPanel({
     e.preventDefault();
     const trimmed = input.trim();
     if (!trimmed || disabled) return;
+    onCancelVoiceLoop?.();
     onSend(trimmed);
     setInput("");
   };
@@ -212,6 +215,8 @@ export default function ChatPanel({
       try {
         const res = await transcribeAudio(result.base64, result.mimeType);
         if (res.error) {
+          quickVoiceSessionRef.current = false;
+          onCancelVoiceLoop?.();
           setMicError(`Transcription échouée : ${res.error}`);
         } else if (res.text) {
           const spoken = res.text.trim();
@@ -227,10 +232,12 @@ export default function ChatPanel({
           }
         } else {
           quickVoiceSessionRef.current = false;
+          onCancelVoiceLoop?.();
           setMicError("Aucune parole détectée.");
         }
       } catch (e) {
         quickVoiceSessionRef.current = false;
+        onCancelVoiceLoop?.();
         setMicError(e instanceof Error ? e.message : String(e));
       } finally {
         setIsTranscribing(false);
