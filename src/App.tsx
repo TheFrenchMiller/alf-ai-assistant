@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Avatar from "./components/Avatar";
 import Sidebar from "./components/Sidebar";
 import ChatPanel from "./components/ChatPanel";
