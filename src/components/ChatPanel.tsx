@@ -165,6 +165,7 @@ export default function ChatPanel({
   }, [recorderError]);
 
   const lastQuickVoiceRef = useRef(0);
+  const quickVoiceSessionRef = useRef(false);
   useEffect(() => {
     if (
       quickVoiceTrigger > 0 &&
@@ -174,6 +175,9 @@ export default function ChatPanel({
       !disabled
     ) {
       lastQuickVoiceRef.current = quickVoiceTrigger;
+      if (!isRecording) {
+        quickVoiceSessionRef.current = true;
+      }
       void handleMicClick();
     }
   }, [quickVoiceTrigger, micSupported, isTranscribing, disabled]);
@@ -209,12 +213,23 @@ export default function ChatPanel({
         if (res.error) {
           setMicError(`Transcription échouée : ${res.error}`);
         } else if (res.text) {
-          setInput((prev) => (prev ? prev + " " + res.text : res.text));
-          setTimeout(() => inputRef.current?.focus(), 100);
+          const spoken = res.text.trim();
+          const shouldAutoSend = quickVoiceSessionRef.current;
+          quickVoiceSessionRef.current = false;
+          if (shouldAutoSend && spoken && !disabled) {
+            const combined = input.trim() ? `${input.trim()} ${spoken}` : spoken;
+            onSend(combined);
+            setInput("");
+          } else {
+            setInput((prev) => (prev ? prev + " " + spoken : spoken));
+            setTimeout(() => inputRef.current?.focus(), 100);
+          }
         } else {
+          quickVoiceSessionRef.current = false;
           setMicError("Aucune parole détectée.");
         }
       } catch (e) {
+        quickVoiceSessionRef.current = false;
         setMicError(e instanceof Error ? e.message : String(e));
       } finally {
         setIsTranscribing(false);
