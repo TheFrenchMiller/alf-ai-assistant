@@ -49,13 +49,13 @@
       <sub><b>Settings, Edge AI & Voice Engine</b> (<code>v2.6.7</code>)</sub>
     </td>
     <td width="50%" align="center">
-      <img alt="Alf Social Planner" src="./docs/screenshots/alf-v2.3.2-client-social.png" /><br/>
-      <sub><b>Client Hub & Social Planner</b> (Demo Mode)</sub>
+      <img alt="Alf v2.6.7 Social Planner" src="./docs/screenshots/alf-v2.6.7-client-social.png" /><br/>
+      <sub><b>Client Hub & Social Planner</b> (<code>v2.6.7</code>)</sub>
     </td>
   </tr>
 </table>
 
-*Screenshots captured in zero-key Demo Mode.*
+*Screenshots captured in zero-key Demo Mode (`v2.6.7`). [Watch short demo clip (`alf-v2.6.7-demo.mp4`, 0.21 MB)](./docs/screenshots/alf-v2.6.7-demo.mp4).*
 
 ---
 
